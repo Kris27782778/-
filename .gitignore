@@ -1,0 +1,21 @@
+# 秘密資訊（專案憲法第三條）
+.env
+.env.local
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# 資料庫（可用 python -m app.seed 重建）
+backend/data/*.db
+
+# Node / Next.js（frontend/.gitignore 另有細項）
+node_modules/
+
+# 系統檔
+.DS_Store
+Thumbs.db

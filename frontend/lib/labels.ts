@@ -1,0 +1,22 @@
+// 只用來把狀態代碼翻成中文顯示，不做任何判斷。
+
+const STATUS_LABELS: Record<string, string> = {
+  draft: "草稿",
+  pending_review: "待審核",
+  accepted: "已接單",
+  ordered: "已完成訂購",
+  kr_received: "韓國端已收貨",
+  awaiting_consolidation: "等待集運",
+  shipped_tw: "已寄往臺灣",
+  arrived: "已到貨",
+  rejected: "已退回",
+  cancelled: "已取消",
+};
+
+const PAYMENT_LABELS: Record<string, string> = {
+  unpaid: "未付款",
+  paid: "已付款",
+};
+
+export const statusLabel = (s: string) => STATUS_LABELS[s] ?? s;
+export const paymentLabel = (s: string) => PAYMENT_LABELS[s] ?? s;

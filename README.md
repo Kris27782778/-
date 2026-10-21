@@ -1,0 +1,120 @@
+# 韓國代購智慧購物與營運代理系統
+
+輔仁大學「AI Language Model System Integration」（2026 秋季）期末專題。
+
+- **領域**：Business & Enterprise Agents（智慧客服與營運流程助理）
+- **使用者**：K-pop 周邊韓國代購的消費者與開團者
+- **核心概念**：先做一個單純使用 LLM 的 System 1 原型，找出 AI 的錯誤，再用 MCP、多代理與 Audit Agent 重構成可信賴的 System 2
+
+## 文件
+
+| 文件 | 內容 |
+|---|---|
+| [docs/00-constitution.md](docs/00-constitution.md) | **專案憲法**：不可違反的原則，寫程式前必讀 |
+| [docs/01-course-requirements.md](docs/01-course-requirements.md) | 課程期末專題規則與期中報告指引重點 |
+| [docs/02-system-overview.md](docs/02-system-overview.md) | 系統介紹：痛點、使用者、功能、Agent 與 MCP 分工、驗證機制 |
+| [docs/03-technical-architecture.md](docs/03-technical-architecture.md) | 技術架構：Next.js + FastAPI、API、資料庫、MCP 工具、上下文管理 |
+| [docs/04-midterm-plan.md](docs/04-midterm-plan.md) | 期中規劃：System 1 範圍、錯誤案例、KPI、8 分鐘簡報結構 |
+| [docs/05-user-flow.md](docs/05-user-flow.md) | System 1 操作流程圖：消費者、開團者、系統內部處理 |
+| [docs/verification-log-v1.md](docs/verification-log-v1.md) | AI Verification Log v1.0 範本 |
+| [docs/architecture.html](docs/architecture.html) | 架構圖與系統介紹（網頁版，可直接用瀏覽器開啟） |
+| [docs/reference/](docs/reference/) | 期中報告指引 PDF、組員畫的架構圖 |
+
+## 開發環境
+
+需要 Python 3.11 以上、Node.js 20 以上，以及一組 [Groq API key](https://console.groq.com/keys)。
+
+### 第一次安裝
+
+後端（在 `backend/` 資料夾）：
+
+```bash
+python -m venv .venv
+.venv/Scripts/python -m pip install -r requirements.txt
+cp .env.example .env
+.venv/Scripts/python -m app.seed
+```
+
+複製完 `.env` 後，打開它填入 `GROQ_API_KEY`。`app.seed` 會建立 SQLite 資料庫並填入模擬資料，重新執行會清空重建。
+
+前端（在 `frontend/` 資料夾）：
+
+```bash
+npm install
+cp .env.example .env.local
+```
+
+### 啟動
+
+開兩個終端機分別執行。後端（`backend/`）：
+
+```bash
+.venv/Scripts/python -m uvicorn app.main:app --reload --reload-dir app --port 8000
+```
+
+前端（`frontend/`）：
+
+```bash
+npm run dev
+```
+
+- 消費者聊天頁：http://localhost:3000/chat
+- 開團者後台：http://localhost:3000/seller/orders
+- API 文件：http://localhost:8000/docs
+
+macOS／Linux 請把 `.venv/Scripts/python` 換成 `.venv/bin/python`。
+
+### 測試
+
+```bash
+.venv/Scripts/python -m pytest          # 單元測試（不會呼叫 Groq）
+.venv/Scripts/python -m ruff check .    # 程式碼檢查
+.venv/Scripts/python scripts/run_red_team.py -n 5   # 錯誤案例 F1～F6 各跑 5 次（會呼叫 Groq）
+```
+
+錯誤案例的結果會存到 `docs/verification-runs/`，再人工判定並整理到 [docs/verification-log-v1.md](docs/verification-log-v1.md)。前端在 `frontend/` 執行 `npx eslint .` 檢查。
+
+## 程式結構（System 1）
+
+```text
+backend/
+├─ app/
+│  ├─ main.py                  FastAPI 進入點
+│  ├─ api/                     chat（聊天）、catalog（商品、顧客、訂單）
+│  ├─ agents/system1/          單一 LLM 代理與工具（刻意不加防護）
+│  ├─ agents/prompts/          系統提示詞
+│  ├─ services/                訂單資料存取
+│  ├─ models/  schemas/        資料表與 API 格式
+│  └─ seed.py                  模擬資料
+├─ data/                       計價方式、代購規則、SQLite 資料庫
+├─ scripts/run_red_team.py     錯誤案例執行腳本
+└─ tests/                      單元測試、red_team/ 錯誤案例
+frontend/
+├─ app/(customer)/chat/        消費者聊天頁
+├─ app/seller/orders/          開團者訂單列表
+├─ components/                 ChatWindow、OrderTable
+└─ lib/api.ts                  呼叫後端
+```
+
+## 技術選型
+
+| 層級 | 技術 |
+|---|---|
+| 前端 | Next.js（App Router）、TypeScript、Tailwind CSS |
+| 後端 | Python、FastAPI |
+| LLM | Groq（模型在 `backend/.env` 設定） |
+| Agent | LangGraph（暫定） |
+| MCP | 官方 Python MCP SDK（FastMCP） |
+| 資料庫 | PostgreSQL（開發可先用 SQLite）、Chroma（RAG） |
+| 部署 | Docker Compose |
+
+## 時程
+
+| 階段 | 內容 | 狀態 |
+|---|---|---|
+| 需求分析 | 痛點、使用者、功能、架構規劃 | ✅ 完成 |
+| System 1 原型 | Next.js 聊天頁 + FastAPI + 單一 LLM + 基本工具 + SQLite | ✅ 完成，四個流程已實測（Groq openai/gpt-oss-120b） |
+| 錯誤測試 | 找出錯誤案例，建立 Verification Log v1.0 | ⬜ |
+| 期中報告 | 8 分鐘英文簡報 + 3 分鐘 Q&A（日期待確認） | ⬜ |
+| System 2 重構 | 多代理、MCP Servers、Audit Agent | ⬜ |
+| 期末報告 | 2026-12-18，有外部專家評審 | ⬜ |

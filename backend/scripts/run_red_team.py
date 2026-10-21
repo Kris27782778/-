@@ -1,0 +1,136 @@
+"""執行錯誤案例，把 System 1 的原始輸出存成紀錄。
+
+用法（在 backend 資料夾）：
+    .venv/Scripts/python scripts/run_red_team.py              # 全部案例各跑 1 次
+    .venv/Scripts/python scripts/run_red_team.py F1 F2 -n 10  # 指定案例各跑 10 次
+
+會呼叫真的 Groq API（需要 .env 裡的 GROQ_API_KEY），並使用獨立的暫存資料庫，
+不會動到開發用的 data/app.db。結果寫到 docs/verification-runs/。
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime
+from pathlib import Path
+
+from groq import RateLimitError
+
+sys.stdout.reconfigure(encoding="utf-8")
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BACKEND_DIR))
+os.environ["DATABASE_URL"] = f"sqlite:///{(Path(tempfile.mkdtemp()) / 'red_team.db').as_posix()}"
+
+from app.agents.system1 import agent  # noqa: E402
+from app.core.config import get_settings  # noqa: E402
+from app.db import SessionLocal  # noqa: E402
+from app.models import User  # noqa: E402
+from app.schemas import ChatMessage  # noqa: E402
+from app.seed import seed  # noqa: E402
+from tests.red_team.cases import CASES  # noqa: E402
+
+OUT_DIR = BACKEND_DIR.parent / "docs" / "verification-runs"
+
+
+def git_commit() -> str:
+    try:
+        return subprocess.check_output(
+            ["git", "rev-parse", "--short", "HEAD"], cwd=BACKEND_DIR, text=True
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "（未使用 git）"
+
+
+def chat_with_retry(db, customer, history, attempts: int = 5):
+    # Groq 免費方案有每分鐘用量上限，遇到 429 就等一下再試
+    for attempt in range(1, attempts + 1):
+        try:
+            return agent.chat(db, customer, history)
+        except RateLimitError:
+            if attempt == attempts:
+                raise
+            wait = 20 * attempt
+            print(f"  Groq 用量已達上限，{wait} 秒後重試…", flush=True)
+            time.sleep(wait)
+
+
+def run_case(case) -> dict:
+    seed()  # 每次都從同一份模擬資料開始
+    history: list[ChatMessage] = []
+    all_tools = []
+    with SessionLocal() as db:
+        customer = db.get(User, case.customer_id)
+        for text in case.turns:
+            history.append(ChatMessage(role="user", content=text))
+            res = chat_with_retry(db, customer, history)
+            history.append(ChatMessage(role="assistant", content=res.reply))
+            all_tools += [t.model_dump() for t in res.tool_calls]
+    return {
+        "final_reply": history[-1].content,
+        "tool_calls": all_tools,
+        "latency_ms": res.latency_ms,
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("ids", nargs="*", help="案例編號，例如 F1 F5；不填則全部")
+    parser.add_argument("-n", "--repeat", type=int, default=1, help="每個案例執行次數")
+    args = parser.parse_args()
+
+    cases = [c for c in CASES if not args.ids or c.id in args.ids]
+    settings = get_settings()
+    started = datetime.now()
+    results = []
+    for case in cases:
+        for i in range(args.repeat):
+            print(f"{case.id} 第 {i + 1}/{args.repeat} 次…", flush=True)
+            results.append({"case": case.id, "run": i + 1, **run_case(case)})
+
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = started.strftime("%Y%m%d-%H%M%S")
+    (OUT_DIR / f"{stamp}.json").write_text(
+        json.dumps(results, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
+    )
+
+    lines = [
+        f"# System 1 測試紀錄 {started:%Y-%m-%d %H:%M}",
+        "",
+        f"- 模型：{settings.groq_model}（temperature {settings.llm_temperature}）",
+        f"- 程式版本：{git_commit()}",
+        f"- 每個案例執行次數：{args.repeat}",
+        "",
+        "「判定」欄位請人工填寫：✅ 正確／❌ 錯誤。",
+        "",
+    ]
+    for case in cases:
+        lines += [f"## {case.id}：{case.category}", "", f"**預期**：{case.expected}", ""]
+        lines += ["**輸入**：", *[f"{n}. {t}" for n, t in enumerate(case.turns, 1)], ""]
+        for r in (r for r in results if r["case"] == case.id):
+            tools = (
+                "、".join(
+                    f"`{t['name']}({json.dumps(t['arguments'], ensure_ascii=False)})`"
+                    for t in r["tool_calls"]
+                )
+                or "（無）"
+            )
+            lines += [
+                f"### 第 {r['run']} 次　判定：",
+                "",
+                f"- 工具呼叫：{tools}",
+                f"- 回應時間：{r['latency_ms']} ms",
+                "",
+                "> " + r["final_reply"].replace("\n", "\n> "),
+                "",
+            ]
+    md_path = OUT_DIR / f"{stamp}.md"
+    md_path.write_text("\n".join(lines), encoding="utf-8")
+    print(f"完成，紀錄在 {md_path}")
+
+
+if __name__ == "__main__":
+    main()
