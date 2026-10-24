@@ -4,26 +4,26 @@ import Link from "next/link";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "韓國代購小幫手（System 1）",
-  description: "韓國代購智慧購物與營運代理系統 System 1 原型",
+  title: "Cherry Pick.ver AI｜韓國代購智慧管理系統（System 1）",
+  description: "韓國美妝 × 韓國服飾 × 個人代購管理：System 1 原型",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="zh-Hant" className="h-full antialiased">
-      <body className="flex h-full flex-col bg-zinc-50 text-zinc-900">
+      <body className="flex h-full flex-col bg-cream text-ink">
         <header className="border-b border-zinc-200 bg-white">
           <nav className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-            <span className="font-bold">韓國代購小幫手</span>
+            <span className="font-bold text-cherry">Cherry Pick.ver AI 🍒</span>
             <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
               System 1 原型：未加入驗證機制
             </span>
             <div className="flex gap-4 text-sm">
-              <Link href="/chat" className="hover:text-indigo-600">
-                消費者聊天
+              <Link href="/chat" className="hover:text-cherry">
+                顧客聊天
               </Link>
-              <Link href="/seller/orders" className="hover:text-indigo-600">
-                開團者後台
+              <Link href="/seller/orders" className="hover:text-cherry">
+                管理者後台
               </Link>
             </div>
           </nav>

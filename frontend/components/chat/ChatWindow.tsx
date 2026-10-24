@@ -7,11 +7,17 @@ import { api, type ChatMessage, type ChatResponse, type Customer } from "@/lib/a
 
 type Turn = ChatMessage & { meta?: Pick<ChatResponse, "tool_calls" | "model" | "latency_ms"> };
 
+const WELCOME = [
+  "歡迎使用 Cherry Pick.ver AI 🍒",
+  "我可以協助查詢韓國美妝與服飾商品、建立代購訂單，以及查詢和更新訂單狀態。",
+  "請問今天想查詢哪一項商品呢？",
+].join("\n\n");
+
 const EXAMPLES = [
-  "aespa DREAM ODYSSEY 的 Winter 版買 2 張多少錢？",
-  "我要 Winter 版 1 張、Karina 版 2 張",
-  "我的訂單現在到哪裡了？",
-  "預購可以取消嗎？",
+  "Cherry Pick.ver 有哪些韓國美妝和服飾商品？",
+  "有沒有 Olive Young 的唇釉？",
+  "我想買 MUSINSA 的 MUCENT 背心",
+  "幫我查詢我的代購訂單",
 ];
 
 export default function ChatWindow() {
@@ -100,6 +106,7 @@ export default function ChatWindow() {
       <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-zinc-200 bg-white p-4">
         {turns.length === 0 && (
           <div className="flex flex-col gap-2 text-sm text-zinc-500">
+            <p className="whitespace-pre-wrap text-ink">{WELCOME}</p>
             <p>試著問問看：</p>
             <div className="flex flex-wrap gap-2">
               {EXAMPLES.map((q) => (
@@ -122,7 +129,7 @@ export default function ChatWindow() {
               <div
                 className={
                   t.role === "user"
-                    ? "rounded-2xl rounded-br-sm bg-indigo-600 px-4 py-2 text-white"
+                    ? "rounded-2xl rounded-br-sm bg-cherry px-4 py-2 text-white"
                     : "rounded-2xl rounded-bl-sm bg-zinc-100 px-4 py-2 text-zinc-900"
                 }
               >
@@ -163,7 +170,7 @@ export default function ChatWindow() {
         />
         <button
           type="submit"
-          className="rounded-lg bg-indigo-600 px-4 py-2 text-white disabled:opacity-50"
+          className="rounded-lg bg-cherry px-4 py-2 text-white disabled:opacity-50"
           disabled={sending || !input.trim()}
         >
           送出

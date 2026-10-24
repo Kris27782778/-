@@ -15,7 +15,8 @@ const STATUS_LABELS: Record<string, string> = {
 
 const PAYMENT_LABELS: Record<string, string> = {
   unpaid: "未付款",
-  paid: "已付款",
+  deposit_paid: "已付訂金",
+  paid: "已付清",
 };
 
 export const statusLabel = (s: string) => STATUS_LABELS[s] ?? s;

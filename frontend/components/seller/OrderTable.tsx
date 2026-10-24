@@ -72,7 +72,7 @@ export default function OrderTable() {
                         {item.product_name} · {item.version} × {item.qty}
                         {item.variant_id === null && (
                           <span className="ml-1 rounded bg-amber-100 px-1 text-xs text-amber-800">
-                            查無此版本
+                            查無此規格
                           </span>
                         )}
                       </li>

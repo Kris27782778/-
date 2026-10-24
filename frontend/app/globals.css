@@ -2,6 +2,12 @@
 
 @theme inline {
   --font-sans: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif;
+
+  /* Cherry Pick.ver 品牌色 */
+  --color-cherry: #8c2527;
+  --color-dusty: #89a9b5;
+  --color-cream: #f5f0e7;
+  --color-ink: #354e57;
 }
 
 body {

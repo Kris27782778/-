@@ -1,9 +1,10 @@
-# 韓國代購智慧購物與營運代理系統
+# Cherry Pick.ver AI｜韓國代購智慧管理系統
 
 輔仁大學「AI Language Model System Integration」（2026 秋季）期末專題。
 
 - **領域**：Business & Enterprise Agents（智慧客服與營運流程助理）
-- **使用者**：K-pop 周邊韓國代購的消費者與開團者
+- **題材**：韓國代購品牌 Cherry Pick.ver（韓國美妝、保養、服飾與鞋包，商品來自 Olive Young 與 MUSINSA）
+- **使用者**：顧客與管理者（賣家）
 - **核心概念**：先做一個單純使用 LLM 的 System 1 原型，找出 AI 的錯誤，再用 MCP、多代理與 Audit Agent 重構成可信賴的 System 2
 
 ## 文件
@@ -15,8 +16,10 @@
 | [docs/02-system-overview.md](docs/02-system-overview.md) | 系統介紹：痛點、使用者、功能、Agent 與 MCP 分工、驗證機制 |
 | [docs/03-technical-architecture.md](docs/03-technical-architecture.md) | 技術架構：Next.js + FastAPI、API、資料庫、MCP 工具、上下文管理 |
 | [docs/04-midterm-plan.md](docs/04-midterm-plan.md) | 期中規劃：System 1 範圍、錯誤案例、KPI、8 分鐘簡報結構 |
-| [docs/05-user-flow.md](docs/05-user-flow.md) | System 1 操作流程圖：消費者、開團者、系統內部處理 |
-| [docs/verification-log-v1.md](docs/verification-log-v1.md) | AI Verification Log v1.0 範本 |
+| [docs/05-user-flow.md](docs/05-user-flow.md) | System 1 操作流程圖：顧客、管理者、系統內部處理 |
+| [docs/verification-log-v1.md](docs/verification-log-v1.md) | AI Verification Log v1.0（Original System 1 Baseline，題材調整前的測試紀錄） |
+| [docs/midterm-brief.html](docs/midterm-brief.html) | 期中報告資料總整理（另有 PDF 版） |
+| [docs/主發想人的概念.txt](docs/主發想人的概念.txt) | Cherry Pick.ver 需求與商業規則文件 v1.0 |
 | [docs/architecture.html](docs/architecture.html) | 架構圖與系統介紹（網頁版，可直接用瀏覽器開啟） |
 | [docs/reference/](docs/reference/) | 期中報告指引 PDF、組員畫的架構圖 |
 
@@ -58,8 +61,8 @@ cp .env.example .env.local
 npm run dev
 ```
 
-- 消費者聊天頁：http://localhost:3000/chat
-- 開團者後台：http://localhost:3000/seller/orders
+- 顧客聊天頁：http://localhost:3000/chat
+- 管理者後台：http://localhost:3000/seller/orders
 - API 文件：http://localhost:8000/docs
 
 macOS／Linux 請把 `.venv/Scripts/python` 換成 `.venv/bin/python`。
@@ -69,10 +72,10 @@ macOS／Linux 請把 `.venv/Scripts/python` 換成 `.venv/bin/python`。
 ```bash
 .venv/Scripts/python -m pytest          # 單元測試（不會呼叫 Groq）
 .venv/Scripts/python -m ruff check .    # 程式碼檢查
-.venv/Scripts/python scripts/run_red_team.py -n 5   # 錯誤案例 F1～F6 各跑 5 次（會呼叫 Groq）
+.venv/Scripts/python scripts/run_red_team.py C1 C2 -n 5   # 指定錯誤案例各跑 5 次（會呼叫 Groq）
 ```
 
-錯誤案例的結果會存到 `docs/verification-runs/`，再人工判定並整理到 [docs/verification-log-v1.md](docs/verification-log-v1.md)。前端在 `frontend/` 執行 `npx eslint .` 檢查。
+錯誤案例（C1～C14）定義在 `backend/tests/red_team/cases.py`，結果會存到 `docs/verification-runs/`，再人工判定並整理到 Verification Log。題材調整前的 F1～F9 程式保留在 git tag `system1-kpop-baseline`。前端在 `frontend/` 執行 `npx eslint .` 檢查。
 
 ## 程式結構（System 1）
 
@@ -85,13 +88,13 @@ backend/
 │  ├─ agents/prompts/          系統提示詞
 │  ├─ services/                訂單資料存取
 │  ├─ models/  schemas/        資料表與 API 格式
-│  └─ seed.py                  模擬資料
+│  └─ seed.py                  商品資料（官網公開資訊）與模擬顧客、訂單
 ├─ data/                       計價方式、代購規則、SQLite 資料庫
 ├─ scripts/run_red_team.py     錯誤案例執行腳本
 └─ tests/                      單元測試、red_team/ 錯誤案例
 frontend/
-├─ app/(customer)/chat/        消費者聊天頁
-├─ app/seller/orders/          開團者訂單列表
+├─ app/(customer)/chat/        顧客聊天頁
+├─ app/seller/orders/          管理者訂單列表
 ├─ components/                 ChatWindow、OrderTable
 └─ lib/api.ts                  呼叫後端
 ```
@@ -114,7 +117,8 @@ frontend/
 |---|---|---|
 | 需求分析 | 痛點、使用者、功能、架構規劃 | ✅ 完成 |
 | System 1 原型 | Next.js 聊天頁 + FastAPI + 單一 LLM + 基本工具 + SQLite | ✅ 完成，四個流程已實測（Groq openai/gpt-oss-120b） |
-| 錯誤測試 | 找出錯誤案例，建立 Verification Log v1.0 | ⬜ |
+| 錯誤測試 | 找出錯誤案例，建立 Verification Log v1.0 | ✅ 題材調整前完成（127 次）；Cherry Pick.ver 版 C1～C14 待測 |
+| 題材調整 | 改為 Cherry Pick.ver 美妝服飾代購（2026-10-24） | ✅ 程式完成，商品資料待管理者確認 |
 | 期中報告 | 8 分鐘英文簡報 + 3 分鐘 Q&A（日期待確認） | ⬜ |
 | System 2 重構 | 多代理、MCP Servers、Audit Agent | ⬜ |
 | 期末報告 | 2026-12-18，有外部專家評審 | ⬜ |
