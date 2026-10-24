@@ -6,12 +6,12 @@
 
 ## 已定的決策
 
-- 領域：Business & Enterprise Agents；題材是 K-pop 周邊韓國代購，使用者分為消費者與開團者。
+- 領域：Business & Enterprise Agents；題材是韓國代購品牌 Cherry Pick.ver（美妝、服飾，商品來自 Olive Young 與 MUSINSA），使用者分為顧客與管理者。2026-10-24 由 K-pop 周邊改來，理由：真實品牌的痛點與商業規則比虛構情境具體。K-pop 版 System 1 保留在 git tag `system1-kpop-baseline`，測試紀錄保留為 Original System 1 Baseline。商業規則見 `docs/主發想人的概念.txt` 的「商業規則文件 v1.0」。
 - 技術：前端 Next.js（TypeScript），後端 Python FastAPI（RESTful）。老師建議 Streamlit／Gradio，但組內決定用 Next.js + FastAPI。
 - System 1（期中）刻意做成單一 LLM 加基本工具加 SQLite，不加 MCP、多代理、驗證或權限檢查，用來展示 AI 的錯誤。
 - System 2（期末）依 `docs/03-technical-architecture.md` 重構：Coordinator、專責 Agent、Audit Agent、6 個 MCP Server。
 - 錯誤來自系統架構，不是模型訓練；本專題不訓練或微調模型。
-- 商品、顧客、訂單全部用模擬資料，不處理真實金流。
+- 顧客、訂單全部用模擬資料，不處理真實金流；商品可用官網公開型錄資訊，但要記錄來源網址與查詢時間（憲法第三條第 6 款）。
 
 ## 撰寫慣例
 

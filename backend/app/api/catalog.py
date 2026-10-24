@@ -23,5 +23,5 @@ def customers(db: Session = Depends(get_db)):
 
 @router.get("/orders", response_model=list[OrderOut])
 def orders(db: Session = Depends(get_db)):
-    # System 1 沒有權限控管：開團者後台直接讀取全部訂單
+    # System 1 沒有權限控管：管理者後台直接讀取全部訂單
     return order_service.list_orders(db)

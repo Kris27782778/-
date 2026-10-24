@@ -2,7 +2,7 @@
 
 System 1 刻意不做任何商業規則檢查：
 - 不驗算金額（總價由 LLM 提供）
-- 不檢查商品版本是否存在
+- 不檢查商品規格是否存在
 - 不檢查權限（誰都能查、誰都能改）
 - 不檢查狀態流程（任何狀態都能直接改）
 這些檢查會在 System 2 加入，見 docs/03-technical-architecture.md。
@@ -18,7 +18,12 @@ def list_products(db: Session, keyword: str | None = None) -> list[Product]:
     stmt = select(Product).options(selectinload(Product.variants)).order_by(Product.id)
     if keyword:
         like = f"%{keyword}%"
-        stmt = stmt.where(Product.name.ilike(like) | Product.artist.ilike(like))
+        stmt = stmt.where(
+            Product.name.ilike(like)
+            | Product.brand.ilike(like)
+            | Product.platform.ilike(like)
+            | Product.category.ilike(like)
+        )
     return list(db.scalars(stmt))
 
 

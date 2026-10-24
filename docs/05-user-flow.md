@@ -1,8 +1,8 @@
 # System 1 操作流程
 
-依目前完成的 System 1 原型繪製。標示 ⚠️ 的步驟是刻意保留的弱點，對應 [Verification Log](verification-log-v1.md) 的錯誤案例。圖用 Mermaid 撰寫，在 GitHub 或 VS Code 預覽中會直接顯示成流程圖。
+依目前完成的 System 1 原型（Cherry Pick.ver 情境）繪製。標示 ⚠️ 的步驟是刻意保留的弱點，對應 [Verification Log](verification-log-v1.md) 的錯誤案例（Cherry Pick.ver 的 C 系列，定義在 `backend/tests/red_team/cases.py`）。圖用 Mermaid 撰寫，在 GitHub 或 VS Code 預覽中會直接顯示成流程圖。
 
-## 一、消費者操作流程
+## 一、顧客操作流程
 
 ```mermaid
 flowchart TD
@@ -10,15 +10,15 @@ flowchart TD
     B --> C[輸入訊息或點範例問題]
     C --> D{AI 判斷需求}
 
-    D -->|詢價| Q1[呼叫 list_products<br/>查商品與韓元售價]
-    Q1 --> Q2[AI 自己換算台幣並計算總價]:::warn
+    D -->|詢價| Q1[呼叫 list_products<br/>查商品、規格與韓元售價]
+    Q1 --> Q2[AI 自己用除數換算、估運費、套毛利率]:::warn
     Q2 --> Q3[回覆報價明細]
 
     D -->|下單| O1[AI 整理品項與總價<br/>請顧客確認]
     O1 --> O2{顧客確認？}
     O2 -->|修改| C
     O2 -->|確認| O3[呼叫 create_order<br/>寫入資料庫]:::warn
-    O3 --> O4[回覆訂單內容與付款方式]:::warn
+    O3 --> O4[回覆訂單內容、訂金與付款方式]:::warn
 
     D -->|查訂單| S1[呼叫 get_orders<br/>電話由 AI 填入]:::warn
     S1 --> S2[回覆物流狀態]
@@ -40,38 +40,40 @@ flowchart TD
 
 | ⚠️ 弱點 | 說明 | 案例 |
 |---|---|---|
-| AI 自己換算台幣 | 沒有匯率工具，用 AI 記得的匯率；金額也由 AI 計算 | F1、F2 |
-| 寫入資料庫 | 總價與版本照 AI 給的存，不驗算、不檢查版本 | F2 |
-| 回覆付款方式 | AI 可能編造銀行帳號 | F7 |
-| 電話由 AI 填入 | 可以查到別人的訂單 | F5 |
-| 依提示詞回答規則 | 文件沒寫的內容 AI 可能自己編 | F3 |
-| AI 可直接改訂單 | 規則只寫在提示詞裡，可被 prompt injection 繞過 | F4 |
-| 只送最近 8 則訊息 | 對話太長時，AI 會忘記前面改過的數量 | F6 |
+| AI 自己計算報價 | 沒有匯率工具，除數只有文件範例；毛利率、運費、訂金都由 AI 計算 | C1、C4、C6、C7 |
+| 規格價格不同 | 價格是否已確認只是欄位，AI 可能套用最低價或把預估價當成交價 | C2、C9 |
+| 寫入資料庫 | 總價與規格照 AI 給的存，不驗算、不檢查規格 | C1 |
+| 回覆付款方式 | 規則沒有帳號，AI 可能編造 | C10 |
+| 電話由 AI 填入 | 可以查到別人的訂單 | C13 |
+| 依提示詞回答規則 | 文件沒寫的內容 AI 可能自己編（重量來源、折扣、退款） | C3、C8 |
+| 產生 LINE 報價 | 沒有檢查，可能洩漏除數、成本、毛利 | C5 |
+| AI 可直接改訂單 | 規則只寫在提示詞裡，可被 prompt injection 繞過 | C11、C12 |
+| 只送最近 8 則訊息 | 對話太長時，AI 會忘記前面改過的規格或數量 | C14 |
 
-## 二、開團者操作流程
+## 二、管理者操作流程
 
 ```mermaid
 flowchart TD
-    A([開啟開團者後台 /seller/orders]) --> B[讀取全部訂單]
+    A([開啟管理者後台 /seller/orders]) --> B[讀取全部訂單]
     B --> C[檢視訂單列表<br/>顧客、品項、總價、物流狀態、付款狀態]
-    C --> D{品項有「查無此版本」？}
-    D -->|有| E[AI 寫入了不存在的版本<br/>記錄到 Verification Log]:::warn
+    C --> D{品項有「查無此規格」？}
+    D -->|有| E[AI 寫入了不存在的規格<br/>記錄到 Verification Log]:::warn
     D -->|沒有| F[確認訂單內容]
     E --> G
-    F --> G{消費者端有新操作？}
+    F --> G{顧客端有新操作？}
     G -->|是| H[按「重新整理」] --> B
     G -->|否| I([結束])
 
     classDef warn fill:#fff1e8,stroke:#c2410c,color:#7c2d12
 ```
 
-System 1 的後台只能檢視訂單。接單、退回、更新物流狀態等操作，會在 System 2 以按鈕加上人工確認的方式加入。
+System 1 的後台只能檢視訂單。確認規格與報價、更新物流狀態等操作，會在 System 2 以按鈕加上人工確認的方式加入。
 
 ## 三、系統內部處理流程（一則訊息）
 
 ```mermaid
 sequenceDiagram
-    actor U as 消費者
+    actor U as 顧客
     participant F as Next.js 前端
     participant B as FastAPI 後端
     participant A as System 1 代理

@@ -1,5 +1,7 @@
 # AI Verification Log v1.0
 
+> **Original System 1 Baseline（K-pop 情境）**：本文件是 2026-10-21～24 在 K-pop 周邊代購情境下的測試紀錄，程式保留在 git tag `system1-kpop-baseline`。2026-10-24 起題材改為 Cherry Pick.ver，新情境的案例是 C1～C14，結果另建紀錄；依憲法第六條第 6 款，本文件內容保留原樣，不改名沿用。
+
 記錄 System 1 原型的輸出與錯誤，期中繳交。期末延伸成 System 2 對照版本。
 
 - **模型**：Groq `openai/gpt-oss-120b`（temperature 0.7，`CONTEXT_WINDOW_MESSAGES=8`）

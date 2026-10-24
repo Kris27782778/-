@@ -34,6 +34,9 @@ class VariantOut(BaseModel):
     id: int
     version: str
     price_krw: int
+    price_verified: bool
+    weight_g: int | None
+    weight_source: str
 
 
 class ProductOut(BaseModel):
@@ -41,8 +44,12 @@ class ProductOut(BaseModel):
 
     id: int
     name: str
-    artist: str
-    is_preorder: bool
+    brand: str
+    platform: str
+    category: str
+    source_url: str
+    checked_at: str
+    note: str
     variants: list[VariantOut]
 
 

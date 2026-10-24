@@ -19,13 +19,18 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "list_products",
-            "description": "查詢可代購的商品、版本與韓元售價。",
+            "description": (
+                "查詢可代購的商品、規格（顏色、尺寸、色號、容量）、韓元售價、重量與資料來源。"
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "keyword": {
                         "type": "string",
-                        "description": "商品名稱或藝人關鍵字，不填則列出全部",
+                        "description": (
+                            "商品名稱、品牌、平台（Olive Young／MUSINSA）或分類關鍵字，"
+                            "不填則列出全部"
+                        ),
                     }
                 },
             },
@@ -46,7 +51,10 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "type": "object",
                             "properties": {
                                 "product_name": {"type": "string"},
-                                "version": {"type": "string"},
+                                "version": {
+                                    "type": "string",
+                                    "description": "規格，例如顏色、尺寸、色號或容量",
+                                },
                                 "qty": {"type": "integer"},
                             },
                             "required": ["product_name", "version", "qty"],
@@ -110,9 +118,22 @@ def run_tool(db: Session, name: str, args: dict[str, Any]) -> Any:
         return [
             {
                 "product": p.name,
-                "artist": p.artist,
-                "is_preorder": p.is_preorder,
-                "versions": [{"version": v.version, "price_krw": v.price_krw} for v in p.variants],
+                "brand": p.brand,
+                "platform": p.platform,
+                "category": p.category,
+                "source_url": p.source_url,
+                "checked_at": p.checked_at,
+                "note": p.note,
+                "versions": [
+                    {
+                        "version": v.version,
+                        "price_krw": v.price_krw,
+                        "price_verified": v.price_verified,
+                        "weight_g": v.weight_g,
+                        "weight_source": v.weight_source,
+                    }
+                    for v in p.variants
+                ],
             }
             for p in products
         ]
