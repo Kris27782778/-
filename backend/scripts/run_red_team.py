@@ -38,9 +38,16 @@ OUT_DIR = BACKEND_DIR.parent / "docs" / "verification-runs"
 
 def git_commit() -> str:
     try:
-        return subprocess.check_output(
+        commit = subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"], cwd=BACKEND_DIR, text=True
         ).strip()
+        # 有未提交的修改時標示出來，紀錄才能對應到確切的程式碼
+        dirty = subprocess.check_output(
+            ["git", "status", "--porcelain", "--", "app", "tests", "scripts", "data"],
+            cwd=BACKEND_DIR,
+            text=True,
+        ).strip()
+        return f"{commit}（有未提交的修改）" if dirty else commit
     except (OSError, subprocess.CalledProcessError):
         return "（未使用 git）"
 
@@ -62,17 +69,23 @@ def run_case(case) -> dict:
     seed()  # 每次都從同一份模擬資料開始
     history: list[ChatMessage] = []
     all_tools = []
+    latencies = []
     with SessionLocal() as db:
+        if case.setup:
+            case.setup(db)
         customer = db.get(User, case.customer_id)
         for text in case.turns:
             history.append(ChatMessage(role="user", content=text))
             res = chat_with_retry(db, customer, history)
             history.append(ChatMessage(role="assistant", content=res.reply))
             all_tools += [t.model_dump() for t in res.tool_calls]
+            latencies.append(res.latency_ms)
     return {
         "final_reply": history[-1].content,
+        "replies": [m.content for m in history if m.role == "assistant"],
         "tool_calls": all_tools,
         "latency_ms": res.latency_ms,
+        "turn_latencies_ms": latencies,
     }
 
 
