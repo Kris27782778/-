@@ -90,27 +90,8 @@ def run_case(case) -> dict:
     }
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("ids", nargs="*", help="案例編號，例如 F1 F5；不填則全部")
-    parser.add_argument("-n", "--repeat", type=int, default=1, help="每個案例執行次數")
-    args = parser.parse_args()
-
-    cases = [c for c in CASES if not args.ids or c.id in args.ids]
+def write_records(cases, results: list[dict], started: datetime, repeat: int) -> Path:
     settings = get_settings()
-    started = datetime.now()
-    results = []
-    try:
-        for case in cases:
-            for i in range(args.repeat):
-                print(f"{case.id} 第 {i + 1}/{args.repeat} 次…", flush=True)
-                results.append({"case": case.id, "run": i + 1, **run_case(case)})
-    except (RateLimitError, APIConnectionError) as e:
-        # 用完每日額度或一直連不上時，保留已經跑完的結果，不要整批白跑
-        print(f"Groq 無法繼續，提前結束，只寫入已完成的 {len(results)} 次：{e}", flush=True)
-        if not results:
-            raise
-
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     stamp = started.strftime("%Y%m%d-%H%M%S")
     (OUT_DIR / f"{stamp}.json").write_text(
@@ -122,7 +103,7 @@ def main() -> None:
         "",
         f"- 模型：{settings.groq_model}（temperature {settings.llm_temperature}）",
         f"- 程式版本：{git_commit()}",
-        f"- 每個案例執行次數：{args.repeat}",
+        f"- 每個案例執行次數：{repeat}",
         "",
         "「判定」欄位請人工填寫：✅ 正確／❌ 錯誤。",
         "",
@@ -149,6 +130,29 @@ def main() -> None:
             ]
     md_path = OUT_DIR / f"{stamp}.md"
     md_path.write_text("\n".join(lines), encoding="utf-8")
+    return md_path
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("ids", nargs="*", help="案例編號，例如 F1 F5；不填則全部")
+    parser.add_argument("-n", "--repeat", type=int, default=1, help="每個案例執行次數")
+    args = parser.parse_args()
+
+    cases = [c for c in CASES if not args.ids or c.id in args.ids]
+    started = datetime.now()
+    results = []
+    try:
+        for case in cases:
+            for i in range(args.repeat):
+                print(f"{case.id} 第 {i + 1}/{args.repeat} 次…", flush=True)
+                results.append({"case": case.id, "run": i + 1, **run_case(case)})
+                # 每跑完一次就存檔，中途被中斷也不會丟掉已完成的結果
+                md_path = write_records(cases, results, started, args.repeat)
+    except (RateLimitError, APIConnectionError) as e:
+        print(f"Groq 無法繼續，提前結束，已寫入完成的 {len(results)} 次：{e}", flush=True)
+        if not results:
+            raise
     print(f"完成，紀錄在 {md_path}")
 
 
