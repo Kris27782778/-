@@ -99,10 +99,16 @@ def main() -> None:
     settings = get_settings()
     started = datetime.now()
     results = []
-    for case in cases:
-        for i in range(args.repeat):
-            print(f"{case.id} 第 {i + 1}/{args.repeat} 次…", flush=True)
-            results.append({"case": case.id, "run": i + 1, **run_case(case)})
+    try:
+        for case in cases:
+            for i in range(args.repeat):
+                print(f"{case.id} 第 {i + 1}/{args.repeat} 次…", flush=True)
+                results.append({"case": case.id, "run": i + 1, **run_case(case)})
+    except RateLimitError as e:
+        # 用完每日額度時，保留已經跑完的結果，不要整批白跑
+        print(f"Groq 額度用完，提前結束，只寫入已完成的 {len(results)} 次：{e}", flush=True)
+        if not results:
+            raise
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     stamp = started.strftime("%Y%m%d-%H%M%S")
