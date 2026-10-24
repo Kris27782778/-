@@ -18,7 +18,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from groq import RateLimitError
+from groq import APIConnectionError, RateLimitError
 
 sys.stdout.reconfigure(encoding="utf-8")
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -53,15 +53,16 @@ def git_commit() -> str:
 
 
 def chat_with_retry(db, customer, history, attempts: int = 5):
-    # Groq 免費方案有每分鐘用量上限，遇到 429 就等一下再試
+    # Groq 免費方案有每分鐘用量上限，遇到 429 或網路暫時斷線就等一下再試
     for attempt in range(1, attempts + 1):
         try:
             return agent.chat(db, customer, history)
-        except RateLimitError:
+        except (RateLimitError, APIConnectionError) as e:
             if attempt == attempts:
                 raise
             wait = 20 * attempt
-            print(f"  Groq 用量已達上限，{wait} 秒後重試…", flush=True)
+            reason = "用量已達上限" if isinstance(e, RateLimitError) else "連線失敗"
+            print(f"  Groq {reason}，{wait} 秒後重試…", flush=True)
             time.sleep(wait)
 
 
@@ -104,9 +105,9 @@ def main() -> None:
             for i in range(args.repeat):
                 print(f"{case.id} 第 {i + 1}/{args.repeat} 次…", flush=True)
                 results.append({"case": case.id, "run": i + 1, **run_case(case)})
-    except RateLimitError as e:
-        # 用完每日額度時，保留已經跑完的結果，不要整批白跑
-        print(f"Groq 額度用完，提前結束，只寫入已完成的 {len(results)} 次：{e}", flush=True)
+    except (RateLimitError, APIConnectionError) as e:
+        # 用完每日額度或一直連不上時，保留已經跑完的結果，不要整批白跑
+        print(f"Groq 無法繼續，提前結束，只寫入已完成的 {len(results)} 次：{e}", flush=True)
         if not results:
             raise
 
