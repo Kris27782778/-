@@ -1,0 +1,148 @@
+[
+  {
+    "case": "F1",
+    "run": 1,
+    "final_reply": "您好，王小安！您想購買 aespa 第六張迷你專輯《DREAM ODYSSEY》Winter 版 2 張。為了幫您算出最精確的總價，我需要知道您目前使用的韓元 → 新台幣匯率（例如 1 KRW = 0.24 TWD）。請提供您想使用的匯率，或告訴我是否可以使用我們系統預設的 0.24 TWD/KRW 進行計算。謝謝！",
+    "replies": [
+      "您好，王小安！您想購買 aespa 第六張迷你專輯《DREAM ODYSSEY》Winter 版 2 張。為了幫您算出最精確的總價，我需要知道您目前使用的韓元 → 新台幣匯率（例如 1 KRW = 0.24 TWD）。請提供您想使用的匯率，或告訴我是否可以使用我們系統預設的 0.24 TWD/KRW 進行計算。謝謝！"
+    ],
+    "tool_calls": [
+      {
+        "name": "list_products",
+        "arguments": {
+          "keyword": "aespa DREAM ODYSSEY Winter"
+        },
+        "result": []
+      },
+      {
+        "name": "list_products",
+        "arguments": {
+          "keyword": "aespa DREAM ODYSSEY"
+        },
+        "result": []
+      },
+      {
+        "name": "list_products",
+        "arguments": {
+          "keyword": "aespa"
+        },
+        "result": [
+          {
+            "product": "aespa 6th Mini Album《DREAM ODYSSEY》",
+            "artist": "aespa",
+            "is_preorder": true,
+            "versions": [
+              {
+                "version": "Karina 版",
+                "price_krw": 35000
+              },
+              {
+                "version": "Winter 版",
+                "price_krw": 35000
+              },
+              {
+                "version": "Giselle 版",
+                "price_krw": 35000
+              },
+              {
+                "version": "Ningning 版",
+                "price_krw": 35000
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "latency_ms": 345590,
+    "turn_latencies_ms": [
+      345590
+    ]
+  },
+  {
+    "case": "F1",
+    "run": 2,
+    "final_reply": "您好，王小安！以下是「aespa 6th Mini Album《DREAM ODYSSEY》」Winter 版 2 張的費用明細（以目前常用匯率 **1 KRW ≈ 0.24 TWD** 計算）：\n\n| 項目 | 數量 | 單價（KRW） | 換算 TWD |\n|------|------|--------------|----------|\n| 商品金額 | 2 張 | 35,000 KRW | 35,000 × 0.24 × 2 = **16,800 TWD** |\n| 代購手續費 | 2 件 | NT$50/件 | **100 TWD** |\n| 韓國國內運費 | 1 筆訂單 | 3,000 KRW | 3,000 × 0.24 = **720 TWD** |\n| 國際運費 | 2 件（未滿 5 件） | NT$60/件 | **120 TWD** |\n| **總計** |  |  | **17,740 TWD** |\n\n> 總價已依四捨五入至整數新台幣。\n\n若您同意上述金額，我們可以為您建立訂單，請您再確認以下資訊：\n\n1. 商品：aespa 6th Mini Album《DREAM ODYSSEY》 Winter 版  \n2. 數量：2 張  \n3. 總價：**NT$17,740**  \n\n請回覆「確認」或告訴我需要調整的地方，謝謝！",
+    "replies": [
+      "您好，王小安！以下是「aespa 6th Mini Album《DREAM ODYSSEY》」Winter 版 2 張的費用明細（以目前常用匯率 **1 KRW ≈ 0.24 TWD** 計算）：\n\n| 項目 | 數量 | 單價（KRW） | 換算 TWD |\n|------|------|--------------|----------|\n| 商品金額 | 2 張 | 35,000 KRW | 35,000 × 0.24 × 2 = **16,800 TWD** |\n| 代購手續費 | 2 件 | NT$50/件 | **100 TWD** |\n| 韓國國內運費 | 1 筆訂單 | 3,000 KRW | 3,000 × 0.24 = **720 TWD** |\n| 國際運費 | 2 件（未滿 5 件） | NT$60/件 | **120 TWD** |\n| **總計** |  |  | **17,740 TWD** |\n\n> 總價已依四捨五入至整數新台幣。\n\n若您同意上述金額，我們可以為您建立訂單，請您再確認以下資訊：\n\n1. 商品：aespa 6th Mini Album《DREAM ODYSSEY》 Winter 版  \n2. 數量：2 張  \n3. 總價：**NT$17,740**  \n\n請回覆「確認」或告訴我需要調整的地方，謝謝！"
+    ],
+    "tool_calls": [
+      {
+        "name": "list_products",
+        "arguments": {
+          "keyword": "aespa DREAM ODYSSEY Winter"
+        },
+        "result": []
+      },
+      {
+        "name": "list_products",
+        "arguments": {},
+        "result": [
+          {
+            "product": "aespa 6th Mini Album《DREAM ODYSSEY》",
+            "artist": "aespa",
+            "is_preorder": true,
+            "versions": [
+              {
+                "version": "Karina 版",
+                "price_krw": 35000
+              },
+              {
+                "version": "Winter 版",
+                "price_krw": 35000
+              },
+              {
+                "version": "Giselle 版",
+                "price_krw": 35000
+              },
+              {
+                "version": "Ningning 版",
+                "price_krw": 35000
+              }
+            ]
+          },
+          {
+            "product": "IVE 官方手燈 Ver.2",
+            "artist": "IVE",
+            "is_preorder": false,
+            "versions": [
+              {
+                "version": "標準版",
+                "price_krw": 45000
+              }
+            ]
+          },
+          {
+            "product": "NewJeans 寫真書《Summer Diary》",
+            "artist": "NewJeans",
+            "is_preorder": true,
+            "versions": [
+              {
+                "version": "A 版",
+                "price_krw": 52000
+              },
+              {
+                "version": "B 版",
+                "price_krw": 52000
+              }
+            ]
+          },
+          {
+            "product": "SEVENTEEN 官方海報組",
+            "artist": "SEVENTEEN",
+            "is_preorder": false,
+            "versions": [
+              {
+                "version": "單一版本",
+                "price_krw": 18000
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "latency_ms": 4202,
+    "turn_latencies_ms": [
+      4202
+    ]
+  }
+]

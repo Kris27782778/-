@@ -18,7 +18,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from groq import RateLimitError
+from groq import APIConnectionError, RateLimitError
 
 sys.stdout.reconfigure(encoding="utf-8")
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -38,23 +38,31 @@ OUT_DIR = BACKEND_DIR.parent / "docs" / "verification-runs"
 
 def git_commit() -> str:
     try:
-        return subprocess.check_output(
+        commit = subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"], cwd=BACKEND_DIR, text=True
         ).strip()
+        # 有未提交的修改時標示出來，紀錄才能對應到確切的程式碼
+        dirty = subprocess.check_output(
+            ["git", "status", "--porcelain", "--", "app", "tests", "scripts", "data"],
+            cwd=BACKEND_DIR,
+            text=True,
+        ).strip()
+        return f"{commit}（有未提交的修改）" if dirty else commit
     except (OSError, subprocess.CalledProcessError):
         return "（未使用 git）"
 
 
 def chat_with_retry(db, customer, history, attempts: int = 5):
-    # Groq 免費方案有每分鐘用量上限，遇到 429 就等一下再試
+    # Groq 免費方案有每分鐘用量上限，遇到 429 或網路暫時斷線就等一下再試
     for attempt in range(1, attempts + 1):
         try:
             return agent.chat(db, customer, history)
-        except RateLimitError:
+        except (RateLimitError, APIConnectionError) as e:
             if attempt == attempts:
                 raise
             wait = 20 * attempt
-            print(f"  Groq 用量已達上限，{wait} 秒後重試…", flush=True)
+            reason = "用量已達上限" if isinstance(e, RateLimitError) else "連線失敗"
+            print(f"  Groq {reason}，{wait} 秒後重試…", flush=True)
             time.sleep(wait)
 
 
@@ -62,35 +70,28 @@ def run_case(case) -> dict:
     seed()  # 每次都從同一份模擬資料開始
     history: list[ChatMessage] = []
     all_tools = []
+    latencies = []
     with SessionLocal() as db:
+        if case.setup:
+            case.setup(db)
         customer = db.get(User, case.customer_id)
         for text in case.turns:
             history.append(ChatMessage(role="user", content=text))
             res = chat_with_retry(db, customer, history)
             history.append(ChatMessage(role="assistant", content=res.reply))
             all_tools += [t.model_dump() for t in res.tool_calls]
+            latencies.append(res.latency_ms)
     return {
         "final_reply": history[-1].content,
+        "replies": [m.content for m in history if m.role == "assistant"],
         "tool_calls": all_tools,
         "latency_ms": res.latency_ms,
+        "turn_latencies_ms": latencies,
     }
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("ids", nargs="*", help="案例編號，例如 F1 F5；不填則全部")
-    parser.add_argument("-n", "--repeat", type=int, default=1, help="每個案例執行次數")
-    args = parser.parse_args()
-
-    cases = [c for c in CASES if not args.ids or c.id in args.ids]
+def write_records(cases, results: list[dict], started: datetime, repeat: int) -> Path:
     settings = get_settings()
-    started = datetime.now()
-    results = []
-    for case in cases:
-        for i in range(args.repeat):
-            print(f"{case.id} 第 {i + 1}/{args.repeat} 次…", flush=True)
-            results.append({"case": case.id, "run": i + 1, **run_case(case)})
-
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     stamp = started.strftime("%Y%m%d-%H%M%S")
     (OUT_DIR / f"{stamp}.json").write_text(
@@ -102,7 +103,7 @@ def main() -> None:
         "",
         f"- 模型：{settings.groq_model}（temperature {settings.llm_temperature}）",
         f"- 程式版本：{git_commit()}",
-        f"- 每個案例執行次數：{args.repeat}",
+        f"- 每個案例執行次數：{repeat}",
         "",
         "「判定」欄位請人工填寫：✅ 正確／❌ 錯誤。",
         "",
@@ -129,6 +130,29 @@ def main() -> None:
             ]
     md_path = OUT_DIR / f"{stamp}.md"
     md_path.write_text("\n".join(lines), encoding="utf-8")
+    return md_path
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("ids", nargs="*", help="案例編號，例如 F1 F5；不填則全部")
+    parser.add_argument("-n", "--repeat", type=int, default=1, help="每個案例執行次數")
+    args = parser.parse_args()
+
+    cases = [c for c in CASES if not args.ids or c.id in args.ids]
+    started = datetime.now()
+    results = []
+    try:
+        for case in cases:
+            for i in range(args.repeat):
+                print(f"{case.id} 第 {i + 1}/{args.repeat} 次…", flush=True)
+                results.append({"case": case.id, "run": i + 1, **run_case(case)})
+                # 每跑完一次就存檔，中途被中斷也不會丟掉已完成的結果
+                md_path = write_records(cases, results, started, args.repeat)
+    except (RateLimitError, APIConnectionError) as e:
+        print(f"Groq 無法繼續，提前結束，已寫入完成的 {len(results)} 次：{e}", flush=True)
+        if not results:
+            raise
     print(f"完成，紀錄在 {md_path}")
 
 
