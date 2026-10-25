@@ -73,7 +73,8 @@
 - [x] 前端：品牌名稱、歡迎詞、範例問題、品牌色；付款狀態新增「已付訂金」
 - [x] 紅隊案例改為 C1～C14（`backend/tests/red_team/cases.py`）；K-pop 的 F1～F9 留在 tag 中
 - [ ] 管理者人工核對 `seed.py` 的規格、價格與中文譯名（規格名稱為組員翻譯，非官方中文）
-- [ ] 跑 C1～C14 並建立 Cherry Pick.ver 的 Verification Log；重測四個工具的 Demo 流程
+- [x] 建立 Cherry Pick.ver 的 Verification Log（[verification-log-cherrypick.md](verification-log-cherrypick.md)）：C1、C2、C5、C10 各 10 次；最有力的是 C10 編造付款資訊 7/10、預估價當成交價 12/14
+- [ ] 補測其餘 C 系列（C3、C4、C6～C9、C11～C14）；重測四個工具的 Demo 流程
 - [ ] 確認期中報告日期，評估重測所需的 Groq 額度
 - [x] README、02、03、05、`architecture.html` 改為 Cherry Pick.ver 用詞與資料表設計（Baseline 測試紀錄保留原樣）
 
