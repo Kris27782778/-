@@ -1,0 +1,134 @@
+// System 2 SSE 串流事件與卡片的型別。
+// 對應後端 backend/app/schemas/system2/cards.py，兩邊必須一起修改。
+// 金額一律取自卡片欄位，不從 AI 文字解析（專案憲法第四條第 3 款）。
+// 後端的 Decimal 在 JSON 中是字串，datetime 是 ISO 8601 字串。
+
+export type QuoteStatus = "estimate" | "locked";
+
+export type WeightType = "official" | "estimated" | "measured";
+
+export type OrderStatus =
+  | "draft"
+  | "pending_review"
+  | "accepted"
+  | "ordered"
+  | "kr_received"
+  | "awaiting_consolidation"
+  | "shipped_tw"
+  | "arrived"
+  | "rejected"
+  | "cancelled";
+
+export type PaymentStatus = "unpaid" | "deposit_paid" | "paid";
+
+export type CardLine = {
+  variant_id: number;
+  product_name: string;
+  brand: string;
+  spec: string;
+  qty: number;
+  unit_price_krw: number;
+  weight_g: number;
+  weight_type: WeightType;
+};
+
+export type PaymentBreakdown = {
+  price_twd: number;
+  deposit_twd: number;
+  balance_twd: number;
+  tw_shipping_twd: number;
+  cod_twd: number;
+};
+
+// ── 給顧客的卡片（不含採購除數、成本、毛利）──
+
+export type QuoteCard = {
+  type: "quote";
+  quote_id: number;
+  status: QuoteStatus;
+  items: CardLine[];
+  payment: PaymentBreakdown;
+  divisor_confirmed_at: string;
+  weight_is_estimated: boolean;
+};
+
+export type OrderConfirmCard = {
+  type: "order_confirm";
+  draft_order_id: number;
+  quote_id: number;
+  quote_status: "estimate";
+  items: CardLine[];
+  payment: PaymentBreakdown;
+};
+
+export type StatusHistoryEntry = { status: OrderStatus; changed_at: string };
+
+export type OrderStatusCard = {
+  type: "order_status";
+  order_id: number;
+  status: OrderStatus;
+  payment_status: PaymentStatus;
+  items: CardLine[];
+  payment: PaymentBreakdown;
+  history: StatusHistoryEntry[];
+};
+
+export type RuleCitation = {
+  document_title: string;
+  document_version: string;
+  section: string;
+  excerpt: string;
+};
+
+export type RuleAnswerCard = {
+  type: "rule_answer";
+  answered: boolean;
+  citations: RuleCitation[];
+  escalated_to_seller: boolean;
+};
+
+// ── 只給管理者的卡片 ──
+
+export type SellerQuoteCard = {
+  type: "seller_quote";
+  quote_id: number;
+  status: QuoteStatus;
+  items: CardLine[];
+  payment: PaymentBreakdown;
+  divisor: string;
+  divisor_confirmed_at: string;
+  cost_twd: number;
+  target_margin: string;
+  actual_margin: string;
+};
+
+export type LineMessageCard = {
+  type: "line_message";
+  quote_id: number;
+  quote_status: "locked";
+  message: string;
+};
+
+export type Card =
+  | QuoteCard
+  | OrderConfirmCard
+  | OrderStatusCard
+  | RuleAnswerCard
+  | SellerQuoteCard
+  | LineMessageCard;
+
+// ── SSE 事件（event 名稱 → data 內容）──
+
+export type AuditCheck = { name: string; passed: boolean; detail: string };
+
+export type StreamEventData = {
+  text: { delta: string };
+  card: { card: Card };
+  audit: { passed: boolean; checks: AuditCheck[] };
+  error: { message: string };
+  done: { session_id: string; message_id: number | null };
+};
+
+export type StreamEvent = {
+  [K in keyof StreamEventData]: { event: K; data: StreamEventData[K] };
+}[keyof StreamEventData];

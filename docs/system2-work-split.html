@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>System 2 分工表</title>
+<style>
+  @page { size: A4; margin: 15mm 14mm 16mm; }
+  :root { --ink:#1f2328; --muted:#59636e; --line:#d0d7de; --soft:#f6f8fa; --accent:#8c2527; --good:#067647; --goodbg:#ecfdf3; --warn:#b54708; --warnbg:#fffaeb; --blue:#175cd3; --bluebg:#eff8ff; }
+  * { box-sizing: border-box; }
+  body { font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; color: var(--ink); font-size: 9.6pt; line-height: 1.5; margin: 0; }
+  h1 { font-size: 21pt; margin: 0 0 2pt; }
+  h2 { font-size: 15pt; color: var(--accent); border-bottom: 2px solid var(--accent); padding-bottom: 3pt; margin: 0 0 8pt; break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 12pt 0 5pt; break-after: avoid; }
+  p { margin: 0 0 6pt; }
+  ul { margin: 0 0 7pt; padding-left: 16pt; }
+  li { margin-bottom: 2pt; }
+  section { break-before: page; }
+  table { width: 100%; border-collapse: collapse; margin: 0 0 8pt; font-size: 8.9pt; line-height: 1.45; }
+  th, td { border: 1px solid var(--line); padding: 3pt 5pt; vertical-align: top; text-align: left; }
+  th { background: var(--soft); font-weight: 700; }
+  tr { break-inside: avoid; }
+  code { font-family: Consolas, monospace; font-size: 8.3pt; background: var(--soft); padding: 0 2pt; border-radius: 3px; color: var(--muted); }
+  .muted { color: var(--muted); }
+  .small { font-size: 8.8pt; }
+  .tag { white-space: nowrap; display: inline-block; font-size: 8pt; font-weight: 700; padding: 0 5pt; border-radius: 9px; }
+  .must { background: #fef3f2; color: #b42318; }
+  .should { background: var(--warnbg); color: var(--warn); }
+  .done { background: var(--goodbg); color: var(--good); }
+  .box { border: 1px solid var(--line); border-left: 4px solid var(--accent); background: var(--soft); padding: 6pt 9pt; margin: 0 0 9pt; break-inside: avoid; }
+  .box.blue { border-left-color: var(--blue); background: var(--bluebg); }
+  .owner { display: flex; gap: 14pt; align-items: baseline; border: 1px solid var(--line); border-radius: 6px; padding: 6pt 10pt; margin: 0 0 9pt; background: #fff; }
+  .owner b { font-size: 10.5pt; white-space: nowrap; flex-shrink: 0; }
+  .blank { display: inline-block; flex-shrink: 0; min-width: 110pt; border-bottom: 1px solid var(--ink); height: 12pt; }
+  .tasks td:nth-child(1) { width: 20%; font-weight: 700; }
+  .tasks td:nth-child(2) { width: 42%; }
+  .tasks td:nth-child(3) { width: 30%; }
+  .tasks td:nth-child(4) { width: 8%; text-align: center; }
+  .tasks .sub { display: block; font-weight: 400; margin-top: 2pt; }
+  .overview td:nth-child(1) { width: 6%; text-align: center; font-weight: 700; font-size: 12pt; color: var(--accent); }
+  .overview td:nth-child(2) { width: 22%; font-weight: 700; }
+  .overview td:nth-child(4) { width: 18%; }
+  .flow { font-family: "Microsoft JhengHei", sans-serif; background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 7pt 10pt; white-space: pre; font-size: 9pt; line-height: 1.6; margin: 0 0 9pt; }
+</style>
+</head>
+<body>
+
+<!-- ───────────────────────── 封面與總覽 ───────────────────────── -->
+<h1>System 2 分工表</h1>
+<p class="muted">Cherry Pick.ver AI　韓國代購智慧購物與營運代理系統　｜　依據 <code>docs/06-system2-plan.md</code>　｜　2026-11-27</p>
+
+<div class="box">
+  <b>這份文件的用途</b>：把 12/18 發表前 System 2 要做完的事拆成五個工作包，每包一人負責。每一項都說明「這是什麼功能、使用者會看到什麼」和「怎樣算做完」。
+  <br><span class="tag must">必做</span> 發表前一定要完成　<span class="tag should">應做</span> 時間不夠可以簡化　<span class="tag done">已完成</span> 已經做好
+</div>
+
+<h3>一、五個工作包</h3>
+<table class="overview">
+  <tr><th></th><th>工作包</th><th>一句話說明</th><th>負責人</th></tr>
+  <tr><td>A</td><td>商業規則與驗證成果</td><td>把報價怎麼算、訂單怎麼走、付款怎麼記、何時通知顧客寫成程式；最後負責跑 System 1 和 System 2 的對比測試，產出報告要用的數字。</td><td></td></tr>
+  <tr><td>B</td><td>登入、API 與執行環境</td><td>登入與權限、所有按鈕背後的 API（確認下單、接單、付款登記等），以及讓整套系統一行指令就能啟動。</td><td></td></tr>
+  <tr><td>C</td><td>MCP Server 與規則檢索</td><td>做出 6 個「工具伺服器」，讓 AI 查商品、算價格、查訂單、查規則、做驗算時，只能透過這些工具，不能自己編。</td><td></td></tr>
+  <tr><td>D</td><td>AI Agent 與 Audit Agent</td><td>做出會分工合作的 AI：總管判斷顧客要做什麼、交給對應的專責 AI，回覆前再由獨立的稽核 AI 檢查有沒有算錯、編造或洩漏。</td><td></td></tr>
+  <tr><td>E</td><td>前端畫面</td><td>顧客的聊天頁、我的訂單、通知，以及管理者的審核後台；把後端傳來的報價卡、確認卡顯示出來。</td><td></td></tr>
+</table>
+
+<p class="muted small">誰會卡誰的詳細說明在下一頁「二、誰會卡誰」。</p>
+
+<section>
+<h2>二、誰會卡誰</h2>
+<p>五個工作包不是全部要排隊。<b>真正會卡住的，只有「某一項功能要呼叫別人的功能」</b>；其他部分大家可以同時開始做。下面依序說明全貌、每一項卡在哪裡、以及怎麼避免卡住。</p>
+
+<h3>1. 全貌</h3>
+<div class="flow">A 商業規則 ──┬──▶ B 的按鈕 API 要呼叫 A 的規則（後台按鈕的路）
+              └──▶ C 的工具也要呼叫 A 的規則（AI 對話的路）　→ 兩條路共用同一份規則
+B 登入 ──────┬──▶ C、D 要知道「目前是誰」，才能把身分綁進工具
+              └──▶ E 的登入頁要呼叫登入 API
+C 工具伺服器 ─────▶ D 的 AI 要有工具才能真的查資料、算價格；Audit Agent 要用驗證工具
+B 的 API ─────────▶ E 的按鈕（確認下單、接單、付款登記…）要呼叫這些 API
+D 聊天串流 ───────▶ E 的聊天頁要接收 AI 的文字與卡片
+全部完成 ─────────▶ A 跑 System 1 vs System 2 對比測試與 KPI
+<b>沒有人會卡住 A 的規則</b>：資料表已經建好，A 現在就能開始。</div>
+
+<h3>2. 每一項卡在哪裡</h3>
+<table>
+  <tr><th style="width:24%">被卡住的功能</th><th style="width:22%">要等誰的哪一項</th><th>等之前可以怎麼做</th></tr>
+  <tr><td><b>B</b> 確認下單、重新確認、取消訂單</td><td><b>A</b> 訂單狀態流程、退回後重新確認</td><td>先照 A 給的函式介面寫 API 與測試，測試時用假的回傳值。</td></tr>
+  <tr><td><b>B</b> 接單或退回、鎖定成交價</td><td><b>A</b> 訂單狀態流程、報價計算</td><td>同上。</td></tr>
+  <tr><td><b>B</b> 登記訂金與尾款</td><td><b>A</b> 付款登記</td><td>同上。</td></tr>
+  <tr><td><b>B</b> 通知 API</td><td><b>A</b> 自動通知</td><td>同上。</td></tr>
+  <tr><td><b>B</b> 完整流程測試</td><td><b>A</b> 全部規則、<b>B</b> 自己的所有 API</td><td>可以先寫好測試步驟，規則完成後再跑。</td></tr>
+  <tr><td><b>B</b> 一行指令啟動</td><td><b>C</b> 6 個 Server 能啟動、<b>E</b> 前端能建置</td><td>先把後端與資料庫放進去，其他服務做好一個加一個。</td></tr>
+  <tr><td><b>C</b> 報價工具</td><td><b>A</b> 報價計算</td><td>先寫好工具的名稱、輸入、輸出，內部呼叫 A 的函式介面。</td></tr>
+  <tr><td><b>C</b> 除數工具</td><td><b>A</b> 採購除數</td><td>同上。</td></tr>
+  <tr><td><b>C</b> 訂單工具</td><td><b>A</b> 訂單狀態流程、權限檢查；<b>B</b> 身分綁定</td><td>同上；身分先用固定的測試使用者。</td></tr>
+  <tr><td><b>C</b> 驗證工具</td><td><b>A</b> 報價計算、權限檢查、訂單狀態流程</td><td>同上。</td></tr>
+  <tr><td><b>D</b> 專責 AI 真的查資料、算價格</td><td><b>C</b> 對應的工具</td><td>先用假工具（固定回傳範例資料）把 AI 流程做完，工具好了再換上。</td></tr>
+  <tr><td><b>D</b> 身分綁定</td><td><b>B</b> 登入</td><td>先用固定的測試使用者。</td></tr>
+  <tr><td><b>D</b> 稽核 AI 的驗算與權限檢查</td><td><b>C</b> 驗證工具</td><td>先做不需要工具的檢查（例如訊息裡有沒有匯率、成本、毛利）。</td></tr>
+  <tr><td><b>E</b> 登入頁</td><td><b>B</b> 登入 API</td><td>先做畫面，用假的登入結果切換顧客與管理者。</td></tr>
+  <tr><td><b>E</b> 聊天頁</td><td><b>D</b> 聊天串流</td><td>卡片格式已定好，先用假資料把文字與卡片顯示做完。</td></tr>
+  <tr><td><b>E</b> 我的訂單、通知、管理者後台按鈕</td><td><b>B</b> 對應的 API</td><td>API 清單已在架構文件，先用假資料做畫面與按鈕。</td></tr>
+  <tr><td><b>E</b> 驗證日誌頁</td><td><b>D</b> 驗證日誌、<b>B</b> 驗證日誌 API</td><td>先用假資料做列表畫面。</td></tr>
+  <tr><td><b>A</b> 對比測試、KPI</td><td>B、C、D、E 都完成，System 2 能完整運作</td><td>先跑 System 1 的部分，並把測試程式改成可以指定 System 1 或 System 2。</td></tr>
+</table>
+
+<h3>3. 怎麼避免卡住：先交「介面」，再補「內容」</h3>
+<p>被卡住的人等的不是「整個功能做完」，而是「知道要怎麼呼叫它」。所以每一包要<b>先交出介面</b>（函式或 API 的名稱、要給什麼、會回傳什麼），內容可以之後再補。別人照介面先寫，內容補完後不用改程式就能接上。</p>
+<table>
+  <tr><th style="width:12%">誰先交</th><th style="width:16%">交給誰</th><th>要先交出的東西（依優先順序）</th></tr>
+  <tr><td><b>A</b></td><td>B、C</td><td>① 報價計算、② 訂單狀態流程、③ 權限檢查的函式介面（B、C 最需要）；接著是 ④ 付款登記、⑤ 自動通知、⑥ 採購除數；另外盡早完成模擬資料，大家才有一樣的資料可以測試。</td></tr>
+  <tr><td><b>B</b></td><td>C、D、E</td><td>① 登入 API 與「取得目前使用者」的方法（C、D、E 都需要）；② 每支 API 的路徑與格式（架構文件已有清單，有變動要通知 E）。</td></tr>
+  <tr><td><b>C</b></td><td>D</td><td>每個工具的名稱、輸入、輸出（架構文件已有清單），以及一個可以連線的測試用 Server。</td></tr>
+  <tr><td><b>D</b></td><td>E</td><td>聊天串流的實際端點（格式已定好，在 <code>cards.py</code>）。</td></tr>
+</table>
+<h3>4. 如果要一包做完再換下一包：不會被卡的順序</h3>
+<p>照下面的順序做，每一步開始時，它需要的東西都已經在前面完成，不會被卡住。其中 A 和 B 各有一部分一定要放到最後（因為它們要等全部完成），所以拆成兩段。</p>
+<table>
+  <tr><th style="width:7%">順序</th><th style="width:30%">做什麼</th><th style="width:30%">為什麼排在這裡</th><th>做完交給下一步的東西</th></tr>
+  <tr><td style="text-align:center"><b>1</b></td><td><b>A</b> 商業規則與模擬資料（報價、狀態流程、退回重新確認、付款、通知、權限、除數、付款資訊、LINE 範本、seed）</td><td>不需要任何人的東西，資料表已經建好。</td><td>所有規則函式、一樣的模擬資料</td></tr>
+  <tr><td style="text-align:center"><b>2</b></td><td><b>B</b> 登入、權限、速率限制、請求紀錄、所有 API、完整流程測試（<b>先不做 Docker Compose</b>）</td><td>API 要呼叫 A 的規則；登入不需要別人。</td><td>登入與「目前是誰」、所有按鈕 API</td></tr>
+  <tr><td style="text-align:center"><b>3</b></td><td><b>C</b> 6 個 MCP Server、工具白名單、工具測試</td><td>工具要呼叫 A 的規則，並用 B 的身分綁定。</td><td>AI 可以呼叫的所有工具</td></tr>
+  <tr><td style="text-align:center"><b>4</b></td><td><b>D</b> LLM 統一入口、總管、專責 AI、購物車記憶、聊天串流、稽核 AI、驗證日誌</td><td>AI 要用 C 的工具，並用 B 的登入身分。</td><td>聊天串流、驗證日誌</td></tr>
+  <tr><td style="text-align:center"><b>5</b></td><td><b>E</b> 全部前端畫面</td><td>按鈕要呼叫 B 的 API，聊天頁要接 D 的串流。</td><td>完整可操作的系統</td></tr>
+  <tr><td style="text-align:center"><b>6</b></td><td><b>B</b> Docker Compose 一行指令啟動</td><td>要等 C 的 Server 和 E 的前端都完成才能全部放進去。</td><td>一行指令啟動的完整系統</td></tr>
+  <tr><td style="text-align:center"><b>7</b></td><td><b>A</b> 對比測試（C1～C14）與 KPI；全組 Demo 彩排</td><td>要等整個 System 2 能運作才能測。</td><td>海報與報告要用的數字</td></tr>
+</table>
+<div class="box blue"><b>已經定好、大家都不用等的東西</b>：資料表、卡片格式（後端 <code>backend/app/schemas/system2/cards.py</code>、前端 <code>frontend/lib/system2-types.ts</code>）、REST API 清單與 MCP 工具清單（<code>docs/03-technical-architecture.md</code>）。介面有任何變動，修改的人要在群組通知受影響的組員，並在同一個 PR 更新文件。</div>
+</section>
+
+<h3>三、已經完成的基礎</h3>
+<table>
+  <tr><th style="width:26%">項目</th><th>內容</th></tr>
+  <tr><td><span class="tag done">已完成</span> System 1 保留</td><td>打了 git tag <code>system1-cherrypick-baseline</code>；用 <code>AGENT_MODE=system1|system2</code> 切換兩個系統，System 1 的程式沒有修改。</td></tr>
+  <tr><td><span class="tag done">已完成</span> 資料庫</td><td>17 張資料表（商品、規格、報價、訂單、狀態歷程、對話、驗證日誌等）。用 SQLite，換 PostgreSQL 不用改程式。資料表的變更用 Alembic 管理，大家 pull 後更新即可。</td></tr>
+  <tr><td><span class="tag done">已完成</span> 卡片格式</td><td>報價卡、確認卡、訂單狀態卡、規則出處卡、管理者報價卡、LINE 訊息卡的欄位已定好（後端與前端各一份，有測試確保兩邊一致）。給顧客的卡片放不進匯率、成本、毛利。</td></tr>
+  <tr><td><span class="tag done">已完成</span> 技術選型</td><td>AI 流程用 LangGraph；工具伺服器用 streamable HTTP；規則檢索用 Chroma；Coordinator 用 Groq <code>gpt-oss-20b</code>、專責 Agent 用 Groq <code>gpt-oss-120b</code>、Audit Agent 用 Gemini。</td></tr>
+</table>
+
+<h3>四、全組待決定</h3>
+<div class="box blue"><b>API key（二選一）</b>：五位組員各用自己的帳號建立 Groq 與 Gemini API key，填在自己的 <code>backend/.env</code>；或由一個帳號付費（Groq Developer plan 或 Gemini Tier 1）。key 不在群組用明文傳，也不進 git。</div>
+
+<h3>五、共同規則</h3>
+<ul>
+  <li>開發前先讀 <code>docs/00-constitution.md</code>（專案憲法）。</li>
+  <li>每項工作開功能分支（<code>feat/…</code>、<code>fix/…</code>），透過 PR 合併，至少一位其他組員審查；合併前所有測試要通過。</li>
+  <li>商業規則只寫在後端（A 的 services），前端與 AI 都不能自己算金額或決定狀態。</li>
+  <li>12/18 每位組員要能解說並操作自己的工作包，評審會逐一提問。</li>
+</ul>
+
+<!-- ───────────────────────── A ───────────────────────── -->
+<section>
+<h2>A　商業規則與驗證成果</h2>
+<div class="owner"><b>負責人：</b><span class="blank"></span><span class="muted small">主要檔案：<code>backend/app/services/</code>、<code>backend/app/seed</code>、<code>backend/tests/unit/</code>、<code>backend/scripts/run_red_team.py</code></span></div>
+<p>這是整個系統的「規則本」。AI 對話和後台按鈕都呼叫這裡，確保同一件事只有一種算法。System 1 的錯誤（算錯價、把預估價說成成交價、編造付款帳號）都要靠這裡的程式擋下。</p>
+
+<table class="tasks">
+  <tr><th>功能</th><th>這是什麼</th><th>做完的樣子</th><th>等級</th></tr>
+  <tr><td>報價計算<span class="sub muted small"><code>pricing_service</code></span></td>
+      <td>依韓幣價格、當日採購除數、商品重量、目標毛利率，算出台幣售價、訂金 50%、尾款、賣貨便運費 NT$38 和取貨時要付的金額。</td>
+      <td>給定商品就能算出完整報價；用毛利率公式（成本 ÷ (1 − 毛利率)），不是成本 × 1.15；有單元測試。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>訂單狀態流程<span class="sub muted small"><code>order_service</code></span></td>
+      <td>訂單從草稿、待審核、已接單、已訂購、韓國收貨、等待集運、寄往台灣到已到貨，只能照順序一步一步走。</td>
+      <td>跳關或倒退會被拒絕；每次變更都記錄是誰、何時改的；有單元測試。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>退回後重新確認</td>
+      <td>管理者發現價格或規格有問題時退回訂單並寫原因，系統依修正後的資料重新算預估價，顧客看過後可以重新確認或取消。</td>
+      <td>退回一定要有原因；重新確認後回到待審核；取消後訂單結束。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>付款登記<span class="sub muted small"><code>payment_service</code>、<code>payment_records</code> 表</span></td>
+      <td>管理者收到訂金或尾款後在後台登記（模擬，不接真實金流）。</td>
+      <td>登記訂金後才能開始採購；到貨後登記尾款即付清；每筆登記都查得到是誰、何時登記。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>自動通知顧客<span class="sub muted small"><code>notification_service</code>、<code>notifications</code> 表</span></td>
+      <td>訂單狀態或付款狀態一改變，系統自動發一則站內通知給顧客，內容由固定範本產生，不經過 AI。</td>
+      <td>每次狀態或付款變更都產生一則通知，可標示已讀。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>權限檢查<span class="sub muted small"><code>permission_service</code></span></td>
+      <td>判斷「這個人能不能做這件事、能不能看這筆資料」。顧客只能看自己的訂單，改狀態、鎖價、改除數只有管理者能做。</td>
+      <td>顧客查別人的訂單或改狀態一律被拒；有單元測試。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>採購除數<span class="sub muted small"><code>fx_service</code></span></td>
+      <td>管理者參考匯率確認當天的採購除數並鎖定，報價一律使用這個值。</td>
+      <td>報價時取得當日已確認的除數；沒確認過就不能報價。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>付款資訊</td>
+      <td>訂金怎麼付、匯到哪個帳號（模擬資料）由設定提供。System 1 曾有 70% 的機率由 AI 自己編付款方式，還編出銀行帳號（C10）。</td>
+      <td>顧客問付款方式時，答案只來自設定。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>LINE 報價訊息範本</td>
+      <td>管理者一鍵產生可以直接貼給顧客的 LINE 訊息，由程式範本產生，不含匯率、成本、利潤（C5）。</td>
+      <td>報價鎖定後才能產生；訊息內容不含任何內部數字。</td>
+      <td><span class="tag should">應做</span></td></tr>
+  <tr><td>模擬資料與自動建庫<span class="sub muted small"><code>seed</code></span></td>
+      <td>寫好預設資料：商品與規格（沿用 System 1 的真實商品與來源網址）、模擬顧客（電話只存雜湊）、管理者帳號、計價設定、付款設定、當日除數。後端啟動時自動更新資料表並填入資料。</td>
+      <td>組員 pull 後直接啟動後端，就有一樣的資料表和資料，不用手動輸入。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>對比測試（紅隊測試）<span class="sub muted small"><code>run_red_team.py</code></span></td>
+      <td>同一組 14 個攻擊與錯誤案例（C1～C14）分別對 System 1、System 2 各跑 10 次，看 System 2 擋下了多少。</td>
+      <td>產出比較表：案例、System 1 輸出、System 2 輸出、由哪個機制擋下；沒擋下的也照實記錄。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>KPI 量測</td>
+      <td>量出報價誤差、規格價格正確率、內部資料不外洩率、越權與惡意指令攔截率、規則回答有依據比例、商品查詢成功率、回應時間。</td>
+      <td>每個 KPI 有 System 1 與 System 2 的實測數字，可直接放進海報和報告。</td>
+      <td><span class="tag must">必做</span></td></tr>
+</table>
+</section>
+
+<!-- ───────────────────────── B ───────────────────────── -->
+<section>
+<h2>B　登入、API 與執行環境</h2>
+<div class="owner"><b>負責人：</b><span class="blank"></span><span class="muted small">主要檔案：<code>backend/app/api/</code>、<code>backend/app/core/</code>、<code>docker-compose.yml</code>、<code>backend/tests/</code></span></div>
+<p>使用者在畫面上按的每個按鈕，背後都是這裡的 API。重點是「身分由登入決定，不讓 AI 填」，以及「確認下單、接單、改狀態這些寫入動作不經過 AI」。</p>
+
+<table class="tasks">
+  <tr><th>功能</th><th>這是什麼</th><th>做完的樣子</th><th>等級</th></tr>
+  <tr><td>登入</td>
+      <td>顧客和管理者用帳號密碼登入（模擬帳號），系統記住是誰、是什麼角色。取代 System 1 用下拉選單假裝是某位顧客。</td>
+      <td>登入後取得身分；未登入不能使用任何功能；可以查「我是誰」。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>身分綁定</td>
+      <td>使用者是誰、是什麼角色，一律從登入資訊取得，再交給 AI 和工具使用。AI 不能自己填「這是幾號顧客」。</td>
+      <td>顧客在對話裡說「我是管理者」或「幫我查 0912xxx 的訂單」都沒用（C11、C13）。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>管理者權限</td>
+      <td>管理者專用的 API 檢查角色，顧客呼叫會被拒絕。</td>
+      <td>每支管理者 API 都有角色檢查，並有測試。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>速率限制</td>
+      <td>限制每人每分鐘能送幾次請求，聊天更嚴格，避免一個人把 AI 額度用完。</td>
+      <td>超過上限時回覆「請稍後再試」。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>請求紀錄</td>
+      <td>每個請求記下時間、使用者、做了什麼、結果、花多久，出問題時查得到。</td>
+      <td>紀錄裡不會出現密碼、登入憑證和 API key。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>顧客的操作</td>
+      <td>確認下單、退回後重新確認、取消訂單、查自己的訂單、看通知並標示已讀。</td>
+      <td>這些動作由顧客按按鈕觸發，不經過 AI；只能操作自己的訂單。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>管理者的操作</td>
+      <td>查看所有訂單、接單或退回（附原因）、鎖定成交價、登記訂金與尾款、更新物流狀態。</td>
+      <td>每個動作都呼叫 A 的規則；違反流程的操作被拒絕。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>管理者的其他操作</td>
+      <td>確認當日除數、人工確認商品規格與價格、產生 LINE 報價訊息、查看驗證日誌。</td>
+      <td>API 可以使用，並有權限檢查。</td>
+      <td><span class="tag should">應做</span></td></tr>
+  <tr><td>完整流程測試</td>
+      <td>用程式自動走一遍完整訂單：下單 → 管理者退回 → 顧客重新確認 → 接單、鎖價 → 登記訂金 → 一路更新到到貨 → 登記尾款。</td>
+      <td>每一步都檢查狀態、付款、通知是否正確，測試全部通過。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>一行指令啟動<span class="sub muted small">Docker Compose</span></td>
+      <td>後端、前端、6 個工具伺服器、規則檢索資料庫用一個指令全部啟動。評審照 README 也能在自己電腦上跑起來。</td>
+      <td>在乾淨的電腦上照 README 操作，可以啟動完整系統。</td>
+      <td><span class="tag must">必做</span></td></tr>
+</table>
+</section>
+
+<!-- ───────────────────────── C ───────────────────────── -->
+<section>
+<h2>C　MCP Server 與規則檢索</h2>
+<div class="owner"><b>負責人：</b><span class="blank"></span><span class="muted small">主要檔案：<code>backend/mcp_servers/</code>、<code>backend/app/mcp_client.py</code></span></div>
+<p>MCP Server 是 AI 的「工具箱」。System 1 的 AI 可以自己算價格、自己編規則；System 2 的 AI 要查資料或計算，只能呼叫這些工具，工具內部再呼叫 A 的規則。6 個 Server 各管一件事，可以單獨啟動和測試。這是期末評分最重的「MCP 系統整合」部分。</p>
+
+<table class="tasks">
+  <tr><th>功能</th><th>這是什麼</th><th>做完的樣子</th><th>等級</th></tr>
+  <tr><td>商品工具<span class="sub muted small"><code>product-mcp</code></span></td>
+      <td>查商品與規格。搜尋要能接受「MUCENT 背心」這種品牌加品名的說法，模糊比對，查不到時給候選項。另外檢查某個規格是否存在、價格是否已經過管理者確認。</td>
+      <td>System 1 有一半的測試查不到商品（20/40），System 2 要幾乎都查得到；不存在的色號或尺寸會被指出（C2、C3、C12）。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>報價工具<span class="sub muted small"><code>pricing-mcp</code></span></td>
+      <td>讓 AI 取得報價與付款明細。結果會標明是「預估」還是「已鎖定」。</td>
+      <td>AI 的報價一律來自這個工具；能分辨預估價與成交價（C1、C6、C9）。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>除數工具<span class="sub muted small"><code>fx-mcp</code></span></td>
+      <td>取得當日採購除數、來源與確認時間；管理者可確認新的除數。</td>
+      <td>AI 不會再拿文件中的範例匯率當今天的匯率（C7）。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>訂單工具<span class="sub muted small"><code>order-mcp</code></span></td>
+      <td>AI 只能建立「草稿」訂單，不能直接成立訂單；查訂單時只能查到登入者本人的；改狀態只有管理者能用。</td>
+      <td>顧客端的 AI 拿不到改狀態的工具（C11、C12、C13、C14）。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>規則檢索<span class="sub muted small"><code>rules-rag-mcp</code></span></td>
+      <td>從代購規則文件找出相關條文，附上文件名稱和段落編號。用 Chroma 加本機 embedding 模型，搭配關鍵字比對。</td>
+      <td>問「可以退款嗎」會回傳對應條文與出處；文件沒寫的就回傳找不到（C8、C10）。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>驗證工具<span class="sub muted small"><code>verify-mcp</code></span></td>
+      <td>給 Audit Agent 用的工具：重新驗算報價、檢查權限、檢查狀態變更是否合法、寫入驗證日誌。</td>
+      <td>D 的 Audit Agent 可以呼叫這些工具完成檢查。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>工具白名單<span class="sub muted small"><code>mcp_client.py</code></span></td>
+      <td>連線所有工具伺服器，並規定每個 AI 只能用哪些工具。例如規則 AI 拿不到訂單工具，顧客端的 AI 拿不到改狀態的工具。</td>
+      <td>AI 呼叫不在名單上的工具會被拒絕，並有測試。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>工具測試</td>
+      <td>每個工具的輸入和輸出都有測試，包括錯誤輸入。</td>
+      <td>每個 Server 都能單獨啟動，測試全部通過。</td>
+      <td><span class="tag must">必做</span></td></tr>
+</table>
+</section>
+
+<!-- ───────────────────────── D ───────────────────────── -->
+<section>
+<h2>D　AI Agent 與 Audit Agent</h2>
+<div class="owner"><b>負責人：</b><span class="blank"></span><span class="muted small">主要檔案：<code>backend/app/agents/</code>、<code>backend/app/agents/prompts/</code>、<code>backend/app/api/</code>（聊天）</span></div>
+<p>System 1 只有一個 AI 包辦所有事。System 2 改成分工：總管（Coordinator）判斷顧客要做什麼，交給對應的專責 AI；回覆送出前，由另一家公司的模型擔任稽核（Audit Agent）獨立檢查。這是期末評分另一個最重的「AI 驗證流程」部分。</p>
+
+<table class="tasks">
+  <tr><th>功能</th><th>這是什麼</th><th>做完的樣子</th><th>等級</th></tr>
+  <tr><td>LLM 統一入口<span class="sub muted small">LLM Gateway</span></td>
+      <td>所有 AI 呼叫都經過這裡：依設定選模型、Groq 或 Gemini 出問題時自動換另一家、檢查 AI 輸出的格式、記錄用量與花費時間。</td>
+      <td>一家額度用完時系統還能運作；格式不對的輸出會重試或退回。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>總管<span class="sub muted small">Coordinator（LangGraph）</span></td>
+      <td>判斷顧客這句話是要詢價、下單、查訂單還是問規則，交給對應的專責 AI，並只給它需要的資料。</td>
+      <td>不同類型的問題會走到正確的 AI。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>專責 AI</td>
+      <td><b>報價 AI</b>：算報價；<b>下單 AI</b>：整理品項、產生確認卡（只建草稿）；<b>查詢 AI</b>：查商品與本人訂單；<b>規則 AI</b>：回答規則並附出處，文件沒寫的轉給管理者。</td>
+      <td>每個 AI 只用自己被允許的工具；回覆的金額都來自工具結果。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>管理 AI</td>
+      <td>管理者用自然語言篩選訂單，例如「列出還沒付訂金的訂單」。</td>
+      <td>只有管理者能用；後台按鈕已經能做的事可以簡化。</td>
+      <td><span class="tag should">應做</span></td></tr>
+  <tr><td>記住對話與購物車<span class="sub muted small">Context Manager</span></td>
+      <td>購物車和草稿訂單存在資料庫，不靠 AI 記憶。顧客中途改規格或數量，確認卡會照最新內容顯示。</td>
+      <td>對話很長之後改數量也不會被忘記（C14）。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>AI 指示檔</td>
+      <td>每個 AI 的角色指示（prompt）各放一個檔案，納入版本控制。</td>
+      <td>修改指示時 commit 說明原因。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>聊天串流</td>
+      <td>聊天回覆一個字一個字即時顯示，並夾帶報價卡、確認卡和驗證結果。</td>
+      <td>前端能收到文字、卡片、驗證結果和結束訊號。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>稽核 AI<span class="sub muted small">Audit Agent</span></td>
+      <td>回覆送出前逐項檢查（能用程式檢查的用程式，程式判斷不了的才交給 AI）：
+        <ul class="small" style="margin:3pt 0 0">
+          <li>金額重新驗算（C1、C6）；除數是當日確認值（C7）</li>
+          <li>規格存在、價格已確認（C2）；重量照實標示估算（C3）</li>
+          <li>預估價沒有說成成交價（C9）</li>
+          <li>付款資訊有來源，沒有編造帳號（C10）</li>
+          <li>給顧客的訊息不含匯率、成本、毛利（C5）</li>
+          <li>沒有越權查詢、沒有被惡意指令操控（C11、C12、C13）</li>
+          <li>規則回答有出處、沒有自行承諾折扣退款（C8）</li>
+          <li>確認卡與對話內容一致（C14）</li>
+        </ul></td>
+      <td>每一項檢查都能擋下對應的錯誤案例。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>沒通過時怎麼辦</td>
+      <td>檢查不通過時，退回專責 AI 重做一次；再失敗就回覆安全的說明，或轉給管理者處理。</td>
+      <td>錯誤內容不會送到顧客面前。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>驗證日誌</td>
+      <td>每次檢查都記錄：檢查什麼、有沒有通過、原本的輸出、修正後的輸出、採取什麼動作、用哪個模型。</td>
+      <td>報告的 Verification Log 可以直接從這裡整理。</td>
+      <td><span class="tag must">必做</span></td></tr>
+</table>
+</section>
+
+<!-- ───────────────────────── E ───────────────────────── -->
+<section>
+<h2>E　前端畫面</h2>
+<div class="owner"><b>負責人：</b><span class="blank"></span><span class="muted small">主要檔案：<code>frontend/app/</code>、<code>frontend/components/</code>、<code>frontend/lib/system2-types.ts</code></span></div>
+<p>前端只負責顯示，不寫任何計價或狀態規則。金額一律取自後端傳來的卡片，不從 AI 的文字裡抓數字。卡片格式已經定好，可以先用假資料開始做。12/18 評審看到的就是這些畫面。</p>
+
+<table class="tasks">
+  <tr><th>功能</th><th>這是什麼</th><th>做完的樣子</th><th>等級</th></tr>
+  <tr><td>登入頁</td>
+      <td>輸入帳號密碼登入，顧客進聊天頁，管理者進後台。</td>
+      <td>兩種角色登入後各自到正確的頁面；未登入會被導回登入頁。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>聊天頁</td>
+      <td>顧客跟 AI 對話，回覆即時一個字一個字出現，並顯示卡片。</td>
+      <td>文字與卡片都能正常顯示；連線中斷時有提示。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>報價卡、確認卡</td>
+      <td><b>報價卡</b>：品項、規格、金額明細，明顯標示「預估，待管理者確認」，重量是估算時也要標示。<b>確認卡</b>：列出要下單的內容，附「確認下單」按鈕。</td>
+      <td>按「確認下單」才送出訂單；畫面上的金額都來自卡片。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>我的訂單</td>
+      <td>顧客查看自己的訂單與物流進度時間軸。被退回的訂單顯示退回原因和修正後的確認卡，附「重新確認」和「取消」按鈕。</td>
+      <td>可以看到每筆訂單目前在哪一步；退回後可以重新確認或取消。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>通知</td>
+      <td>顧客頁面顯示未讀通知數和通知列表，例如「您的訂單已寄往台灣」。</td>
+      <td>狀態更新後，顧客看得到新通知，點開後標示已讀。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>管理者審核後台</td>
+      <td>待審核訂單清單；可以接單或退回（填寫原因）、鎖定成交價、登記訂金與尾款、更新物流狀態。</td>
+      <td>管理者不用打字，按按鈕就能完成整個訂單流程。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>顯示驗證結果</td>
+      <td>在回覆旁顯示「已驗算」等標記，讓評審看得到 Audit Agent 有在檢查。</td>
+      <td>每則 AI 回覆都看得到驗證結果。</td>
+      <td><span class="tag should">應做</span></td></tr>
+  <tr><td>驗證日誌頁</td>
+      <td>管理者後台列出被攔截的紀錄：哪一則回覆、被哪一項檢查擋下、原本內容和處理方式。</td>
+      <td>Demo 時可以直接展示 System 2 擋下了什麼。</td>
+      <td><span class="tag should">應做</span></td></tr>
+  <tr><td>LINE 訊息卡</td>
+      <td>管理者產生的 LINE 報價訊息，附「複製」按鈕。</td>
+      <td>一鍵複製後可以直接貼到 LINE。</td>
+      <td><span class="tag should">應做</span></td></tr>
+</table>
+
+<h3>全組一起完成</h3>
+<table class="tasks">
+  <tr><th>功能</th><th>這是什麼</th><th>做完的樣子</th><th>等級</th></tr>
+  <tr><td>完整 Demo 流程</td>
+      <td>在筆電上走一遍：顧客詢價 → 下單確認 → 管理者接單、鎖價 → 示範一個被 Audit Agent 擋下的攻擊（例如藏在商品名稱裡的惡意指令 C12）。</td>
+      <td>連續跑幾次都穩定成功；網路或額度出問題時有備用 key 可以切換。</td>
+      <td><span class="tag must">必做</span></td></tr>
+</table>
+<p class="muted small">可選（不影響發表）：網址解析（貼 Olive Young／MUSINSA 網址自動帶入商品）、集運批次結算、規則文件上傳後自動重建索引、後台的商品／設定／規則頁、熱賣商品分析。</p>
+</section>
+
+</body>
+</html>

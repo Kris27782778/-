@@ -1,27 +1,90 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Annotated, Literal
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import BaseModel, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+LLMProvider = Literal["groq", "gemini"]
+
+
+class ModelRef(BaseModel):
+    """某個 LLM 角色要用的供應商與模型。
+
+    設定寫法為 `供應商:模型`，例如 `groq:openai/gpt-oss-120b`。
+    """
+
+    provider: LLMProvider
+    model: str
+
+    @classmethod
+    def parse(cls, value: "str | ModelRef | dict") -> "ModelRef":
+        if isinstance(value, ModelRef):
+            return value
+        if isinstance(value, dict):
+            return cls.model_validate(value)
+        provider, sep, model = value.partition(":")
+        if not sep or not model:
+            raise ValueError(f"模型設定格式應為「供應商:模型」，收到：{value!r}")
+        return cls(provider=provider.strip(), model=model.strip())  # type: ignore[arg-type]
+
+    def __str__(self) -> str:
+        return f"{self.provider}:{self.model}"
+
+
+# NoDecode：環境變數是「供應商:模型」字串，不是 JSON
+ModelSetting = Annotated[ModelRef, NoDecode]
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore")
 
-    # LLM（Groq）
+    # 切換 System 1／System 2（憲法第二條第 3 款：System 2 完成後 System 1 仍要能執行）
+    agent_mode: Literal["system1", "system2"] = "system1"
+
+    # ── LLM 金鑰（只放在 backend/.env，憲法第三條第 4 款）──
     groq_api_key: str = ""
     # 選填：主要 key 遇到用量上限（429）時改用這把
     groq_api_key_backup: str = ""
+    gemini_api_key: str = ""
+
+    # ── System 1 ──
     groq_model: str = "openai/gpt-oss-120b"
     llm_temperature: float = 0.7
     llm_max_tool_rounds: int = 5
-
     # System 1 的天真設計：只把最近幾則訊息送給 LLM
     context_window_messages: int = 8
-
     database_url: str = f"sqlite:///{(BACKEND_DIR / 'data' / 'app.db').as_posix()}"
+
+    # ── System 2：各角色的模型（供應商:模型）。主要供應商失敗時改用 fallback ──
+    llm_coordinator_model: ModelSetting = ModelRef(provider="groq", model="openai/gpt-oss-20b")
+    llm_coordinator_fallback: ModelSetting = ModelRef(provider="gemini", model="gemini-3.5-flash")
+    llm_agent_model: ModelSetting = ModelRef(provider="groq", model="openai/gpt-oss-120b")
+    llm_agent_fallback: ModelSetting = ModelRef(provider="gemini", model="gemini-3.5-flash")
+    # Audit Agent 用與專責 Agent 不同家的模型，才是獨立驗證
+    llm_audit_model: ModelSetting = ModelRef(provider="gemini", model="gemini-3.5-flash")
+    llm_audit_fallback: ModelSetting = ModelRef(provider="groq", model="qwen/qwen3.8-27b")
+
+    # ── System 2：資料庫。透過 DATABASE_URL 切換，Demo 用 SQLite，正式環境換 PostgreSQL ──
+    # 與 System 1 的資料庫分開，System 1 的資料表與資料完全不受影響
+    system2_database_url: str = f"sqlite:///{(BACKEND_DIR / 'data' / 'system2.db').as_posix()}"
+
     cors_origins: list[str] = ["http://localhost:3000"]
+
+    @field_validator(
+        "llm_coordinator_model",
+        "llm_coordinator_fallback",
+        "llm_agent_model",
+        "llm_agent_fallback",
+        "llm_audit_model",
+        "llm_audit_fallback",
+        mode="before",
+    )
+    @classmethod
+    def _parse_model_ref(cls, value: "str | ModelRef | dict") -> ModelRef:
+        return ModelRef.parse(value)
 
 
 @lru_cache

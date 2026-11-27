@@ -11,6 +11,9 @@
 - 技術：前端 Next.js（TypeScript），後端 Python FastAPI（RESTful）。老師建議 Streamlit／Gradio，但組內決定用 Next.js + FastAPI。
 - System 1（期中）刻意做成單一 LLM 加基本工具加 SQLite，不加 MCP、多代理、驗證或權限檢查，用來展示 AI 的錯誤。
 - System 2（期末）依 `docs/03-technical-architecture.md` 重構：Coordinator、專責 Agent、Audit Agent、6 個 MCP Server。
+- System 2 技術選型（2026-11-27）：Agent 用 LangGraph；6 個 MCP Server 用 streamable HTTP、各自獨立行程；RAG 用 Chroma 加本機 embedding 與關鍵字混合檢索；Docker Compose 一行啟動。理由：以完成品標準選擇，且都不需付費。
+- System 2 LLM（2026-11-27）：Groq 與 Gemini 兩家互為備用；Coordinator 用 `gpt-oss-20b`、專責 Agent 用 `gpt-oss-120b`、Audit Agent 用 Gemini（與專責 Agent 不同家，才是獨立驗證）。模型寫在設定檔，換模型不用改程式。
+- System 2 資料庫（2026-11-27）：透過 `SYSTEM2_DATABASE_URL` 切換，Demo 為了可攜性用 SQLite，正式環境換 PostgreSQL 不用改程式；用 Alembic 管理版本。System 1 與 System 2 的程式、資料庫分開，用 `AGENT_MODE` 切換。
 - 錯誤來自系統架構，不是模型訓練；本專題不訓練或微調模型。
 - 顧客、訂單全部用模擬資料，不處理真實金流；商品可用官網公開型錄資訊，但要記錄來源網址與查詢時間（憲法第三條第 6 款）。
 

@@ -1,6 +1,6 @@
 # 技術架構（Next.js + Python FastAPI）
 
-這份是 **System 2（期末）** 的目標架構。期中的 System 1 只做其中一小部分，見 [04-midterm-plan.md](04-midterm-plan.md)。
+這份是 **System 2（期末）** 的目標架構。期中的 System 1 只做其中一小部分，見 [04-midterm-plan.md](04-midterm-plan.md)；System 2 發表前要完成的項目見 [06-system2-plan.md](06-system2-plan.md)。
 
 ## 分層架構
 
@@ -19,7 +19,7 @@
   Services     pricing、order（狀態流程）、permission、fx ← 商業規則唯一來源
         │  聊天請求交給 Agent 層；後台按鈕直接呼叫 Services，兩條路徑共用同一份規則
         ▼
-Agent 層（在後端程式內，建議 LangGraph）
+Agent 層（在後端程式內，LangGraph）
   Coordinator → 下單 / 報價 / 規則 / 查詢 / 管理 Agent → Audit Agent
   Context Manager  對話紀錄、摘要、結構化會話狀態（購物車、草稿訂單）
   LLM Gateway      統一呼叫 LLM、管理 API key、用 Pydantic schema 驗證輸出、記錄 token 與延遲
@@ -28,10 +28,10 @@ Agent 層（在後端程式內，建議 LangGraph）
 MCP Servers（Python MCP SDK / FastMCP，各自獨立行程）
   product-mcp :8101  pricing-mcp :8102  fx-mcp :8103
   order-mcp   :8104  rules-rag-mcp :8105  verify-mcp :8106
-        │  開發時可用 stdio，展示與部署時改用 streamable HTTP
+        │  streamable HTTP（各自獨立行程）；stdio 只用在單元測試
         ▼
 資料與外部服務
-  PostgreSQL :5432   Chroma :8001   Olive Young／MUSINSA 商品頁   Creatrip 匯率（參考）   LLM API
+  SQLite／PostgreSQL :5432   Chroma :8001   Olive Young／MUSINSA 商品頁   Creatrip 匯率（參考）   LLM API
 ```
 
 ## 三個設計重點
@@ -47,10 +47,10 @@ MCP Servers（Python MCP SDK / FastMCP，各自獨立行程）
 | 前端 | Next.js（App Router）、TypeScript、Tailwind CSS | 顧客聊天頁、管理者後台 |
 | 後端 API | FastAPI、Pydantic、Uvicorn | RESTful API、SSE 串流、自動產生 API 文件 |
 | 資料存取 | SQLAlchemy、Alembic | 資料表定義與版本管理 |
-| Agent | LangGraph（或 OpenAI Agents SDK、Claude Agent SDK） | 多代理流程與狀態控制 |
+| Agent | LangGraph | 多代理流程、會話狀態保存（checkpoint）、人工確認處暫停（interrupt） |
 | MCP | 官方 Python MCP SDK（FastMCP） | 6 個 MCP Server 與 Client |
-| 資料庫 | PostgreSQL（開發可先用 SQLite） | 業務資料、對話、驗證日誌 |
-| RAG | Chroma、embedding 模型 | 規則文件檢索 |
+| 資料庫 | SQLite（Demo）／PostgreSQL（正式環境），以 `DATABASE_URL` 切換，不用改程式 | 業務資料、對話、驗證日誌 |
+| RAG | Chroma、本機多語言 embedding 模型（例如 `BAAI/bge-m3`），加關鍵字比對做混合檢索 | 規則文件檢索 |
 | 測試 | pytest、Playwright（選用） | 單元測試、驗證案例、端對端測試 |
 | 部署 | Docker Compose | 一行指令啟動全部服務 |
 
@@ -65,22 +65,25 @@ korea-proxy-agent/
 │  │  ├─ (customer)/orders/          # 我的訂單
 │  │  └─ seller/                     # orders、products、quotes、batches、settings、audit-logs、rules
 │  ├─ components/chat/  components/cards/
-│  ├─ lib/api.ts  lib/sse.ts  lib/types.ts
+│  ├─ lib/api.ts  lib/sse.ts  lib/system2-types.ts   # 卡片型別，對應後端 schemas/system2/cards.py
 │  └─ middleware.ts                  # 依角色保護路由
 ├─ backend/
 │  ├─ app/
-│  │  ├─ main.py
+│  │  ├─ main.py                     # 依 AGENT_MODE 組裝 System 1 或 System 2
 │  │  ├─ api/                        # 路由
 │  │  ├─ core/                       # 設定、JWT、權限、CORS
 │  │  ├─ services/                   # pricing、order、permission、fx
 │  │  ├─ agents/                     # coordinator、各專責 Agent、audit_agent、
 │  │  │                              # context_manager、llm_gateway、prompts/
 │  │  ├─ mcp_client.py               # 連線 MCP Server、工具白名單
-│  │  ├─ models/                     # SQLAlchemy
-│  │  └─ schemas/                    # Pydantic
+│  │  ├─ db_system2.py               # System 2 資料庫連線（SYSTEM2_DATABASE_URL）
+│  │  ├─ models/system2.py           # SQLAlchemy（System 1 的資料表留在 models/__init__.py）
+│  │  └─ schemas/system2/            # Pydantic：enums、domain（REST）、cards（SSE 卡片）
+│  ├─ migrations/                    # Alembic，只管理 System 2 的資料庫
 │  ├─ mcp_servers/                   # product、pricing、fx、order、rules_rag、verify
 │  ├─ data/                          # 商品資料、模擬顧客與訂單、規則文件、備用重量表
 │  └─ tests/
+│     ├─ system2/                    # System 2 的測試
 │     ├─ unit/                       # 計價、狀態流程
 │     └─ red_team/                   # 錯誤案例：System 1 vs System 2
 ├─ docs/
@@ -142,6 +145,10 @@ korea-proxy-agent/
 | GET | `/api/orders` | 所有訂單，可篩選 | 管理者 |
 | POST | `/api/orders/{id}/review` | 接單或退回 | 管理者 |
 | PATCH | `/api/orders/{id}/status` | 更新物流狀態 | 管理者 |
+| POST | `/api/orders/{id}/reconfirm` | 確認退回後修正的內容 | 顧客（本人） |
+| POST | `/api/orders/{id}/payments` | 登記訂金或尾款（模擬） | 管理者 |
+| GET | `/api/notifications/me` | 本人通知 | 顧客 |
+| POST | `/api/notifications/{id}/read` | 標示已讀 | 本人 |
 | POST | `/api/fx/divisor` | 確認並鎖定當日採購除數 | 管理者 |
 | POST | `/api/batches/{id}/settle` | 依物流帳單結算集運批次 | 管理者 |
 | PATCH | `/api/settings` | 修改賣貨便運費、平台手續費、目標毛利率等設定 | 管理者 |
@@ -155,19 +162,34 @@ event: text
 data: {"delta": "這是您的報價明細："}
 
 event: card
-data: {"type": "quote", "items": [...], "divisor": 38.7,
+data: {"card": {"type": "quote", "quote_id": 12, "status": "estimate",
+       "items": [{"variant_id": 1, "product_name": "...", "brand": "MUCENT",
+                  "spec": "Black / FREE", "qty": 1, "unit_price_krw": 29900,
+                  "weight_g": 220, "weight_type": "estimated"}],
+       "payment": {"price_twd": 1280, "deposit_twd": 640, "balance_twd": 640,
+                   "tw_shipping_twd": 38, "cod_twd": 678},
        "divisor_confirmed_at": "2026-10-24T10:00:00+08:00",
-       "price_twd": 1280, "deposit_twd": 640, "cod_twd": 678,
-       "status": "estimate"}
+       "weight_is_estimated": true}}
 
 event: audit
-data: {"passed": true, "checks": ["price_recomputed", "divisor_confirmed", "weight_labeled"]}
+data: {"passed": true, "checks": [{"name": "price_recomputed", "passed": true, "detail": ""}]}
 
 event: done
-data: {}
+data: {"session_id": "...", "message_id": 34}
 ```
 
-前端依 `card.type`（`quote`、`order_confirm`、`order_status`、`rule_answer`、`line_message`）顯示元件，金額一律取自卡片資料，不從 AI 文字解析。範例中的除數與金額只是格式示意。
+事件類型有 `text`、`card`、`audit`、`error`、`done`。前端依 `card.type` 顯示元件，金額一律取自卡片資料，不從 AI 文字解析。範例中的金額只是格式示意。格式定義在 `backend/app/schemas/system2/cards.py`，前端型別在 `frontend/lib/system2-types.ts`，兩邊要一起修改（有測試檢查卡片種類一致）。
+
+| 卡片 `type` | 給誰 | 內容 |
+|---|---|---|
+| `quote` | 顧客 | 品項、付款明細（售價、訂金、尾款、台灣運費、貨到付款）、除數確認時間、重量是否估算 |
+| `order_confirm` | 顧客 | 草稿訂單的品項與付款明細，內容來自 `session_state`；按「確認下單」呼叫 REST API |
+| `order_status` | 顧客 | 訂單狀態、付款狀態、狀態歷程 |
+| `rule_answer` | 顧客 | 規則出處（文件、版本、段落）；找不到依據時轉給管理者 |
+| `seller_quote` | 僅管理者 | 報價加上除數、成本、目標與實際毛利 |
+| `line_message` | 僅管理者 | 程式範本產生的 LINE 報價訊息，報價鎖定後才能產生 |
+
+給顧客的卡片**不含**採購除數、成本與毛利，多餘欄位會被拒絕（C5）。付款明細會檢查「訂金＋尾款＝售價」「尾款＋台灣運費＝貨到付款」。
 
 ## MCP 工具規格
 
@@ -206,23 +228,29 @@ System 1「中途改規格或數量被忽略」的問題靠結構化會話狀態
 
 ## 資料庫設計
 
+定義在 `backend/app/models/system2.py`，用 Alembic（`backend/migrations/`）管理版本。System 2 與 System 1 的資料庫分開，System 1 不受影響。
+
 | 資料表 | 主要欄位 |
 |---|---|
-| `users` | id、name、role（customer／seller）、phone_hash、created_at |
+| `users` | id、name、username、password_hash、role（customer／seller）、phone_hash、created_at |
 | `products` | id、name、brand、platform、category、source_url、checked_at |
-| `product_variants` | id、product_id、spec（顏色／尺寸／色號／容量）、price_krw、price_verified、verified_by、weight_g、weight_type、weight_source |
+| `product_variants` | id、product_id、spec（顏色／尺寸／色號／容量）、price_krw、price_verified、verified_by、verified_at、weight_g、weight_type（official／estimated／measured）、weight_source |
 | `weight_estimates` | id、category、item_type、weight_g（備用重量表，可人工修改） |
-| `pricing_settings` | id、intl_shipping_krw_per_kg、target_margin、deposit_rate、tw_shipping_twd、platform_fee_twd |
+| `pricing_settings` | id、intl_shipping_krw_per_kg、target_margin、deposit_rate、tw_shipping_twd、platform_fee_twd、updated_by、updated_at |
+| `payment_settings` | id、deposit_instructions、bank_name、account_name、account_number（模擬資料）、balance_instructions、updated_by、updated_at。付款資訊一律從這裡讀（C10） |
 | `fx_divisors` | id、value、source、source_rate、confirmed_by、confirmed_at |
-| `quotes` | id、variant_id、divisor_id、cost_twd、price_twd、margin、locked、locked_by、locked_at |
-| `shipping_batches` | id、status、total_weight_g、billed_kg、actual_cost_krw、settled_at |
-| `orders` | id、user_id、batch_id、status、payment_status（unpaid／deposit_paid／paid）、price_twd、deposit_twd、tw_shipping_twd、quote_snapshot（JSON）、created_at |
+| `quotes` | id、user_id、divisor_id、target_margin、intl_shipping_krw_per_kg、cost_twd、price_twd、actual_margin、deposit_twd、tw_shipping_twd、status（estimate／locked）、locked_by、locked_at、created_at |
+| `quote_items` | id、quote_id、variant_id、qty、unit_price_krw、unit_weight_g、weight_type（報價當下的快照） |
+| `shipping_batches` | id、status（open／shipped／settled）、total_weight_g、billed_kg、actual_cost_krw、created_at、settled_at |
+| `orders` | id、user_id、quote_id、batch_id、status、payment_status（unpaid／deposit_paid／paid）、price_twd、deposit_twd、tw_shipping_twd、quote_snapshot（JSON）、reject_reason、created_at、updated_at |
 | `order_items` | id、order_id、variant_id、qty、unit_price_krw |
-| `order_status_history` | id、order_id、from_status、to_status、changed_by、changed_at |
-| `messages` | id、session_id、user_id、role、content、created_at |
+| `order_status_history` | id、order_id、from_status、to_status、changed_by、changed_at、note |
+| `messages` | id、session_id、user_id、role、content、cards（JSON）、created_at |
 | `session_state` | session_id、user_id、cart（JSON）、draft_order_id、summary、updated_at |
-| `rule_documents` | id、title、version、file_path、uploaded_at |
-| `audit_logs` | id、session_id、agent、check_type、passed、original_output、corrected_output、action_taken、created_at |
+| `rule_documents` | id、title、version、file_path、uploaded_by、uploaded_at |
+| `payment_records` | id、order_id、kind（deposit／balance）、amount_twd、recorded_by、recorded_at、note |
+| `notifications` | id、user_id、order_id、message、read_at、created_at |
+| `audit_logs` | id、session_id、user_id、agent、check_type、passed、original_output、corrected_output、action_taken、detail（JSON）、model、created_at |
 
 ### 訂單狀態
 
@@ -230,11 +258,17 @@ System 1「中途改規格或數量被忽略」的問題靠結構化會話狀態
 draft → pending_review → accepted → ordered → kr_received
       → awaiting_consolidation → shipped_tw → arrived
 
-分支：pending_review → rejected
-      draft / pending_review → cancelled
+分支：pending_review → rejected → pending_review（顧客看過修正後的內容重新確認）
+      draft / pending_review / rejected → cancelled
 ```
 
 對應中文：草稿 → 待審核 → 已接單 → 已完成訂購 → 韓國端已收貨 → 等待集運 → 已寄往臺灣 → 已到貨。
+
+付款與狀態的關係（付款為模擬，由管理者登記，寫入 `payment_records`）：
+
+- `accepted` 之後顧客付訂金，管理者登記後 `payment_status` 改為 `deposit_paid`；**未付訂金不能進入 `ordered`**。
+- `arrived` 後顧客以賣貨便貨到付款支付尾款＋台灣運費，管理者登記後改為 `paid`。
+- 訂單狀態或付款狀態改變時，系統自動建立給顧客的通知（`notifications`），內容由程式範本產生。
 
 ## 安全設計
 
@@ -264,7 +298,7 @@ draft → pending_review → accepted → ordered → kr_received
 | frontend | 3000 | Next.js |
 | backend | 8000 | FastAPI（API 文件在 `/docs`） |
 | mcp-product ～ mcp-verify | 8101–8106 | 6 個 MCP Server |
-| postgres | 5432 | 資料庫 |
+| postgres | 5432 | 資料庫（正式環境才需要；Demo 用 SQLite 檔案，不用啟動） |
 | chroma | 8001 | 向量資料庫 |
 
 Demo 時執行 `docker compose up`。Port 與欄位都是暫定，組內可調整。
