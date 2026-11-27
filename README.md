@@ -17,6 +17,7 @@
 | [docs/03-technical-architecture.md](docs/03-technical-architecture.md) | 技術架構：Next.js + FastAPI、API、資料庫、MCP 工具、上下文管理 |
 | [docs/04-midterm-plan.md](docs/04-midterm-plan.md) | 期中規劃：System 1 範圍、錯誤案例、KPI、8 分鐘簡報結構 |
 | [docs/05-user-flow.md](docs/05-user-flow.md) | System 1 操作流程圖：顧客、管理者、系統內部處理 |
+| [docs/06-system2-plan.md](docs/06-system2-plan.md) | System 2 發表前要完成的項目（必做／應做），依系統各層列出 |
 | [docs/verification-log-v1.md](docs/verification-log-v1.md) | AI Verification Log v1.0（Original System 1 Baseline，題材調整前的測試紀錄） |
 | [docs/midterm-brief.html](docs/midterm-brief.html) | 期中報告資料總整理（另有 PDF 版） |
 | [docs/主發想人的概念.txt](docs/主發想人的概念.txt) | Cherry Pick.ver 需求與商業規則文件 v1.0 |

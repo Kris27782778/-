@@ -6,6 +6,7 @@ pydantic-settings==2.16.1
 groq==1.7.0
 httpx==0.28.1
 truststore==0.10.5
+alembic==1.20.1
 
 # 開發工具
 pytest==9.1.1

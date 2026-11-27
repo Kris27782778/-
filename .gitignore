@@ -10,8 +10,10 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# 資料庫（可用 python -m app.seed 重建）
+# 資料庫（System 1：python -m app.seed 重建；System 2：alembic upgrade head）
 backend/data/*.db
+backend/data/*.db-wal
+backend/data/*.db-shm
 
 # Node / Next.js（frontend/.gitignore 另有細項）
 node_modules/

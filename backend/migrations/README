@@ -1,0 +1,5 @@
+System 2 資料庫的版本管理（Alembic）。
+
+- 套用到最新版本：`alembic upgrade head`
+- 修改 app/models/system2.py 後產生新版本：`alembic revision --autogenerate -m "說明"`
+- 連線字串讀 `SYSTEM2_DATABASE_URL`，SQLite 與 PostgreSQL 共用同一組版本檔。

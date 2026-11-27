@@ -1,0 +1,374 @@
+"""System 2 資料表定義（技術架構文件「資料庫設計」）。
+
+與 System 1 的資料表（app/models/__init__.py）使用不同的 metadata 與資料庫，互不影響。
+只用 SQLAlchemy 的通用型別（JSON、Numeric、Enum 存成字串），SQLite 與 PostgreSQL 都能用。
+"""
+
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy import Enum as SAEnum
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db_system2 import System2Base as Base
+from app.schemas.system2.enums import (
+    BatchStatus,
+    MessageRole,
+    OrderStatus,
+    PaymentStatus,
+    QuoteStatus,
+    Role,
+    WeightType,
+)
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def str_enum(enum_cls: type, length: int = 30) -> SAEnum:
+    """列舉存成字串（不用資料庫原生 enum），SQLite 與 PostgreSQL 行為一致。"""
+    return SAEnum(
+        enum_cls,
+        native_enum=False,
+        length=length,
+        values_callable=lambda e: [m.value for m in e],
+        validate_strings=True,
+    )
+
+
+Timestamp = DateTime(timezone=True)
+
+
+# ─────────────────────────── 使用者 ───────────────────────────
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(50))
+    # 登入帳號（模擬資料）。user_id 與角色一律由登入資訊決定，不讓 LLM 填寫（憲法第三條第 1 款）
+    username: Mapped[str] = mapped_column(String(50), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    role: Mapped[Role] = mapped_column(str_enum(Role, 10), default=Role.CUSTOMER)
+    # 電話只存雜湊值（憲法第三條第 5 款）
+    phone_hash: Mapped[str | None] = mapped_column(String(128), unique=True, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
+
+
+# ─────────────────────────── 商品 ───────────────────────────
+
+
+class Product(Base):
+    __tablename__ = "products"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    brand: Mapped[str] = mapped_column(String(80))
+    platform: Mapped[str] = mapped_column(String(30))  # Olive Young、MUSINSA
+    category: Mapped[str] = mapped_column(String(50))
+    # 憲法第三條第 6 款：記錄來源網址與查詢時間
+    source_url: Mapped[str] = mapped_column(String(500))
+    checked_at: Mapped[datetime] = mapped_column(Timestamp)
+    note: Mapped[str] = mapped_column(Text, default="")
+
+    variants: Mapped[list["ProductVariant"]] = relationship(
+        back_populates="product", cascade="all, delete-orphan"
+    )
+
+
+class ProductVariant(Base):
+    __tablename__ = "product_variants"
+    __table_args__ = (
+        UniqueConstraint("product_id", "spec"),
+        CheckConstraint("price_krw > 0", name="ck_variant_price_positive"),
+        CheckConstraint("weight_g IS NULL OR weight_g > 0", name="ck_variant_weight_positive"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"))
+    spec: Mapped[str] = mapped_column(String(120))  # 顏色／尺寸／色號／容量
+    price_krw: Mapped[int] = mapped_column(Integer)
+    # 未經管理者確認的價格不可當正式報價（憲法第三條第 6 款）
+    price_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    verified_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+    weight_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    weight_type: Mapped[WeightType] = mapped_column(
+        str_enum(WeightType, 15), default=WeightType.ESTIMATED
+    )
+    weight_source: Mapped[str] = mapped_column(String(200), default="")
+
+    product: Mapped[Product] = relationship(back_populates="variants")
+
+
+class WeightEstimate(Base):
+    """備用重量表：官網沒有重量時用來估算，可由管理者修改。"""
+
+    __tablename__ = "weight_estimates"
+    __table_args__ = (UniqueConstraint("category", "item_type"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    category: Mapped[str] = mapped_column(String(50))
+    item_type: Mapped[str] = mapped_column(String(50))
+    weight_g: Mapped[int] = mapped_column(Integer)
+
+
+# ─────────────────────────── 計價與付款設定 ───────────────────────────
+
+
+class PricingSettings(Base):
+    """計價參數。只保留一筆有效設定，修改時更新並記錄修改者（憲法第五條第 5 款：不寫死）。"""
+
+    __tablename__ = "pricing_settings"
+    __table_args__ = (
+        CheckConstraint("target_margin > 0 AND target_margin < 1", name="ck_margin_range"),
+        CheckConstraint("deposit_rate > 0 AND deposit_rate <= 1", name="ck_deposit_range"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    intl_shipping_krw_per_kg: Mapped[int] = mapped_column(Integer)  # ₩6,880/kg
+    target_margin: Mapped[Decimal] = mapped_column(Numeric(5, 4))  # 0.15～0.18
+    deposit_rate: Mapped[Decimal] = mapped_column(Numeric(5, 4))  # 0.5
+    tw_shipping_twd: Mapped[int] = mapped_column(Integer)  # 賣貨便 NT$38
+    platform_fee_twd: Mapped[int] = mapped_column(Integer, default=0)
+    updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow, onupdate=utcnow)
+
+
+class PaymentSettings(Base):
+    """付款方式與帳號。回覆顧客的付款資訊一律來自這裡，LLM 不可自己說（C10）。
+
+    本專題不處理真實金流，這裡只放模擬資料（憲法第三條第 5 款）。
+    """
+
+    __tablename__ = "payment_settings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    deposit_instructions: Mapped[str] = mapped_column(Text)  # 訂金付款方式說明
+    bank_name: Mapped[str] = mapped_column(String(50))
+    account_name: Mapped[str] = mapped_column(String(80))
+    account_number: Mapped[str] = mapped_column(String(40))
+    balance_instructions: Mapped[str] = mapped_column(Text)  # 尾款：賣貨便貨到付款
+    updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow, onupdate=utcnow)
+
+
+class FxDivisor(Base):
+    """採購除數：參考 Creatrip 匯率，由管理者確認並鎖定當日的值。"""
+
+    __tablename__ = "fx_divisors"
+    __table_args__ = (CheckConstraint("value > 0", name="ck_divisor_positive"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    value: Mapped[Decimal] = mapped_column(Numeric(8, 3))
+    source: Mapped[str] = mapped_column(String(100))
+    source_rate: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
+    confirmed_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    confirmed_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
+
+
+# ─────────────────────────── 報價 ───────────────────────────
+
+
+class Quote(Base):
+    """一次報價（可含多個品項）。status 決定能不能稱為成交價（C9）。"""
+
+    __tablename__ = "quotes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    divisor_id: Mapped[int] = mapped_column(ForeignKey("fx_divisors.id"))
+    target_margin: Mapped[Decimal] = mapped_column(Numeric(5, 4))
+    intl_shipping_krw_per_kg: Mapped[int] = mapped_column(Integer)
+    cost_twd: Mapped[int] = mapped_column(Integer)  # 內部資料，不可出現在顧客訊息（C5）
+    price_twd: Mapped[int] = mapped_column(Integer)
+    actual_margin: Mapped[Decimal] = mapped_column(Numeric(5, 4))
+    deposit_twd: Mapped[int] = mapped_column(Integer)
+    tw_shipping_twd: Mapped[int] = mapped_column(Integer)
+    status: Mapped[QuoteStatus] = mapped_column(
+        str_enum(QuoteStatus, 10), default=QuoteStatus.ESTIMATE
+    )
+    locked_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    locked_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
+
+    items: Mapped[list["QuoteItem"]] = relationship(
+        back_populates="quote", cascade="all, delete-orphan"
+    )
+    divisor: Mapped[FxDivisor] = relationship()
+
+
+class QuoteItem(Base):
+    __tablename__ = "quote_items"
+    __table_args__ = (CheckConstraint("qty > 0", name="ck_quote_item_qty_positive"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    quote_id: Mapped[int] = mapped_column(ForeignKey("quotes.id", ondelete="CASCADE"))
+    variant_id: Mapped[int] = mapped_column(ForeignKey("product_variants.id"))
+    qty: Mapped[int] = mapped_column(Integer)
+    # 報價當下的快照，商品價格之後變動也不影響這筆報價
+    unit_price_krw: Mapped[int] = mapped_column(Integer)
+    unit_weight_g: Mapped[int] = mapped_column(Integer)
+    weight_type: Mapped[WeightType] = mapped_column(str_enum(WeightType, 15))
+
+    quote: Mapped[Quote] = relationship(back_populates="items")
+    variant: Mapped[ProductVariant] = relationship()
+
+
+# ─────────────────────────── 集運與訂單 ───────────────────────────
+
+
+class ShippingBatch(Base):
+    __tablename__ = "shipping_batches"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    status: Mapped[BatchStatus] = mapped_column(str_enum(BatchStatus, 10), default=BatchStatus.OPEN)
+    total_weight_g: Mapped[int] = mapped_column(Integer, default=0)
+    billed_kg: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 整批重量進位後計費
+    actual_cost_krw: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
+    settled_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+
+
+class Order(Base):
+    __tablename__ = "orders"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # user_id 由後端從登入資訊帶入，不讓 LLM 填寫
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    quote_id: Mapped[int] = mapped_column(ForeignKey("quotes.id"))
+    batch_id: Mapped[int | None] = mapped_column(ForeignKey("shipping_batches.id"), nullable=True)
+    status: Mapped[OrderStatus] = mapped_column(
+        str_enum(OrderStatus, 30), default=OrderStatus.DRAFT
+    )
+    payment_status: Mapped[PaymentStatus] = mapped_column(
+        str_enum(PaymentStatus, 15), default=PaymentStatus.UNPAID
+    )
+    # 金額由 pricing_service 計算後寫入，台灣運費與商品收入分開記錄
+    price_twd: Mapped[int] = mapped_column(Integer)
+    deposit_twd: Mapped[int] = mapped_column(Integer)
+    tw_shipping_twd: Mapped[int] = mapped_column(Integer)
+    # 顧客按「確認下單」當下看到的確認卡內容，之後比對用
+    quote_snapshot: Mapped[dict[str, Any]] = mapped_column(JSON)
+    reject_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow, onupdate=utcnow)
+
+    items: Mapped[list["OrderItem"]] = relationship(
+        back_populates="order", cascade="all, delete-orphan"
+    )
+    history: Mapped[list["OrderStatusHistory"]] = relationship(
+        back_populates="order", cascade="all, delete-orphan", order_by="OrderStatusHistory.id"
+    )
+    quote: Mapped[Quote] = relationship()
+
+
+class OrderItem(Base):
+    __tablename__ = "order_items"
+    __table_args__ = (CheckConstraint("qty > 0", name="ck_order_item_qty_positive"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"))
+    # System 2 一定要對應到實際存在的規格（System 1 對不到時 variant_id 為空）
+    variant_id: Mapped[int] = mapped_column(ForeignKey("product_variants.id"))
+    qty: Mapped[int] = mapped_column(Integer)
+    unit_price_krw: Mapped[int] = mapped_column(Integer)
+
+    order: Mapped[Order] = relationship(back_populates="items")
+    variant: Mapped[ProductVariant] = relationship()
+
+
+class OrderStatusHistory(Base):
+    __tablename__ = "order_status_history"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"))
+    from_status: Mapped[OrderStatus | None] = mapped_column(
+        str_enum(OrderStatus, 30), nullable=True
+    )
+    to_status: Mapped[OrderStatus] = mapped_column(str_enum(OrderStatus, 30))
+    changed_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    changed_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
+    note: Mapped[str] = mapped_column(Text, default="")
+
+    order: Mapped[Order] = relationship(back_populates="history")
+
+
+# ─────────────────────────── 對話與上下文 ───────────────────────────
+
+
+class Message(Base):
+    __tablename__ = "messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[str] = mapped_column(String(36), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    role: Mapped[MessageRole] = mapped_column(str_enum(MessageRole, 10))
+    content: Mapped[str] = mapped_column(Text)
+    # 這則回覆附帶的卡片（前端顯示用；金額以卡片為準，不從文字解析）
+    cards: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
+
+
+class SessionState(Base):
+    """結構化會話狀態：購物車與草稿訂單存在這裡，不靠 LLM 記住（C14）。"""
+
+    __tablename__ = "session_state"
+
+    session_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    # [{"variant_id": 1, "qty": 2}, ...]
+    cart: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    draft_order_id: Mapped[int | None] = mapped_column(ForeignKey("orders.id"), nullable=True)
+    summary: Mapped[str] = mapped_column(Text, default="")  # 較早對話的摘要
+    updated_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow, onupdate=utcnow)
+
+
+# ─────────────────────────── 規則文件與驗證日誌 ───────────────────────────
+
+
+class RuleDocument(Base):
+    __tablename__ = "rule_documents"
+    __table_args__ = (UniqueConstraint("title", "version"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(100))
+    version: Mapped[str] = mapped_column(String(20))
+    file_path: Mapped[str] = mapped_column(String(300))
+    uploaded_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    uploaded_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
+
+
+class AuditLog(Base):
+    """Audit Agent 與各項驗證的紀錄，是 Verification Log 的資料來源。"""
+
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    agent: Mapped[str] = mapped_column(String(40))  # 被檢查的 Agent
+    check_type: Mapped[str] = mapped_column(String(50))  # 例如 price_recomputed、no_internal_cost
+    passed: Mapped[bool] = mapped_column(Boolean)
+    original_output: Mapped[str] = mapped_column(Text, default="")
+    corrected_output: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # passed／retried／blocked／escalated
+    action_taken: Mapped[str] = mapped_column(String(20))
+    detail: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    model: Mapped[str] = mapped_column(String(80), default="")  # 紀錄可重現（憲法第六條第 3 款）
+    created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow, index=True)
