@@ -21,3 +21,29 @@ const PAYMENT_LABELS: Record<string, string> = {
 
 export const statusLabel = (s: string) => STATUS_LABELS[s] ?? s;
 export const paymentLabel = (s: string) => PAYMENT_LABELS[s] ?? s;
+
+// 狀態徽章的顏色分組，對應 design-system/cherry-pick-ver/MASTER.md〈訂單狀態色〉。
+// 同樣只用來決定顯示顏色，狀態本身仍由後端決定。
+export type BadgeTone = "info" | "success" | "warning" | "danger" | "neutral";
+
+const STATUS_TONES: Record<string, BadgeTone> = {
+  draft: "warning",
+  pending_review: "warning",
+  accepted: "info",
+  ordered: "info",
+  kr_received: "info",
+  awaiting_consolidation: "info",
+  shipped_tw: "info",
+  arrived: "success",
+  rejected: "danger",
+  cancelled: "danger",
+};
+
+const PAYMENT_TONES: Record<string, BadgeTone> = {
+  unpaid: "warning",
+  deposit_paid: "warning",
+  paid: "success",
+};
+
+export const statusTone = (s: string): BadgeTone => STATUS_TONES[s] ?? "neutral";
+export const paymentTone = (s: string): BadgeTone => PAYMENT_TONES[s] ?? "neutral";
