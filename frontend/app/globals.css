@@ -1,15 +1,98 @@
 @import "tailwindcss";
 
+/*
+ * Cherry Pick.ver 設計 token。
+ * 規則與對比度說明見 design-system/cherry-pick-ver/MASTER.md；元件請用語意色（bg-primary、text-foreground…），不要直接寫 hex。
+ */
 @theme inline {
-  --font-sans: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif;
+  /* 字體：由 app/layout.tsx 的 next/font 注入變數 */
+  --font-sans: var(--font-noto-sans-tc), "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --font-serif: var(--font-noto-serif-tc), "Songti TC", "PMingLiU", serif;
 
-  /* Cherry Pick.ver 品牌色 */
+  /* 品牌色（主發想人指定，不可更改） */
   --color-cherry: #8c2527;
   --color-dusty: #89a9b5;
   --color-cream: #f5f0e7;
   --color-ink: #354e57;
+
+  /* 語意色 */
+  --color-background: #f5f0e7;
+  --color-foreground: #354e57;
+  --color-card: #ffffff;
+  --color-card-foreground: #354e57;
+  --color-primary: #8c2527;
+  --color-on-primary: #ffffff;
+  --color-primary-hover: #6e1c1e;
+  --color-primary-soft: #f3e3e1;
+  --color-secondary: #89a9b5; /* 只做裝飾，不放文字 */
+  --color-secondary-soft: #e3ecef;
+  --color-secondary-text: #4f7381;
+  --color-muted: #ede6da;
+  --color-muted-foreground: #566a70;
+  --color-border: #ddd3c3;
+  --color-border-strong: #b9ae9c;
+  --color-ring: #4f7381;
+  --color-destructive: #b3261e;
+  --color-on-destructive: #ffffff;
+
+  /* 狀態色（文字 / 底色） */
+  --color-info: #3e6372;
+  --color-info-soft: #e3ecef;
+  --color-success: #2f6b45;
+  --color-success-soft: #e4efe6;
+  --color-warning: #7a4e0e;
+  --color-warning-soft: #f6e9cf;
+  --color-danger: #b3261e;
+  --color-danger-soft: #f9e3e1;
+
+  /* 圓角 */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+
+  /* 陰影 */
+  --shadow-sm: 0 1px 2px rgba(53, 78, 87, 0.06);
+  --shadow-md: 0 4px 12px rgba(53, 78, 87, 0.08);
+  --shadow-lg: 0 12px 28px rgba(53, 78, 87, 0.12);
+
+  /* 動態 */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 body {
   font-family: var(--font-sans);
+}
+
+/* 鍵盤操作時一定看得到焦點框 */
+:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+
+/* AI 回覆中的「正在輸入」三個點 */
+@keyframes typing-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+.typing-dot {
+  animation: typing-dot 1.2s infinite var(--ease-out);
+}
+
+/* 系統要求減少動態時，關閉非必要動畫 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

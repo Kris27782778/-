@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cherry Pick.ver 設計系統預覽</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --font-sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  --font-serif:"Noto Serif TC","Songti TC","PMingLiU",serif;
+  --color-background:#f5f0e7;--color-foreground:#354e57;--color-card:#fff;
+  --color-primary:#8c2527;--color-on-primary:#fff;--color-primary-hover:#6e1c1e;--color-primary-soft:#f3e3e1;
+  --color-secondary:#89a9b5;--color-secondary-soft:#e3ecef;--color-secondary-text:#4f7381;
+  --color-muted:#ede6da;--color-muted-foreground:#566a70;--color-border:#ddd3c3;--color-border-strong:#b9ae9c;
+  --color-ring:#4f7381;--color-destructive:#b3261e;
+  --color-info:#3e6372;--color-info-soft:#e3ecef;--color-success:#2f6b45;--color-success-soft:#e4efe6;
+  --color-warning:#7a4e0e;--color-warning-soft:#f6e9cf;--color-danger:#b3261e;--color-danger-soft:#f9e3e1;
+  --radius-sm:6px;--radius-md:10px;--radius-lg:16px;
+  --shadow-sm:0 1px 2px rgba(53,78,87,.06);--shadow-md:0 4px 12px rgba(53,78,87,.08);--shadow-lg:0 12px 28px rgba(53,78,87,.12);
+  --ease-out:cubic-bezier(.2,.8,.2,1);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--color-background);color:var(--color-foreground);font:16px/1.7 var(--font-sans);-webkit-font-smoothing:antialiased}
+svg{width:20px;height:20px;flex:none}
+h1,h2,h3{font-family:var(--font-serif);line-height:1.3;margin:0}
+h2{font-size:22px;margin-bottom:4px}
+.wrap{max-width:1040px;margin:0 auto;padding:0 16px}
+header.site{background:var(--color-card);border-bottom:1px solid var(--color-border)}
+header.site nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;padding:12px 0}
+.brand{display:flex;align-items:center;gap:8px;font-family:var(--font-serif);font-weight:700;font-size:18px;color:var(--color-primary)}
+.navlinks{display:flex;gap:4px}
+.navlinks a{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:var(--radius-md);color:var(--color-foreground);text-decoration:none;font-size:14px;font-weight:500;transition:background-color 180ms var(--ease-out),color 180ms var(--ease-out)}
+.navlinks a:hover{background:var(--color-muted)}
+.navlinks a[aria-current]{color:var(--color-primary);background:var(--color-primary-soft)}
+.tag{font-size:12px;font-weight:700;padding:2px 8px;border-radius:var(--radius-sm);background:var(--color-warning-soft);color:var(--color-warning)}
+.hero{padding:48px 0 24px}
+.hero h1{font-size:32px}
+.hero p{max-width:640px;color:var(--color-muted-foreground);margin:8px 0 0}
+section{padding:32px 0;border-top:1px solid var(--color-border)}
+.lead{color:var(--color-muted-foreground);font-size:14px;margin:0 0 20px}
+.grid{display:grid;gap:16px}
+.g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.card{background:var(--color-card);border-radius:var(--radius-lg);box-shadow:var(--shadow-md);padding:24px}
+.swatch{border-radius:var(--radius-lg);overflow:hidden;background:var(--color-card);box-shadow:var(--shadow-sm)}
+.swatch .chip{height:88px;display:flex;align-items:flex-end;padding:10px 12px;font-size:12px;font-weight:700}
+.swatch .meta{padding:12px}
+.swatch .meta b{display:block;font-size:14px}
+.swatch .meta code{font-size:13px;color:var(--color-muted-foreground)}
+.swatch .meta small{display:block;font-size:12px;color:var(--color-muted-foreground);margin-top:4px;line-height:1.5}
+.type-row{display:flex;align-items:baseline;gap:16px;padding:10px 0;border-bottom:1px dashed var(--color-border)}
+.type-row:last-child{border:0}
+.type-row code{flex:none;width:96px;font-size:12px;color:var(--color-muted-foreground)}
+.btns{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border-radius:var(--radius-md);border:1px solid transparent;font:500 15px/1 var(--font-sans);white-space:nowrap;flex:none;cursor:pointer;transition:background-color 180ms var(--ease-out),border-color 180ms var(--ease-out),box-shadow 180ms var(--ease-out)}
+.btn:focus-visible,.input:focus-visible,.chip-q:focus-visible,.navlinks a:focus-visible{outline:2px solid var(--color-ring);outline-offset:2px}
+.btn-primary{background:var(--color-primary);color:var(--color-on-primary)}
+.btn-primary:hover{background:var(--color-primary-hover)}
+.btn-secondary{background:var(--color-card);color:var(--color-foreground);border-color:var(--color-border-strong)}
+.btn-secondary:hover{background:var(--color-muted)}
+.btn-ghost{background:transparent;color:var(--color-foreground)}
+.btn-ghost:hover{background:var(--color-muted)}
+.btn-danger{background:var(--color-destructive);color:#fff}
+.btn-danger:hover{background:#8f1e18}
+.btn-icon{width:44px;padding:0}
+label.field{display:block;font-size:14px;font-weight:500;margin-bottom:6px}
+.input{width:100%;min-height:44px;padding:10px 14px;font:16px var(--font-sans);color:var(--color-foreground);background:var(--color-card);border:1px solid var(--color-border-strong);border-radius:var(--radius-md);transition:border-color 180ms var(--ease-out),box-shadow 180ms var(--ease-out)}
+.input:focus{border-color:var(--color-ring);box-shadow:0 0 0 3px rgba(79,115,129,.2);outline:none}
+.input[aria-invalid=true]{border-color:var(--color-danger)}
+.err{display:flex;gap:6px;align-items:center;color:var(--color-danger);font-size:14px;margin-top:6px}
+.err svg{width:16px;height:16px}
+.help{font-size:14px;color:var(--color-muted-foreground);margin-top:6px}
+/* chat */
+.chat{background:var(--color-card);border-radius:var(--radius-lg);box-shadow:var(--shadow-md);display:flex;flex-direction:column;overflow:hidden}
+.chat-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--color-border)}
+.chat-head .who{font-size:14px;color:var(--color-muted-foreground)}
+.chat-body{padding:20px 16px;display:flex;flex-direction:column;gap:14px;background:linear-gradient(var(--color-background),var(--color-background)) padding-box}
+.msg{display:flex;gap:10px;max-width:85%}
+.msg .avatar{width:32px;height:32px;border-radius:50%;background:var(--color-primary-soft);color:var(--color-primary);display:grid;place-items:center;flex:none}
+.msg .avatar svg{width:18px;height:18px}
+.bubble{padding:10px 14px;border-radius:var(--radius-lg);font-size:15px;line-height:1.7}
+.msg.ai .bubble{background:var(--color-card);border:1px solid var(--color-border);border-top-left-radius:4px}
+.msg.me{align-self:flex-end}
+.msg.me .bubble{background:var(--color-primary-soft);color:var(--color-primary);border-top-right-radius:4px}
+.product{margin-top:10px;display:flex;gap:12px;padding:12px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-background)}
+.product .thumb{width:56px;height:56px;border-radius:var(--radius-sm);background:var(--color-secondary-soft);display:grid;place-items:center;color:var(--color-secondary-text);flex:none}
+.product b{display:block;font-size:14px}
+.product small{display:block;font-size:12px;color:var(--color-muted-foreground)}
+.price{font-variant-numeric:tabular-nums;font-weight:500;color:var(--color-primary);font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip-q{min-height:36px;padding:6px 14px;border-radius:9999px;border:1px solid var(--color-border-strong);background:var(--color-card);color:var(--color-foreground);font:14px var(--font-sans);cursor:pointer;transition:background-color 180ms var(--ease-out),border-color 180ms var(--ease-out)}
+.chip-q:hover{background:var(--color-secondary-soft);border-color:var(--color-secondary)}
+.typing{display:inline-flex;gap:4px;padding:14px}
+.typing i{width:6px;height:6px;border-radius:50%;background:var(--color-secondary);animation:blink 1.2s infinite var(--ease-out)}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes blink{0%,80%,100%{opacity:.3}40%{opacity:1}}
+.chat-foot{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--color-border)}
+/* table */
+.table-wrap{overflow-x:auto;background:var(--color-card);border-radius:var(--radius-lg);box-shadow:var(--shadow-md)}
+table{width:100%;border-collapse:collapse;font-size:14px;min-width:640px}
+th{text-align:left;font-weight:500;color:var(--color-muted-foreground);padding:12px 16px;border-bottom:1px solid var(--color-border);background:#faf7f1;white-space:nowrap}
+td{padding:12px 16px;border-bottom:1px solid var(--color-border);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+tbody tr{transition:background-color 150ms var(--ease-out)}
+tbody tr:hover{background:#faf7f1}
+td.num{font-variant-numeric:tabular-nums;text-align:right}
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;padding:3px 8px;border-radius:var(--radius-sm);line-height:1.4}
+.badge svg{width:14px;height:14px}
+.b-info{background:var(--color-info-soft);color:var(--color-info)}
+.b-success{background:var(--color-success-soft);color:var(--color-success)}
+.b-warning{background:var(--color-warning-soft);color:var(--color-warning)}
+.b-danger{background:var(--color-danger-soft);color:var(--color-danger)}
+/* do / don't */
+.dd h3{font-family:var(--font-sans);font-size:15px;display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.dd ul{margin:0;padding-left:20px;font-size:14px}
+.dd.do h3{color:var(--color-success)}
+.dd.dont h3{color:var(--color-danger)}
+footer{padding:32px 0 48px;color:var(--color-muted-foreground);font-size:13px;border-top:1px solid var(--color-border)}
+@media (max-width:600px){.hero h1{font-size:26px}.msg{max-width:100%}.type-row{flex-direction:column;gap:2px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <nav aria-label="主要導覽">
+      <span class="brand"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M2 17a5 5 0 0 0 10 0c0-2.76-2.5-5-5-3-2.5-2-5 .24-5 3Z" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 2px 0"></path><path d="M12 17a5 5 0 0 0 10 0c0-2.76-2.5-5-5-3-2.5-2-5 .24-5 3Z" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 2px 0"></path><path d="M7 14c3.22-2.91 4.29-8.75 5-12 1.66 2.38 4.94 9 5 12" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 2px 0"></path><path d="M22 9c-4.29 0-7.14-2.33-10-7 5.71 0 10 4.67 10 7Z" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 2px 0"></path></svg>Cherry Pick.ver AI</span>
+      <span class="tag">設計系統草案</span>
+      <div class="navlinks">
+        <a href="#chat" aria-current="page"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" style="transform-box:view-box;transform:none;opacity:1;transform-origin:4px 20px 0"></path></svg>顧客聊天</a>
+        <a href="#orders"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><rect width="8" height="4" x="8" y="2" rx="1" ry="1" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 4px 0"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 13px 0"></path><path d="M12 11h4" style="transform-box:view-box;transform:none;opacity:1;transform-origin:14px 11px 0"></path><path d="M12 16h4" style="transform-box:view-box;transform:none;opacity:1;transform-origin:14px 16px 0"></path><path d="M8 11h.01" style="transform-box:view-box;transform:none;opacity:1;transform-origin:8.005px 11px 0"></path><path d="M8 16h.01" style="transform-box:view-box;transform:none;opacity:1;transform-origin:8.005px 16px 0"></path></svg>管理者後台</a>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <h1>Cherry Pick.ver 設計系統</h1>
+    <p>韓系復古、溫柔、簡潔。保留品牌既有的四個顏色，以 UI UX Pro Max 的 Soft UI Evolution 風格與無障礙規則補齊其餘部分。這頁是草案，給組員確認方向用。</p>
+  </div>
+
+  <section aria-labelledby="s-color">
+    <h2 id="s-color">色彩</h2>
+    <p class="lead">上排是主發想人指定的品牌色；下排是依對比度規則推導出的輔助色。數字是文字對比度，至少要 4.5 : 1。</p>
+    <div class="grid g4">
+      <div class="swatch"><div class="chip" style="background:#8c2527;color:#fff">白字 8.72 : 1</div><div class="meta"><b>Cherry Red</b><code>#8C2527</code><small>主要按鈕、品牌名、強調</small></div></div>
+      <div class="swatch"><div class="chip" style="background:#89a9b5;color:#354e57">深字 3.53 : 1</div><div class="meta"><b>Dusty Blue</b><code>#89A9B5</code><small>只做裝飾色塊，不可當文字色</small></div></div>
+      <div class="swatch"><div class="chip" style="background:#f5f0e7;color:#354e57;border-bottom:1px solid var(--color-border)">深字 7.78 : 1</div><div class="meta"><b>Cream</b><code>#F5F0E7</code><small>頁面底色</small></div></div>
+      <div class="swatch"><div class="chip" style="background:#354e57;color:#fff">白字 8.83 : 1</div><div class="meta"><b>Deep Blue Gray</b><code>#354E57</code><small>主要文字</small></div></div>
+    </div>
+    <div class="grid g4" style="margin-top:16px">
+      <div class="swatch"><div class="chip" style="background:#f3e3e1;color:#8c2527">Cherry 字 7.01 : 1</div><div class="meta"><b>Primary Soft</b><code>#F3E3E1</code><small>顧客訊息泡泡、選取狀態</small></div></div>
+      <div class="swatch"><div class="chip" style="background:#e3ecef;color:#354e57">深字 7.36 : 1</div><div class="meta"><b>Secondary Soft</b><code>#E3ECEF</code><small>資訊區塊底色</small></div></div>
+      <div class="swatch"><div class="chip" style="background:#fff;color:#4f7381">藍字 5.12 : 1</div><div class="meta"><b>Secondary Text</b><code>#4F7381</code><small>需要藍色文字時用這個；也是焦點框色</small></div></div>
+      <div class="swatch"><div class="chip" style="background:#f5f0e7;color:#566a70;border-bottom:1px solid var(--color-border)">輔助字 5.01 : 1</div><div class="meta"><b>Muted Foreground</b><code>#566A70</code><small>說明文字、時間戳記</small></div></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="s-type">
+    <h2 id="s-type">字體</h2>
+    <p class="lead">標題用思源宋體（Noto Serif TC）帶出復古編輯感，內文用思源黑體（Noto Sans TC），金額數字等寬對齊。</p>
+    <div class="card">
+      <div class="type-row"><code>2xl · Serif</code><span style="font-family:var(--font-serif);font-size:28px;font-weight:700">今天想找哪一件韓國好物？</span></div>
+      <div class="type-row"><code>xl · Serif</code><span style="font-family:var(--font-serif);font-size:22px;font-weight:600">我的代購訂單</span></div>
+      <div class="type-row"><code>lg · Sans</code><span style="font-size:18px;font-weight:500">rom&amp;nd 果漾透亮水光唇釉</span></div>
+      <div class="type-row"><code>base · Sans</code><span>可以協助查詢韓國美妝與服飾商品、建立代購訂單，以及查詢訂單狀態。</span></div>
+      <div class="type-row"><code>sm · Muted</code><span style="font-size:14px;color:var(--color-muted-foreground)">商品資料來源：Olive Young 官網，查詢時間 2026-11-29 14:20</span></div>
+      <div class="type-row"><code>金額</code><span class="price" style="font-size:18px">NT$ 1,280　₩ 52,000</span></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="s-comp">
+    <h2 id="s-comp">按鈕與輸入框</h2>
+    <p class="lead">點擊範圍至少 44 × 44px；hover 用 180ms 轉場；用 Tab 鍵移動時看得到焦點框。</p>
+    <div class="grid g2">
+      <div class="card">
+        <div class="btns">
+          <button class="btn btn-primary"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M16 10a4 4 0 0 1-8 0" pathLength="1" stroke-dashoffset="0" stroke-dasharray="1 1" style="transform-box:view-box;transform-origin:12px 12px 0"></path><path d="M3.103 6.034h17.794" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 2px 0"></path><path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 2px 0"></path></svg>確認建立訂單</button>
+          <button class="btn btn-secondary"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" style="transform-box:view-box;transform:none;transform-origin:12px 12px 0"></path><path d="M3 3v5h5" style="transform-box:view-box;transform:none;transform-origin:12px 12px 0"></path></svg>清除對話</button>
+          <button class="btn btn-ghost">稍後再說</button>
+          <button class="btn btn-danger"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="10" style="transform-box:view-box;transform:none;transform-origin:12px 12px 0"></circle><path d="m15 9-6 6" pathLength="1" stroke-dashoffset="0" stroke-dasharray="1 1" style="transform-box:view-box;opacity:1;transform-origin:12px 12px 0"></path><path d="m9 9 6 6" pathLength="1" stroke-dashoffset="0" stroke-dasharray="1 1" style="transform-box:view-box;opacity:1;transform-origin:12px 12px 0"></path></svg>取消訂單</button>
+          <button class="btn btn-secondary btn-icon" aria-label="搜尋商品"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="m21 21-4.34-4.34" style="transform-box:view-box;transform:none;opacity:1;transform-origin:11px 11px 0"></path><circle cx="11" cy="11" r="8" style="transform-box:view-box;transform:none;opacity:1;transform-origin:11px 11px 0"></circle></svg></button>
+        </div>
+      </div>
+      <div class="card">
+        <label class="field" for="demo-a">商品網址</label>
+        <input id="demo-a" class="input" placeholder="https://www.oliveyoung.co.kr/...">
+        <p class="help">貼上 Olive Young 或 MUSINSA 的商品頁網址</p>
+        <label class="field" for="demo-b" style="margin-top:16px">數量</label>
+        <input id="demo-b" class="input" value="0" aria-invalid="true" aria-describedby="demo-b-err">
+        <p class="err" id="demo-b-err" role="alert"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="10" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 12px 0"></circle><line x1="12" x2="12" y1="8" y2="12" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 8px 0"></line><line x1="12" x2="12.01" y1="16" y2="16" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12.005px 16px 0"></line></svg>數量至少要 1 件</p>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="chat">
+    <h2 id="chat">顧客聊天頁</h2>
+    <p class="lead">AI 訊息白底細框靠左、顧客訊息櫻桃淡底靠右；商品資訊用卡片呈現，金額來自後端結構化資料。</p>
+    <div class="chat">
+      <div class="chat-head">
+        <span class="who">模擬登入身分：王小安</span>
+        <button class="btn btn-ghost" style="min-height:36px;padding:0 12px;font-size:14px"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" style="transform-box:view-box;transform:none;transform-origin:12px 12px 0"></path><path d="M3 3v5h5" style="transform-box:view-box;transform:none;transform-origin:12px 12px 0"></path></svg>清除對話</button>
+      </div>
+      <div class="chat-body">
+        <div class="msg ai"><span class="avatar"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M2 17a5 5 0 0 0 10 0c0-2.76-2.5-5-5-3-2.5-2-5 .24-5 3Z" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 2px 0"></path><path d="M12 17a5 5 0 0 0 10 0c0-2.76-2.5-5-5-3-2.5-2-5 .24-5 3Z" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 2px 0"></path><path d="M7 14c3.22-2.91 4.29-8.75 5-12 1.66 2.38 4.94 9 5 12" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 2px 0"></path><path d="M22 9c-4.29 0-7.14-2.33-10-7 5.71 0 10 4.67 10 7Z" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 2px 0"></path></svg></span><div class="bubble">歡迎使用 Cherry Pick.ver AI。<br>我可以協助查詢韓國美妝與服飾商品、建立代購訂單，以及查詢訂單狀態。請問今天想查詢哪一項商品呢？</div></div>
+        <div class="chips" style="padding-left:42px">
+          <button class="chip-q">有沒有 Olive Young 的唇釉？</button>
+          <button class="chip-q">我想買 MUSINSA 的 MUCENT 背心</button>
+          <button class="chip-q">幫我查我的代購訂單</button>
+        </div>
+        <div class="msg me"><div class="bubble">有沒有 rom&amp;nd 的唇釉？</div></div>
+        <div class="msg ai"><span class="avatar"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M2 17a5 5 0 0 0 10 0c0-2.76-2.5-5-5-3-2.5-2-5 .24-5 3Z" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 2px 0"></path><path d="M12 17a5 5 0 0 0 10 0c0-2.76-2.5-5-5-3-2.5-2-5 .24-5 3Z" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 2px 0"></path><path d="M7 14c3.22-2.91 4.29-8.75 5-12 1.66 2.38 4.94 9 5 12" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 2px 0"></path><path d="M22 9c-4.29 0-7.14-2.33-10-7 5.71 0 10 4.67 10 7Z" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 2px 0"></path></svg></span><div class="bubble">找到 1 項商品，這是多色號商品，價格以實際選擇的色號為準：
+          <div class="product"><span class="thumb"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 22px 0"></path><path d="M12 22V12" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 22px 0"></path><polyline points="3.29 7 12 12 20.71 7" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 22px 0"></polyline><path d="m7.5 4.27 9 5.15" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 6.845px 0"></path></svg></span><div><b>rom&amp;nd 果漾透亮水光唇釉</b><small>Olive Young · 共 24 色</small><span class="price">₩ 13,000 起</span></div></div>
+        </div></div>
+        <div class="msg ai"><span class="avatar"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M2 17a5 5 0 0 0 10 0c0-2.76-2.5-5-5-3-2.5-2-5 .24-5 3Z" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 2px 0"></path><path d="M12 17a5 5 0 0 0 10 0c0-2.76-2.5-5-5-3-2.5-2-5 .24-5 3Z" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 2px 0"></path><path d="M7 14c3.22-2.91 4.29-8.75 5-12 1.66 2.38 4.94 9 5 12" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 2px 0"></path><path d="M22 9c-4.29 0-7.14-2.33-10-7 5.71 0 10 4.67 10 7Z" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 2px 0"></path></svg></span><div class="bubble" aria-label="AI 正在輸入"><span class="typing"><i></i><i></i><i></i></span></div></div>
+      </div>
+      <form class="chat-foot" onsubmit="return false">
+        <label for="demo-chat" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">輸入訊息</label>
+        <input id="demo-chat" class="input" placeholder="輸入想查詢的商品或訂單…">
+        <button class="btn btn-primary"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M3.714 3.048a.498.498 0 0 0-.683.627l2.843 7.627a2 2 0 0 1 0 1.396l-2.842 7.627a.498.498 0 0 0 .682.627l18-8.5a.5.5 0 0 0 0-.904z" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12.499px 12px 0"></path><path d="M6 12h16" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12.499px 12px 0"></path></svg>送出</button>
+      </form>
+    </div>
+  </section>
+
+  <section aria-labelledby="orders">
+    <h2 id="orders">管理者訂單後台</h2>
+    <p class="lead">後台密度較高；狀態徽章同時有 icon、文字和顏色，不只靠顏色區分。手機寬度可以左右滑動表格。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>訂單編號</th><th>顧客</th><th>商品</th><th>訂單狀態</th><th>付款</th><th style="text-align:right">金額</th></tr></thead>
+        <tbody>
+          <tr><td>CP-20261129-01</td><td>王小安</td><td>rom&amp;nd 唇釉 #25</td><td><span class="badge b-warning"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="10" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 12px 0"></circle><line x1="12" x2="12" y1="8" y2="12" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 8px 0"></line><line x1="12" x2="12.01" y1="16" y2="16" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12.005px 16px 0"></line></svg>待審核</span></td><td><span class="badge b-warning">未付款</span></td><td class="num">NT$ 420</td></tr>
+          <tr><td>CP-20261128-03</td><td>林語彤</td><td>MUCENT 針織背心</td><td><span class="badge b-info"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 11px 0"></path><path d="M15 18H9" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 11px 0"></path><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 11px 0"></path><circle cx="17" cy="18" r="2" style="transform-box:view-box;transform:none;transform-origin:17px 18px 0"></circle><circle cx="7" cy="18" r="2" style="transform-box:view-box;transform:none;transform-origin:7px 18px 0"></circle></svg>已寄往臺灣</span></td><td><span class="badge b-success">已付清</span></td><td class="num">NT$ 1,280</td></tr>
+          <tr><td>CP-20261125-02</td><td>陳品妤</td><td>Kérastase 髮膜</td><td><span class="badge b-success"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="10" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 12px 0"></circle><path d="m16 9-5.5 5.5L8 12" pathLength="1" stroke-dashoffset="0" stroke-dasharray="1 1" style="transform-box:view-box;opacity:1;transform-origin:12px 11.75px 0"></path></svg>已到貨</span></td><td><span class="badge b-success">已付清</span></td><td class="num">NT$ 2,150</td></tr>
+          <tr><td>CP-20261120-05</td><td>張若晴</td><td>MUCENT 寬褲</td><td><span class="badge b-danger"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="10" style="transform-box:view-box;transform:none;transform-origin:12px 12px 0"></circle><path d="m15 9-6 6" pathLength="1" stroke-dashoffset="0" stroke-dasharray="1 1" style="transform-box:view-box;opacity:1;transform-origin:12px 12px 0"></path><path d="m9 9 6 6" pathLength="1" stroke-dashoffset="0" stroke-dasharray="1 1" style="transform-box:view-box;opacity:1;transform-origin:12px 12px 0"></path></svg>已取消</span></td><td><span class="badge b-warning">已付訂金</span></td><td class="num">NT$ 980</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="help">表格內容是示意用的模擬資料。</p>
+  </section>
+
+  <section aria-labelledby="s-dd">
+    <h2 id="s-dd">要做與不要做</h2>
+    <p class="lead">「不要做」這欄就是常見的 AI 感來源。</p>
+    <div class="grid g2">
+      <div class="card dd do"><h3><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="10" style="transform-box:view-box;transform:none;opacity:1;transform-origin:12px 12px 0"></circle><path d="m16 9-5.5 5.5L8 12" pathLength="1" stroke-dashoffset="0" stroke-dasharray="1 1" style="transform-box:view-box;opacity:1;transform-origin:12px 11.75px 0"></path></svg>要做</h3><ul>
+        <li>奶油底、細線框、柔和陰影</li>
+        <li>標題用襯線體，內文用黑體</li>
+        <li>icon 全部來自 PulsoIcon</li>
+        <li>元件只用語意色票變數</li>
+        <li>狀態同時用文字、icon、顏色表達</li>
+      </ul></div>
+      <div class="card dd dont"><h3><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="10" style="transform-box:view-box;transform:none;transform-origin:12px 12px 0"></circle><path d="m15 9-6 6" pathLength="1" stroke-dashoffset="0" stroke-dasharray="1 1" style="transform-box:view-box;opacity:1;transform-origin:12px 12px 0"></path><path d="m9 9 6 6" pathLength="1" stroke-dashoffset="0" stroke-dasharray="1 1" style="transform-box:view-box;opacity:1;transform-origin:12px 12px 0"></path></svg>不要做</h3><ul>
+        <li>紫色、粉紅色漸層或霓虹色</li>
+        <li>用 emoji 當 icon（例如 🍒）</li>
+        <li>玻璃擬態、發光、過度彈跳動畫</li>
+        <li>深色模式</li>
+        <li>Dusty Blue 當文字色、灰字放灰底</li>
+      </ul></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">規則全文見 design-system/cherry-pick-ver/MASTER.md　·　icon 來自 PulsoIcon（ISC）　·　草案日期 2026-11-29</div>
+</footer>
+</body>
+</html>
