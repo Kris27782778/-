@@ -208,10 +208,23 @@ Next.js 建議改用 `next/font/google` 載入，避免版面跳動（CLS）。
 
 ## 七、動態
 
-- 一般互動 150–200ms、`ease-out`；展開或出現 200–250ms；離開比進入快。
+- 一般互動 150–200ms、`ease-out`；展開或出現 200–300ms；離開比進入快。
 - 只用 `transform` 與 `opacity` 做動畫，不動 `width` / `height`。
 - 尊重 `prefers-reduced-motion`：減少動態時關閉所有非必要動畫。
 - AI 回覆中顯示「正在輸入」指示，讓使用者知道系統在處理。
+- 每個畫面最多 1–2 個重點元素有動畫，每個動畫都要表達因果（skill 規則 `excessive-motion`、`motion-meaning`）。
+
+**原則：輕微動態，不做果凍感。** 按下有回饋、重要資訊出現時有提示就好，不要彈跳、晃動或旋轉。
+
+| 動態 | 做法（`frontend/app/globals.css`） | 用在哪裡 |
+|------|------|------|
+| 按壓回饋 | class `press`：按下縮到 97%（90ms），放開以 `--ease-spring` 微微回彈（280ms） | 按鈕、導覽連結、建議問題 chip；不用在輸入框、下拉選單、表格列 |
+| 卡片進場 | class `animate-enter`：從下方 8px 淡入，280ms | 聊天中新出現的卡片、送出成功的提示 |
+| 成功勾勾 | PulsoIcon `CircleCheck` 加 `autoAnimated={false} play`，出現時播放一次 | 確認下單成功 |
+| icon hover | PulsoIcon 內建，滑鼠移上或鍵盤聚焦時播放 | 所有 PulsoIcon，不需另外處理 |
+
+- 用了 `press` 的元素**不要再加** `transition-*` class，`press` 已經包含顏色轉場，兩個一起用會互相蓋掉。
+- 減少動態時，`press` 不縮放、`animate-enter` 直接顯示，PulsoIcon 也不播放。
 
 ---
 
@@ -221,7 +234,7 @@ Next.js 建議改用 `next/font/google` 載入，避免版面跳動（CLS）。
 - ❌ 霓虹色、發光效果、玻璃擬態
 - ❌ 用 emoji 當 icon
 - ❌ 深色模式
-- ❌ 過度動畫（彈跳、旋轉、視差）
+- ❌ 過度動畫（果凍彈跳、晃動、旋轉、視差）
 - ❌ 灰字放在灰底上、Dusty Blue 當文字色
 - ❌ 元件裡直接寫 hex 色碼（一律用語意變數）
 - ❌ 移除焦點框

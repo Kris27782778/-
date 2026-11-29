@@ -36,7 +36,7 @@ export default function SiteHeader() {
                 key={href}
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-11 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors duration-200 ease-(--ease-out) ${
+                className={`flex min-h-11 items-center gap-1.5 rounded-md px-3 text-sm font-medium press ${
                   active ? "bg-primary-soft text-primary" : "text-foreground hover:bg-muted"
                 }`}
               >

@@ -101,7 +101,7 @@ export default function ChatWindow() {
         </div>
         <button
           type="button"
-          className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium text-foreground transition-colors duration-200 ease-(--ease-out) hover:bg-muted"
+          className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium text-foreground press hover:bg-muted"
           onClick={() => setTurns([])}
         >
           <RotateCcw size={18} strokeWidth={1.75} aria-hidden />
@@ -126,7 +126,7 @@ export default function ChatWindow() {
                     <button
                       key={q}
                       type="button"
-                      className="min-h-9 cursor-pointer rounded-full border border-border-strong bg-card px-3.5 py-1.5 text-sm text-foreground transition-colors duration-200 ease-(--ease-out) hover:border-secondary hover:bg-secondary-soft"
+                      className="min-h-9 cursor-pointer rounded-full border border-border-strong bg-card px-3.5 py-1.5 text-sm text-foreground press hover:border-secondary hover:bg-secondary-soft"
                       onClick={() => send(q)}
                     >
                       {q}
@@ -203,7 +203,7 @@ export default function ChatWindow() {
         />
         <button
           type="submit"
-          className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-md bg-primary px-4 font-medium whitespace-nowrap text-on-primary transition-colors duration-200 ease-(--ease-out) hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-primary"
+          className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-md bg-primary px-4 font-medium whitespace-nowrap text-on-primary press hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-primary"
           disabled={sending || !input.trim()}
         >
           <SendHorizontal size={18} strokeWidth={1.75} aria-hidden />
