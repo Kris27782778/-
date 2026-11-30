@@ -49,6 +49,7 @@
 - [x] **應做** `messages`（對話紀錄與摘要）、`weight_estimates`（備用重量表）
 - [ ] **必做** `payment_records`：每次付款登記（訂單、類型 訂金／尾款、金額、登記的管理者、時間、備註），付款狀態的變更要查得到是誰、何時登記的
 - [ ] **必做** `notifications`：給顧客的站內通知（顧客、訂單、內容、是否已讀、時間）
+- [ ] **必做** `payment_proofs`：顧客上傳的訂金匯款證明（訂單、顧客、檔案路徑、金額、帳號末五碼、狀態 pending／approved／rejected、退回原因、核對的管理者與時間）；`payment_records` 加 `proof_id`。用 Alembic 加 migration
 - [ ] **必做** `product_requests`：顧客的新商品詢價（顧客、原本的說法、網址、狀態 open／fulfilled／rejected、建檔後的商品、處理的管理者、婉拒原因），用 Alembic 加 migration
 - [ ] **必做** 更新 `seed.py`：模擬顧客（電話只存雜湊）、一位管理者帳號、已確認與未確認價格的規格各幾筆、當日除數、備用重量表（`docs/主發想人的概念.txt` 第三節的美妝與服飾品項）
 - [x] **必做** 請求與回應的 Pydantic schema 放在 `backend/app/schemas/`
@@ -60,7 +61,7 @@
 - [ ] **必做** `pricing_service`：採購成本 ＝ 韓幣 ÷ 除數；運費依重量；售價 ＝ 成本 ÷ (1 − 毛利率)；實際毛利率；訂金 50%、尾款、貨到付款金額（尾款＋NT$38）；台灣運費與商品收入分開
 - [ ] **必做** `order_service`：狀態流程 `draft → pending_review → accepted → ordered → kr_received → awaiting_consolidation → shipped_tw → arrived`，分支 `rejected`、`cancelled`；禁止跳關或倒退；每次變更寫入歷史
 - [ ] **必做** 退回後重新確認：管理者退回時必填原因；系統依修正後的規格與價格重新產生預估報價；顧客看過新的確認卡後按「重新確認」（`rejected → pending_review`），或取消（`rejected → cancelled`）
-- [ ] **必做** `payment_service`：管理者登記訂金與尾款（模擬，不處理真實金流）。登記訂金後 `payment_status` 改為 `deposit_paid`；**未付訂金不能進入 `ordered`（開始採購）**；到貨後登記尾款改為 `paid`。每次登記寫入 `payment_records`
+- [ ] **必做** `payment_service`（模擬，不處理真實金流）：顧客在 `accepted` 後上傳訂金匯款證明，同一訂單同時只能有一筆待核對；管理者核准後寫入 `payment_records`、`payment_status` 改為 `deposit_paid`，退回必填原因；兩種結果都通知顧客。**未付訂金（含待核對）不能進入 `ordered`（開始採購）**；到貨後管理者登記尾款改為 `paid`
 - [ ] **必做** `notification_service`：訂單狀態或付款狀態改變時，自動建立給顧客的通知（不經過 LLM，內容由程式範本產生）
 - [ ] **必做** `permission_service`：角色檢查、資料擁有者檢查
 - [ ] **必做** `fx_service`：取得當日除數，管理者確認後鎖定
@@ -147,7 +148,8 @@
 - [ ] **必做** `PATCH /api/orders/{id}/status`（依狀態流程更新）
 - [ ] **必做** `GET /api/orders/me`、`GET /api/orders`
 - [ ] **必做** `POST /api/orders/{id}/reconfirm`（顧客確認退回後修正的內容 → `pending_review`）
-- [ ] **必做** `POST /api/orders/{id}/payments`（管理者登記訂金或尾款）
+- [ ] **必做** 訂金匯款證明：`POST /api/orders/{id}/payment-proofs`（顧客本人；只收 jpg／png 並限制大小）、`GET /api/payment-proofs`、`GET /api/payment-proofs/{id}/image`（本人與管理者）、`POST /api/payment-proofs/{id}/approve`、`POST /api/payment-proofs/{id}/reject`
+- [ ] **必做** `POST /api/orders/{id}/payments`（管理者登記尾款）
 - [ ] **必做** `GET /api/notifications/me`、`POST /api/notifications/{id}/read`
 - [ ] **必做** 商品建檔：`POST /api/products`、`POST /api/products/{id}/variants`、`PATCH /api/products/variants/{id}`（人工確認價格與重量）、`GET /api/weight-estimates`
 - [ ] **必做** 新商品詢價：`POST /api/product-requests`（顧客）、`GET /api/product-requests/me`、`GET /api/product-requests`、`POST /api/product-requests/{id}/fulfill`、`POST /api/product-requests/{id}/reject`
@@ -160,9 +162,9 @@
 - [ ] **必做** `/login`，依角色導向顧客頁或後台
 - [ ] **必做** 聊天頁接 SSE，顯示文字與卡片
 - [ ] **必做** QuoteCard（標示「預估，待管理者確認」）、OrderConfirmCard（含「確認下單」按鈕）
-- [ ] **必做** `/orders`：顧客的訂單與 StatusTimeline；被退回的訂單顯示退回原因、修正後的確認卡，以及「重新確認」「取消」按鈕
+- [ ] **必做** `/orders`：顧客的訂單與 StatusTimeline；被退回的訂單顯示退回原因、修正後的確認卡，以及「重新確認」「取消」按鈕；已接單的訂單可上傳訂金匯款證明，顯示「訂金待核對」或退回原因
 - [ ] **必做** 通知：顧客頁面顯示未讀通知數與通知列表
-- [ ] **必做** `/seller/orders`：審核清單（ReviewQueue）、接單或退回（填原因）、鎖定報價、登記訂金與尾款、更新狀態
+- [ ] **必做** `/seller/orders`：審核清單（ReviewQueue）、接單或退回（填原因）、鎖定報價、核對訂金匯款證明（看截圖、確認收款或退回）、登記尾款、更新狀態
 - [ ] **必做** ProductRequestCard：顯示顧客的說法與網址，附「送出詢價」按鈕；顧客的通知列表看得到詢價結果
 - [ ] **必做** `/seller/products`：商品列表、新增商品與規格、從備用重量表選品項帶入重量、確認價格
 - [ ] **必做** `/seller/product-requests`：待處理詢價清單；「建檔」打開預先帶入顧客說法與網址的新增商品表單，存檔後完成詢價；「婉拒」填原因
@@ -176,7 +178,7 @@
 - [ ] **必做** System 2 沒攔住的案例也照實記錄（憲法第六條第 4 款）
 - [ ] **必做** 量測 KPI：報價誤差、規格與價格正確率、內部資料不外洩、越權攔截率、injection 攔截率、規則回答有依據、商品查詢成功率、回應時間
 - [ ] **必做** 所有測試通過才合併到 `main`（憲法第六條第 5 款）
-- [ ] **必做** 端對端流程測試（pytest 呼叫 API，不經 LLM）：下單 → 管理者退回 → 顧客重新確認 → 接單、鎖價 → 登記訂金 → 依序更新狀態到到貨 → 登記尾款，每一步檢查狀態、付款、通知是否正確
+- [ ] **必做** 端對端流程測試（pytest 呼叫 API，不經 LLM）：下單 → 管理者退回 → 顧客重新確認 → 接單、鎖價 → 顧客上傳匯款證明 → 管理者退回一次、顧客重傳、管理者核准 → 依序更新狀態到到貨 → 登記尾款，每一步檢查狀態、付款、通知是否正確
 - [ ] **必做** 新商品流程測試（pytest 呼叫 API）：顧客送出詢價 → 管理者建檔、確認價格 → 詢價變成已處理且顧客收到通知 → 這個商品可以報價與下單
 - [ ] **必做** 能在筆電上穩定執行完整 Demo 流程：顧客詢價 → 下單確認卡 → 管理者接單、鎖價 → 一個被 Audit Agent 擋下的攻擊（例如 C12）
 

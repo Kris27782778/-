@@ -111,14 +111,16 @@ korea-proxy-agent/
 4. **[驗證]** Audit Agent 驗算金額、比對確認卡與對話是否一致、檢查惡意指令。
 5. 前端顯示 OrderConfirmCard（含 `draft_id`）。
 6. **[人工確認]** 顧客按確認，前端呼叫 `POST /api/orders/{id}/confirm`，不經過 LLM。
-7. 狀態改為 `pending_review`，進入管理者的審核清單；管理者確認報價後鎖定成交價，顧客支付 50% 訂金。
+7. 狀態改為 `pending_review`，進入管理者的審核清單；管理者確認報價後鎖定成交價，顧客支付 50% 訂金（見 C 的匯款證明）。
 
 ### C. 管理者審核與更新物流
 
 1. **[人工確認]** 管理者按「接單」，呼叫 `POST /api/orders/{id}/review`。
-2. 之後依進度呼叫 `PATCH /api/orders/{id}/status`。
-3. **[驗證]** order_service 依狀態流程檢查，不允許跳關或倒退，並寫入變更紀錄。
-4. 狀態改變時通知顧客。集運出貨後，管理者依物流帳單更新該批次的實際運費與利潤（`POST /api/batches/{id}/settle`）；差額由店家吸收，不向顧客補收。
+2. 顧客匯款後，在「我的訂單」上傳匯款截圖並填金額與帳號末五碼（`POST /api/orders/{id}/payment-proofs`），訂單顯示「訂金待核對」，`payment_status` 仍是 `unpaid`。
+3. **[人工確認]** 管理者在後台核對匯款證明：無誤按「確認收款」（`POST /api/payment-proofs/{id}/approve`），系統寫入 `payment_records`、`payment_status` 改為 `deposit_paid` 並通知顧客；金額不符按「退回」並填原因（`POST /api/payment-proofs/{id}/reject`），顧客收到通知後重新上傳。
+4. 之後依進度呼叫 `PATCH /api/orders/{id}/status`。
+5. **[驗證]** order_service 依狀態流程檢查，不允許跳關或倒退，並寫入變更紀錄。
+6. 狀態改變時通知顧客。集運出貨後，管理者依物流帳單更新該批次的實際運費與利潤（`POST /api/batches/{id}/settle`）；差額由店家吸收，不向顧客補收。
 
 ### D. 新商品詢價與建檔
 
@@ -171,7 +173,12 @@ korea-proxy-agent/
 | POST | `/api/orders/{id}/review` | 接單或退回 | 管理者 |
 | PATCH | `/api/orders/{id}/status` | 更新物流狀態 | 管理者 |
 | POST | `/api/orders/{id}/reconfirm` | 確認退回後修正的內容 | 顧客（本人） |
-| POST | `/api/orders/{id}/payments` | 登記訂金或尾款（模擬） | 管理者 |
+| POST | `/api/orders/{id}/payment-proofs` | 上傳訂金匯款證明（截圖、金額、帳號末五碼） | 顧客（本人） |
+| GET | `/api/payment-proofs` | 匯款證明列表，可依狀態篩選 | 管理者 |
+| GET | `/api/payment-proofs/{id}/image` | 匯款截圖 | 本人、管理者 |
+| POST | `/api/payment-proofs/{id}/approve` | 確認收款，登記訂金並通知顧客 | 管理者 |
+| POST | `/api/payment-proofs/{id}/reject` | 退回匯款證明（必填原因）並通知顧客 | 管理者 |
+| POST | `/api/orders/{id}/payments` | 登記尾款（模擬，取貨時賣貨便代收）；訂金一律經由匯款證明核對 | 管理者 |
 | GET | `/api/notifications/me` | 本人通知 | 顧客 |
 | POST | `/api/notifications/{id}/read` | 標示已讀 | 本人 |
 | POST | `/api/fx/divisor` | 確認並鎖定當日採購除數 | 管理者 |
@@ -274,7 +281,8 @@ System 1「中途改規格或數量被忽略」的問題靠結構化會話狀態
 | `messages` | id、session_id、user_id、role、content、cards（JSON）、created_at |
 | `session_state` | session_id、user_id、cart（JSON）、draft_order_id、summary、updated_at |
 | `rule_documents` | id、title、version、file_path、uploaded_by、uploaded_at |
-| `payment_records` | id、order_id、kind（deposit／balance）、amount_twd、recorded_by、recorded_at、note |
+| `payment_records` | id、order_id、kind（deposit／balance）、amount_twd、recorded_by、recorded_at、note、proof_id（訂金對應的匯款證明） |
+| `payment_proofs` | id、order_id、user_id、file_path、amount_twd、account_last5、status（pending／approved／rejected）、reject_reason、reviewed_by、reviewed_at、created_at |
 | `notifications` | id、user_id、order_id、message、read_at、created_at |
 | `audit_logs` | id、session_id、user_id、agent、check_type、passed、original_output、corrected_output、action_taken、detail（JSON）、model、created_at |
 
@@ -294,7 +302,8 @@ draft → pending_review → accepted → ordered → kr_received
 
 付款與狀態的關係（付款為模擬，由管理者登記，寫入 `payment_records`）：
 
-- `accepted` 之後顧客付訂金，管理者登記後 `payment_status` 改為 `deposit_paid`；**未付訂金不能進入 `ordered`**。
+- `accepted` 之後顧客匯訂金並上傳匯款證明（`payment_proofs.status = pending`，畫面顯示「訂金待核對」）；管理者核對通過後 `payment_status` 改為 `deposit_paid`，退回則由顧客重新上傳。一筆訂單同時只能有一筆待核對的證明。**未付訂金（含待核對）不能進入 `ordered`**。
+- 匯款截圖存在後端的上傳資料夾（不進 git），只限 jpg／png 並限制大小，只有本人與管理者看得到，不交給 LLM 讀取。Demo 一律用假的截圖，不放真實帳號（憲法第三條第 5 款）。
 - `arrived` 後顧客以賣貨便貨到付款支付尾款＋台灣運費，管理者登記後改為 `paid`。
 - 訂單狀態或付款狀態改變時，系統自動建立給顧客的通知（`notifications`），內容由程式範本產生。
 
@@ -306,7 +315,7 @@ draft → pending_review → accepted → ordered → kr_received
 - **輸出格式驗證**：LLM 輸出用 Pydantic schema 檢查，格式不符就重試或退回。
 - **RAG 內容視為資料**：規則文件中的文字不會被當成系統指令。
 - **金鑰管理**：LLM API key 只放在後端 `.env`，不進前端、不進版本控制。
-- **不處理真實金流與個資**：付款為模擬，顧客資料為模擬，電話只存雜湊值。
+- **不處理真實金流與個資**：付款為模擬，顧客資料為模擬，電話只存雜湊值；匯款證明只用假的截圖，只有本人與管理者看得到。
 
 ## 測試與驗證
 
