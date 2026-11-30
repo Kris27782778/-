@@ -9,7 +9,7 @@
   顧客頁面 /login /chat /orders
   管理者後台 /seller/orders /seller/products /seller/quotes /seller/batches
              /seller/settings /seller/audit-logs /seller/rules
-  元件 ChatWindow、QuoteCard、OrderConfirmCard、LineMessageCard、StatusTimeline、ReviewQueue
+  元件 ChatWindow、QuoteCard、OrderConfirmCard、StatusTimeline、ReviewQueue
         │  HTTPS · REST（JSON） · /api/chat/stream 用 SSE 串流 · 不直接呼叫 LLM
         ▼
 後端 API  FastAPI · Pydantic                                     :8000
@@ -138,7 +138,6 @@ korea-proxy-agent/
 | PATCH | `/api/products/variants/{id}` | 人工確認或修改規格、價格、重量 | 管理者 |
 | POST | `/api/quotes` | 直接試算報價（不經 LLM） | 全部 |
 | POST | `/api/quotes/{id}/lock` | 確認並鎖定成交價 | 管理者 |
-| GET | `/api/quotes/{id}/line-message` | 產生 LINE 報價訊息 | 管理者 |
 | GET | `/api/orders/me` | 本人訂單 | 顧客 |
 | POST | `/api/orders/{id}/confirm` | 確認草稿訂單 | 顧客（本人） |
 | POST | `/api/orders/{id}/cancel` | 依規則取消 | 顧客（本人） |
@@ -187,7 +186,6 @@ data: {"session_id": "...", "message_id": 34}
 | `order_status` | 顧客 | 訂單狀態、付款狀態、狀態歷程 |
 | `rule_answer` | 顧客 | 規則出處（文件、版本、段落）；找不到依據時轉給管理者 |
 | `seller_quote` | 僅管理者 | 報價加上除數、成本、目標與實際毛利 |
-| `line_message` | 僅管理者 | 程式範本產生的 LINE 報價訊息，報價鎖定後才能產生 |
 
 給顧客的卡片**不含**採購除數、成本與毛利，多餘欄位會被拒絕（C5）。付款明細會檢查「訂金＋尾款＝售價」「尾款＋台灣運費＝貨到付款」。
 

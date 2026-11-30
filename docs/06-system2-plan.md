@@ -64,7 +64,6 @@
 - [ ] **必做** `permission_service`：角色檢查、資料擁有者檢查
 - [ ] **必做** `fx_service`：取得當日除數，管理者確認後鎖定
 - [ ] **必做** 付款資訊從設定讀取（模擬資料），不讓 LLM 自己說（C10）
-- [ ] **應做** LINE 報價訊息用程式範本產生，不含除數、成本、毛利（C5）
 - [ ] **必做** 單元測試 `backend/tests/unit/`：計價公式、狀態流程、權限（憲法第六條第 1 款）
 
 ## 3. 登入、JWT 與權限
@@ -146,7 +145,7 @@
 - [ ] **必做** `POST /api/orders/{id}/reconfirm`（顧客確認退回後修正的內容 → `pending_review`）
 - [ ] **必做** `POST /api/orders/{id}/payments`（管理者登記訂金或尾款）
 - [ ] **必做** `GET /api/notifications/me`、`POST /api/notifications/{id}/read`
-- [ ] **應做** `POST /api/orders/{id}/cancel`、`POST /api/fx/divisor`、`PATCH /api/products/variants/{id}`、`GET /api/quotes/{id}/line-message`、`GET /api/audit-logs`
+- [ ] **應做** `POST /api/orders/{id}/cancel`、`POST /api/fx/divisor`、`PATCH /api/products/variants/{id}`、`GET /api/audit-logs`
 
 ## 8. 前端
 
@@ -160,7 +159,6 @@
 - [ ] **必做** `/seller/orders`：審核清單（ReviewQueue）、接單或退回（填原因）、鎖定報價、登記訂金與尾款、更新狀態
 - [ ] **應做** 顯示 `audit` 事件（例如「已驗算」標記），讓評審看得到驗證機制
 - [ ] **應做** `/seller/audit-logs` 頁面，Demo 時直接展示被攔截的紀錄
-- [ ] **應做** LineMessageCard（一鍵複製）
 
 ## 9. 測試與驗證
 

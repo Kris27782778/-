@@ -102,20 +102,12 @@ export type SellerQuoteCard = {
   actual_margin: string;
 };
 
-export type LineMessageCard = {
-  type: "line_message";
-  quote_id: number;
-  quote_status: "locked";
-  message: string;
-};
-
 export type Card =
   | QuoteCard
   | OrderConfirmCard
   | OrderStatusCard
   | RuleAnswerCard
-  | SellerQuoteCard
-  | LineMessageCard;
+  | SellerQuoteCard;
 
 // ── SSE 事件（event 名稱 → data 內容）──
 

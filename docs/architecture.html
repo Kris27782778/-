@@ -158,7 +158,7 @@ pre.code{background:var(--surface);border:1px solid var(--line);border-radius:8p
   <div class="box seller">
     <h2>管理者端</h2>
     <ul class="feat">
-      <li>確認採購除數</li><li>商品規格確認</li><li>報價確認</li><li>LINE 報價訊息</li>
+      <li>確認採購除數</li><li>商品規格確認</li><li>報價確認</li>
       <li>訂單管理</li><li>物流狀態更新</li><li>集運成本結算</li><li>規則文件管理</li>
     </ul>
   </div>
@@ -180,7 +180,7 @@ pre.code{background:var(--surface);border:1px solid var(--line);border-radius:8p
   <div class="label" style="background:var(--agent-bg);color:var(--agent)">專責 Agent</div>
   <div class="body row agents">
     <div class="agent"><h3>下單 Agent</h3><span class="who c">顧客</span><p>購物車規劃，自然語言 → 結構化訂單，產生確認卡</p></div>
-    <div class="agent"><h3>報價 Agent</h3><span class="who b">共用</span><p>呼叫除數與計價工具，產生報價、運費、訂金與 LINE 報價訊息</p></div>
+    <div class="agent"><h3>報價 Agent</h3><span class="who b">共用</span><p>呼叫除數與計價工具，產生報價、運費與訂金</p></div>
     <div class="agent"><h3>規則 Agent</h3><span class="who b">共用</span><p>RAG 檢索代購規則，回答時附上依據條文</p></div>
     <div class="agent"><h3>查詢 Agent</h3><span class="who c">顧客</span><p>查商品、查本人訂單與物流進度（只能讀取）</p></div>
     <div class="agent sell"><h3>管理 Agent</h3><span class="who s">僅管理者</span><p>確認規格與報價、接單、更新物流狀態、集運結算</p></div>
@@ -257,7 +257,7 @@ pre.code{background:var(--surface);border:1px solid var(--line);border-radius:8p
 
 <section>
   <h2>系統介紹</h2>
-  <p class="intro-lead">本系統是給韓國代購品牌 <strong>Cherry Pick.ver</strong> 使用的智慧代理系統，商品為韓國美妝與服飾，主要來自 Olive Young 與 MUSINSA。顧客可以用自然語言查詢商品、詢價、下單、查詢訂單與代購規則；管理者可以確認商品規格與報價、審核訂單、更新物流狀態，並產生 LINE 報價訊息。</p>
+  <p class="intro-lead">本系統是給韓國代購品牌 <strong>Cherry Pick.ver</strong> 使用的智慧代理系統，商品為韓國美妝與服飾，主要來自 Olive Young 與 MUSINSA。顧客可以用自然語言查詢商品、詢價、下單、查詢訂單與代購規則；管理者可以確認商品規格與報價、審核訂單、更新物流狀態。顧客與管理者都登入同一個系統操作，報價、確認與進度通知都在系統內完成。</p>
   <p>系統以多個專責 Agent 分工處理任務，透過 MCP 整合商品、採購除數、計價、訂單、規則文件等工具，並由獨立的 Audit Agent 在回覆前驗證結果，避免大型語言模型算錯金額、編造商品規格或規則、洩漏成本或他人訂單等問題。</p>
   <p>課程領域：<strong>Business &amp; Enterprise Agents</strong>（智慧客服與營運流程助理）。</p>
 </section>
@@ -279,7 +279,7 @@ pre.code{background:var(--surface);border:1px solid var(--line);border-radius:8p
   <div class="tbl"><table>
     <tr><th>角色</th><th>說明</th><th>可以做的事</th></tr>
     <tr><td>顧客</td><td>透過 Cherry Pick.ver 購買韓國商品的顧客</td><td>商品查詢、智慧購物車、商品估價、運費試算、確認下單、訂金與付款資訊、訂單查詢、規則問答、到貨通知</td></tr>
-    <tr><td>管理者</td><td>Cherry Pick.ver 的經營者</td><td>確認採購除數、商品規格確認、報價確認、LINE 報價訊息、訂單管理、物流狀態更新、集運成本結算、規則文件管理</td></tr>
+    <tr><td>管理者</td><td>Cherry Pick.ver 的經營者</td><td>確認採購除數、商品規格確認、報價確認、訂單管理、物流狀態更新、集運成本結算、規則文件管理</td></tr>
   </table></div>
   <p>兩種角色的權限完全分開：顧客只能讀取自己的資料，所有修改訂單狀態、報價與除數的工具只有管理 Agent 能使用。</p>
 </section>
