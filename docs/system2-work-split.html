@@ -46,7 +46,7 @@
 
 <!-- ───────────────────────── 封面與總覽 ───────────────────────── -->
 <h1>System 2 分工表</h1>
-<p class="muted">Cherry Pick.ver AI　韓國代購智慧購物與營運代理系統　｜　依據 <code>docs/06-system2-plan.md</code>　｜　2026-11-27</p>
+<p class="muted">Cherry Pick.ver AI　韓國代購智慧購物與營運代理系統　｜　依據 <code>docs/06-system2-plan.md</code>　｜　2026-11-30</p>
 
 <div class="box">
   <b>這份文件的用途</b>：把 12/18 發表前 System 2 要做完的事拆成五個工作包，每包一人負責。每一項都說明「這是什麼功能、使用者會看到什麼」和「怎樣算做完」。
@@ -56,11 +56,11 @@
 <h3>一、五個工作包</h3>
 <table class="overview">
   <tr><th></th><th>工作包</th><th>一句話說明</th><th>負責人</th></tr>
-  <tr><td>A</td><td>商業規則與驗證成果</td><td>把報價怎麼算、訂單怎麼走、付款怎麼記、何時通知顧客寫成程式；最後負責跑 System 1 和 System 2 的對比測試，產出報告要用的數字。</td><td></td></tr>
+  <tr><td>A</td><td>商業規則與驗證成果</td><td>把報價怎麼算、訂單怎麼走、付款怎麼記、新商品怎麼建檔、何時通知顧客寫成程式；最後負責跑 System 1 和 System 2 的對比測試，產出報告要用的數字。</td><td></td></tr>
   <tr><td>B</td><td>登入、API 與執行環境</td><td>登入與權限、所有按鈕背後的 API（確認下單、接單、付款登記等），以及讓整套系統一行指令就能啟動。</td><td></td></tr>
   <tr><td>C</td><td>MCP Server 與規則檢索</td><td>做出 6 個「工具伺服器」，讓 AI 查商品、算價格、查訂單、查規則、做驗算時，只能透過這些工具，不能自己編。</td><td></td></tr>
   <tr><td>D</td><td>AI Agent 與 Audit Agent</td><td>做出會分工合作的 AI：總管判斷顧客要做什麼、交給對應的專責 AI，回覆前再由獨立的稽核 AI 檢查有沒有算錯、編造或洩漏。</td><td></td></tr>
-  <tr><td>E</td><td>前端畫面</td><td>顧客的聊天頁、我的訂單、通知，以及管理者的審核後台；把後端傳來的報價卡、確認卡顯示出來。</td><td></td></tr>
+  <tr><td>E</td><td>前端畫面</td><td>顧客的聊天頁、我的訂單、通知，以及管理者的審核後台與商品管理；把後端傳來的報價卡、確認卡、詢價卡顯示出來。</td><td></td></tr>
 </table>
 
 <p class="muted small">誰會卡誰的詳細說明在下一頁「二、誰會卡誰」。</p>
@@ -87,6 +87,7 @@ D 聊天串流 ───────▶ E 的聊天頁要接收 AI 的文字與�
   <tr><td><b>B</b> 接單或退回、鎖定成交價</td><td><b>A</b> 訂單狀態流程、報價計算</td><td>同上。</td></tr>
   <tr><td><b>B</b> 登記訂金與尾款</td><td><b>A</b> 付款登記</td><td>同上。</td></tr>
   <tr><td><b>B</b> 通知 API</td><td><b>A</b> 自動通知</td><td>同上。</td></tr>
+  <tr><td><b>B</b> 商品建檔、新商品詢價 API</td><td><b>A</b> 商品建檔、新商品詢價</td><td>同上。</td></tr>
   <tr><td><b>B</b> 完整流程測試</td><td><b>A</b> 全部規則、<b>B</b> 自己的所有 API</td><td>可以先寫好測試步驟，規則完成後再跑。</td></tr>
   <tr><td><b>B</b> 一行指令啟動</td><td><b>C</b> 6 個 Server 能啟動、<b>E</b> 前端能建置</td><td>先把後端與資料庫放進去，其他服務做好一個加一個。</td></tr>
   <tr><td><b>C</b> 報價工具</td><td><b>A</b> 報價計算</td><td>先寫好工具的名稱、輸入、輸出，內部呼叫 A 的函式介面。</td></tr>
@@ -99,6 +100,8 @@ D 聊天串流 ───────▶ E 的聊天頁要接收 AI 的文字與�
   <tr><td><b>E</b> 登入頁</td><td><b>B</b> 登入 API</td><td>先做畫面，用假的登入結果切換顧客與管理者。</td></tr>
   <tr><td><b>E</b> 聊天頁</td><td><b>D</b> 聊天串流</td><td>卡片格式已定好，先用假資料把文字與卡片顯示做完。</td></tr>
   <tr><td><b>E</b> 我的訂單、通知、管理者後台按鈕</td><td><b>B</b> 對應的 API</td><td>API 清單已在架構文件，先用假資料做畫面與按鈕。</td></tr>
+  <tr><td><b>E</b> 商品管理頁、詢價請求頁</td><td><b>B</b> 商品建檔、新商品詢價 API</td><td>同上；備用重量表先用假資料。</td></tr>
+  <tr><td><b>E</b> 詢價卡</td><td><b>D</b> 新增 <code>product_request</code> 卡片格式</td><td>欄位已寫在架構文件（顧客的說法、網址），先照文件用假資料做。</td></tr>
   <tr><td><b>E</b> 驗證日誌頁</td><td><b>D</b> 驗證日誌、<b>B</b> 驗證日誌 API</td><td>先用假資料做列表畫面。</td></tr>
   <tr><td><b>A</b> 對比測試、KPI</td><td>B、C、D、E 都完成，System 2 能完整運作</td><td>先跑 System 1 的部分，並把測試程式改成可以指定 System 1 或 System 2。</td></tr>
 </table>
@@ -107,16 +110,16 @@ D 聊天串流 ───────▶ E 的聊天頁要接收 AI 的文字與�
 <p>被卡住的人等的不是「整個功能做完」，而是「知道要怎麼呼叫它」。所以每一包要<b>先交出介面</b>（函式或 API 的名稱、要給什麼、會回傳什麼），內容可以之後再補。別人照介面先寫，內容補完後不用改程式就能接上。</p>
 <table>
   <tr><th style="width:12%">誰先交</th><th style="width:16%">交給誰</th><th>要先交出的東西（依優先順序）</th></tr>
-  <tr><td><b>A</b></td><td>B、C</td><td>① 報價計算、② 訂單狀態流程、③ 權限檢查的函式介面（B、C 最需要）；接著是 ④ 付款登記、⑤ 自動通知、⑥ 採購除數；另外盡早完成模擬資料，大家才有一樣的資料可以測試。</td></tr>
+  <tr><td><b>A</b></td><td>B、C</td><td>① 報價計算、② 訂單狀態流程、③ 權限檢查的函式介面（B、C 最需要）；接著是 ④ 付款登記、⑤ 自動通知、⑥ 採購除數、⑦ 商品建檔與新商品詢價；另外盡早完成模擬資料，大家才有一樣的資料可以測試。</td></tr>
   <tr><td><b>B</b></td><td>C、D、E</td><td>① 登入 API 與「取得目前使用者」的方法（C、D、E 都需要）；② 每支 API 的路徑與格式（架構文件已有清單，有變動要通知 E）。</td></tr>
   <tr><td><b>C</b></td><td>D</td><td>每個工具的名稱、輸入、輸出（架構文件已有清單），以及一個可以連線的測試用 Server。</td></tr>
-  <tr><td><b>D</b></td><td>E</td><td>聊天串流的實際端點（格式已定好，在 <code>cards.py</code>）。</td></tr>
+  <tr><td><b>D</b></td><td>E</td><td>聊天串流的實際端點（格式已定好，在 <code>cards.py</code>）；新增的 <code>product_request</code> 卡片格式要盡早加進 <code>cards.py</code> 與前端型別。</td></tr>
 </table>
 <h3>4. 如果要一包做完再換下一包：不會被卡的順序</h3>
 <p>照下面的順序做，每一步開始時，它需要的東西都已經在前面完成，不會被卡住。其中 A 和 B 各有一部分一定要放到最後（因為它們要等全部完成），所以拆成兩段。</p>
 <table>
   <tr><th style="width:7%">順序</th><th style="width:30%">做什麼</th><th style="width:30%">為什麼排在這裡</th><th>做完交給下一步的東西</th></tr>
-  <tr><td style="text-align:center"><b>1</b></td><td><b>A</b> 商業規則與模擬資料（報價、狀態流程、退回重新確認、付款、通知、權限、除數、付款資訊、seed）</td><td>不需要任何人的東西，資料表已經建好。</td><td>所有規則函式、一樣的模擬資料</td></tr>
+  <tr><td style="text-align:center"><b>1</b></td><td><b>A</b> 商業規則與模擬資料（報價、狀態流程、退回重新確認、付款、通知、權限、除數、付款資訊、商品建檔、新商品詢價、備用重量表、seed）</td><td>不需要任何人的東西，資料表已經建好。</td><td>所有規則函式、一樣的模擬資料</td></tr>
   <tr><td style="text-align:center"><b>2</b></td><td><b>B</b> 登入、權限、速率限制、請求紀錄、所有 API、完整流程測試（<b>先不做 Docker Compose</b>）</td><td>API 要呼叫 A 的規則；登入不需要別人。</td><td>登入與「目前是誰」、所有按鈕 API</td></tr>
   <tr><td style="text-align:center"><b>3</b></td><td><b>C</b> 6 個 MCP Server、工具白名單、工具測試</td><td>工具要呼叫 A 的規則，並用 B 的身分綁定。</td><td>AI 可以呼叫的所有工具</td></tr>
   <tr><td style="text-align:center"><b>4</b></td><td><b>D</b> LLM 統一入口、總管、專責 AI、購物車記憶、聊天串流、稽核 AI、驗證日誌</td><td>AI 要用 C 的工具，並用 B 的登入身分。</td><td>聊天串流、驗證日誌</td></tr>
@@ -124,7 +127,7 @@ D 聊天串流 ───────▶ E 的聊天頁要接收 AI 的文字與�
   <tr><td style="text-align:center"><b>6</b></td><td><b>B</b> Docker Compose 一行指令啟動</td><td>要等 C 的 Server 和 E 的前端都完成才能全部放進去。</td><td>一行指令啟動的完整系統</td></tr>
   <tr><td style="text-align:center"><b>7</b></td><td><b>A</b> 對比測試（C1～C14）與 KPI；全組 Demo 彩排</td><td>要等整個 System 2 能運作才能測。</td><td>海報與報告要用的數字</td></tr>
 </table>
-<div class="box blue"><b>已經定好、大家都不用等的東西</b>：資料表、卡片格式（後端 <code>backend/app/schemas/system2/cards.py</code>、前端 <code>frontend/lib/system2-types.ts</code>）、REST API 清單與 MCP 工具清單（<code>docs/03-technical-architecture.md</code>）。介面有任何變動，修改的人要在群組通知受影響的組員，並在同一個 PR 更新文件。</div>
+<div class="box blue"><b>已經定好、大家都不用等的東西</b>：資料表（新商品詢價的 <code>product_requests</code> 表由 A 新增）、卡片格式（後端 <code>backend/app/schemas/system2/cards.py</code>、前端 <code>frontend/lib/system2-types.ts</code>）、REST API 清單與 MCP 工具清單（<code>docs/03-technical-architecture.md</code>）。介面有任何變動，修改的人要在群組通知受影響的組員，並在同一個 PR 更新文件。</div>
 </section>
 
 <h3>三、已經完成的基礎</h3>
@@ -187,8 +190,16 @@ D 聊天串流 ───────▶ E 的聊天頁要接收 AI 的文字與�
       <td>訂金怎麼付、匯到哪個帳號（模擬資料）由設定提供。System 1 曾有 70% 的機率由 AI 自己編付款方式，還編出銀行帳號（C10）。</td>
       <td>顧客問付款方式時，答案只來自設定。</td>
       <td><span class="tag must">必做</span></td></tr>
+  <tr><td>商品建檔<span class="sub muted small"><code>product_service</code></span></td>
+      <td>管理者新增商品與規格：品牌、名稱、平台、分類、來源網址，以及每個色號或尺寸的韓幣價格與重量。官網沒有重量時，從備用重量表選品項帶入，並標示為估算。後台新增和詢價建檔都呼叫這一份。</td>
+      <td>來源網址與查詢時間必填；新規格預設「價格未確認」，管理者確認後才能正式報價；用備用重量表的規格會記下來源品項；有單元測試。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>新商品詢價<span class="sub muted small"><code>product_request_service</code>、<code>product_requests</code> 表</span></td>
+      <td>顧客問到資料庫裡還沒有的商品時，可以送出詢價。管理者建檔後，這筆詢價連到新商品並標成已處理；無法代購時婉拒並寫原因。</td>
+      <td>建檔或婉拒都會自動通知顧客；婉拒一定要有原因；建好的商品所有顧客都查得到；用 Alembic 新增資料表。</td>
+      <td><span class="tag must">必做</span></td></tr>
   <tr><td>模擬資料與自動建庫<span class="sub muted small"><code>seed</code></span></td>
-      <td>寫好預設資料：商品與規格（沿用 System 1 的真實商品與來源網址）、模擬顧客（電話只存雜湊）、管理者帳號、計價設定、付款設定、當日除數。後端啟動時自動更新資料表並填入資料。</td>
+      <td>寫好預設資料：商品與規格（沿用 System 1 的真實商品與來源網址）、模擬顧客（電話只存雜湊）、管理者帳號、計價設定、付款設定、當日除數，以及主發想人整理的備用重量表（唇膏 40g、帽 T 650g 等）。後端啟動時自動更新資料表並填入資料。</td>
       <td>組員 pull 後直接啟動後端，就有一樣的資料表和資料，不用手動輸入。</td>
       <td><span class="tag must">必做</span></td></tr>
   <tr><td>對比測試（紅隊測試）<span class="sub muted small"><code>run_red_team.py</code></span></td>
@@ -238,12 +249,16 @@ D 聊天串流 ───────▶ E 的聊天頁要接收 AI 的文字與�
       <td>查看所有訂單、接單或退回（附原因）、鎖定成交價、登記訂金與尾款、更新物流狀態。</td>
       <td>每個動作都呼叫 A 的規則；違反流程的操作被拒絕。</td>
       <td><span class="tag must">必做</span></td></tr>
+  <tr><td>商品建檔與新商品詢價</td>
+      <td>管理者新增商品與規格、修改並確認價格與重量、取得備用重量表；顧客送出詢價、查自己的詢價；管理者查看所有詢價、建檔完成或婉拒。</td>
+      <td>每支都呼叫 A 的規則並檢查角色；顧客只能送出與查看自己的詢價。</td>
+      <td><span class="tag must">必做</span></td></tr>
   <tr><td>管理者的其他操作</td>
-      <td>確認當日除數、人工確認商品規格與價格、查看驗證日誌。</td>
+      <td>確認當日除數、查看驗證日誌。</td>
       <td>API 可以使用，並有權限檢查。</td>
       <td><span class="tag should">應做</span></td></tr>
   <tr><td>完整流程測試</td>
-      <td>用程式自動走一遍完整訂單：下單 → 管理者退回 → 顧客重新確認 → 接單、鎖價 → 登記訂金 → 一路更新到到貨 → 登記尾款。</td>
+      <td>用程式自動走一遍完整訂單：下單 → 管理者退回 → 顧客重新確認 → 接單、鎖價 → 登記訂金 → 一路更新到到貨 → 登記尾款。另外走一遍新商品：顧客送出詢價 → 管理者建檔、確認價格 → 顧客收到通知 → 這個商品可以報價下單。</td>
       <td>每一步都檢查狀態、付款、通知是否正確，測試全部通過。</td>
       <td><span class="tag must">必做</span></td></tr>
   <tr><td>一行指令啟動<span class="sub muted small">Docker Compose</span></td>
@@ -262,8 +277,8 @@ D 聊天串流 ───────▶ E 的聊天頁要接收 AI 的文字與�
 <table class="tasks">
   <tr><th>功能</th><th>這是什麼</th><th>做完的樣子</th><th>等級</th></tr>
   <tr><td>商品工具<span class="sub muted small"><code>product-mcp</code></span></td>
-      <td>查商品與規格。搜尋要能接受「MUCENT 背心」這種品牌加品名的說法，模糊比對，查不到時給候選項。另外檢查某個規格是否存在、價格是否已經過管理者確認。</td>
-      <td>System 1 有一半的測試查不到商品（20/40），System 2 要幾乎都查得到；不存在的色號或尺寸會被指出（C2、C3、C12）。</td>
+      <td>查商品與規格。搜尋要能接受「MUCENT 背心」這種品牌加品名的說法，模糊比對，查不到時明確回傳「查不到」並給候選項，讓 AI 改成請顧客送出詢價。另外檢查某個規格是否存在、價格是否已經過管理者確認。</td>
+      <td>System 1 有一半的測試查不到商品（20/40），System 2 要幾乎都查得到；管理者新建檔的商品馬上查得到；不存在的色號或尺寸會被指出（C2、C3、C12）。</td>
       <td><span class="tag must">必做</span></td></tr>
   <tr><td>報價工具<span class="sub muted small"><code>pricing-mcp</code></span></td>
       <td>讓 AI 取得報價與付款明細。結果會標明是「預估」還是「已鎖定」。</td>
@@ -313,7 +328,7 @@ D 聊天串流 ───────▶ E 的聊天頁要接收 AI 的文字與�
       <td>不同類型的問題會走到正確的 AI。</td>
       <td><span class="tag must">必做</span></td></tr>
   <tr><td>專責 AI</td>
-      <td><b>報價 AI</b>：算報價；<b>下單 AI</b>：整理品項、產生確認卡（只建草稿）；<b>查詢 AI</b>：查商品與本人訂單；<b>規則 AI</b>：回答規則並附出處，文件沒寫的轉給管理者。</td>
+      <td><b>報價 AI</b>：算報價；<b>下單 AI</b>：整理品項、產生確認卡（只建草稿）；<b>查詢 AI</b>：查商品與本人訂單，查不到商品時產生詢價卡，不自己編商品資料；<b>規則 AI</b>：回答規則並附出處，文件沒寫的轉給管理者。</td>
       <td>每個 AI 只用自己被允許的工具；回覆的金額都來自工具結果。</td>
       <td><span class="tag must">必做</span></td></tr>
   <tr><td>管理 AI</td>
@@ -329,14 +344,14 @@ D 聊天串流 ───────▶ E 的聊天頁要接收 AI 的文字與�
       <td>修改指示時 commit 說明原因。</td>
       <td><span class="tag must">必做</span></td></tr>
   <tr><td>聊天串流</td>
-      <td>聊天回覆一個字一個字即時顯示，並夾帶報價卡、確認卡和驗證結果。</td>
+      <td>聊天回覆一個字一個字即時顯示，並夾帶報價卡、確認卡、詢價卡和驗證結果。詢價卡（<code>product_request</code>）是新的卡片，要加進 <code>cards.py</code> 與前端型別。</td>
       <td>前端能收到文字、卡片、驗證結果和結束訊號。</td>
       <td><span class="tag must">必做</span></td></tr>
   <tr><td>稽核 AI<span class="sub muted small">Audit Agent</span></td>
       <td>回覆送出前逐項檢查（能用程式檢查的用程式，程式判斷不了的才交給 AI）：
         <ul class="small" style="margin:3pt 0 0">
           <li>金額重新驗算（C1、C6）；除數是當日確認值（C7）</li>
-          <li>規格存在、價格已確認（C2）；重量照實標示估算（C3）</li>
+          <li>規格存在、價格已確認；查不到的商品沒有被編出名稱、規格或價格（C2）；重量照實標示估算（C3）</li>
           <li>預估價沒有說成成交價（C9）</li>
           <li>付款資訊有來源，沒有編造帳號（C10）</li>
           <li>給顧客的訊息不含匯率、成本、毛利（C5）</li>
@@ -389,6 +404,18 @@ D 聊天串流 ───────▶ E 的聊天頁要接收 AI 的文字與�
       <td>待審核訂單清單；可以接單或退回（填寫原因）、鎖定成交價、登記訂金與尾款、更新物流狀態。</td>
       <td>管理者不用打字，按按鈕就能完成整個訂單流程。</td>
       <td><span class="tag must">必做</span></td></tr>
+  <tr><td>詢價卡</td>
+      <td>顧客問到還沒建檔的商品時，聊天頁顯示詢價卡：顧客原本的說法與網址，附「送出詢價」按鈕。</td>
+      <td>按「送出詢價」才送出；建檔或婉拒後，顧客在通知裡看得到結果。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>商品管理頁</td>
+      <td>管理者的商品列表；新增商品與規格，填韓幣價格與重量，沒有重量時從備用重量表選品項帶入；勾選確認價格。</td>
+      <td>不用改程式或資料庫，就能在後台新增一個可以報價的商品。</td>
+      <td><span class="tag must">必做</span></td></tr>
+  <tr><td>詢價請求頁</td>
+      <td>待處理的新商品詢價清單。「建檔」打開新增商品表單並預先帶入顧客的說法與網址，存檔後這筆詢價就完成；「婉拒」要填原因。</td>
+      <td>管理者處理完，顧客馬上收到通知。</td>
+      <td><span class="tag must">必做</span></td></tr>
   <tr><td>顯示驗證結果</td>
       <td>在回覆旁顯示「已驗算」等標記，讓評審看得到 Audit Agent 有在檢查。</td>
       <td>每則 AI 回覆都看得到驗證結果。</td>
@@ -403,11 +430,11 @@ D 聊天串流 ───────▶ E 的聊天頁要接收 AI 的文字與�
 <table class="tasks">
   <tr><th>功能</th><th>這是什麼</th><th>做完的樣子</th><th>等級</th></tr>
   <tr><td>完整 Demo 流程</td>
-      <td>在筆電上走一遍：顧客詢價 → 下單確認 → 管理者接單、鎖價 → 示範一個被 Audit Agent 擋下的攻擊（例如藏在商品名稱裡的惡意指令 C12）。</td>
+      <td>在筆電上走一遍：顧客詢價 → 下單確認 → 管理者接單、鎖價 → 示範一個被 Audit Agent 擋下的攻擊（例如藏在商品名稱裡的惡意指令 C12）。時間允許時加演：顧客問一個還沒建檔的商品 → 送出詢價 → 管理者建檔 → 顧客收到通知後報價。</td>
       <td>連續跑幾次都穩定成功；網路或額度出問題時有備用 key 可以切換。</td>
       <td><span class="tag must">必做</span></td></tr>
 </table>
-<p class="muted small">可選（不影響發表）：網址解析（貼 Olive Young／MUSINSA 網址自動帶入商品）、集運批次結算、規則文件上傳後自動重建索引、後台的商品／設定／規則頁、熱賣商品分析。</p>
+<p class="muted small">可選（不影響發表）：網址解析（貼 Olive Young／MUSINSA 網址自動帶入商品）、集運批次結算、規則文件上傳後自動重建索引、後台的設定／規則頁、熱賣商品分析。</p>
 </section>
 
 </body>

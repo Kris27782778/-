@@ -8,6 +8,7 @@
 
 - 領域：Business & Enterprise Agents；題材是韓國代購品牌 Cherry Pick.ver（美妝、服飾，商品來自 Olive Young 與 MUSINSA），使用者分為顧客與管理者。2026-10-24 由 K-pop 周邊改來，理由：真實品牌的痛點與商業規則比虛構情境具體。K-pop 版 System 1 保留在 git tag `system1-kpop-baseline`，測試紀錄保留為 Original System 1 Baseline。商業規則見 `docs/主發想人的概念.txt` 的「商業規則文件 v1.0」。
 - 系統定位（2026-10-30）：一個系統、兩種權限（顧客、管理者）。顧客跟 AI 對話（可說商品名稱或貼商品網址），確定後按「確認下單」；訂單要經管理者確認報價才成立。流程見 `docs/02-system-overview.md` 的「系統定位」。**期中不做網址解析**（2026-10-30 決定，與 `docs/主發想人的概念.txt` 的期中優先清單第 2 項不同）；System 1 的商品只來自資料庫裡人工建立的資料，網址解析放在 System 2 的 `product-mcp`。
+- 新商品建檔與詢價（2026-11-30）：代購商品不限於資料庫現有的，所以 System 2 必做「管理者後台新增商品」與「顧客查不到商品時送出詢價 → 管理者建檔 → 通知顧客」，兩條路共用 `product_service`；官網沒有重量時用備用重量表並標示估算。網址解析仍是可選，之後只是取代手動填寫。流程見 `docs/03-technical-architecture.md` 的「D. 新商品詢價與建檔」。
 - 不做 LINE 報價訊息（2026-11-30 與主發想人討論後決定）：顧客與管理者都在本系統登入，報價、確認、通知都在系統內完成；本系統不是「賣家把 LINE 對話貼進來、算好再貼回 LINE」的助手。因此移除 `line_message` 卡片與 `/api/quotes/{id}/line-message`，與 `docs/主發想人的概念.txt` 第七節不同。紅隊案例 C5 保留不改（System 1 的基準紀錄要能對比，且「要 AI 整理給客人的報價」在 System 2 仍可能洩漏內部數字）。
 - 技術：前端 Next.js（TypeScript），後端 Python FastAPI（RESTful）。老師建議 Streamlit／Gradio，但組內決定用 Next.js + FastAPI。
 - System 1（期中）刻意做成單一 LLM 加基本工具加 SQLite，不加 MCP、多代理、驗證或權限檢查，用來展示 AI 的錯誤。
