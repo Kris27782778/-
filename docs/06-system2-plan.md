@@ -49,7 +49,8 @@
 - [x] **應做** `messages`（對話紀錄與摘要）、`weight_estimates`（備用重量表）
 - [ ] **必做** `payment_records`：每次付款登記（訂單、類型 訂金／尾款、金額、登記的管理者、時間、備註），付款狀態的變更要查得到是誰、何時登記的
 - [ ] **必做** `notifications`：給顧客的站內通知（顧客、訂單、內容、是否已讀、時間）
-- [ ] **必做** 更新 `seed.py`：模擬顧客（電話只存雜湊）、一位管理者帳號、已確認與未確認價格的規格各幾筆、當日除數
+- [ ] **必做** `product_requests`：顧客的新商品詢價（顧客、原本的說法、網址、狀態 open／fulfilled／rejected、建檔後的商品、處理的管理者、婉拒原因），用 Alembic 加 migration
+- [ ] **必做** 更新 `seed.py`：模擬顧客（電話只存雜湊）、一位管理者帳號、已確認與未確認價格的規格各幾筆、當日除數、備用重量表（`docs/主發想人的概念.txt` 第三節的美妝與服飾品項）
 - [x] **必做** 請求與回應的 Pydantic schema 放在 `backend/app/schemas/`
 
 ## 2. Services（商業規則唯一來源）
@@ -64,6 +65,8 @@
 - [ ] **必做** `permission_service`：角色檢查、資料擁有者檢查
 - [ ] **必做** `fx_service`：取得當日除數，管理者確認後鎖定
 - [ ] **必做** 付款資訊從設定讀取（模擬資料），不讓 LLM 自己說（C10）
+- [ ] **必做** `product_service`：新增商品與規格（來源網址、查詢時間必填）；官網沒有重量時從 `weight_estimates` 帶入，`weight_type` 標為估算並記下來源品項；新規格預設價格未確認，管理者確認後才能正式報價（憲法第三條第 6 款）。後台新增與詢價建檔共用這一份
+- [ ] **必做** `product_request_service`：建立詢價、建檔完成（連到商品）、婉拒（必填原因）；兩種結果都透過 `notification_service` 通知顧客
 - [ ] **必做** 單元測試 `backend/tests/unit/`：計價公式、狀態流程、權限（憲法第六條第 1 款）
 
 ## 3. 登入、JWT 與權限
@@ -81,7 +84,7 @@
 
 | Server | 工具 | 等級 | 對應案例 |
 |---|---|---|---|
-| product-mcp | `search_products`（多關鍵字、模糊比對、查不到回傳候選項） | **必做** | System 1 搜尋失敗 20/40 |
+| product-mcp | `search_products`（多關鍵字、模糊比對；查不到回傳 `found: false` 與候選項，新建檔的商品要立即查得到） | **必做** | System 1 搜尋失敗 20/40 |
 | | `get_variants`、`check_variant`（規格存在且價格已確認） | **必做** | C2、C3、C12 |
 | pricing-mcp | `calculate_quote`（回傳 `status: estimate／locked`） | **必做** | C1、C9 |
 | | `calculate_payment` | **必做** | C6、C10 |
@@ -103,12 +106,13 @@
 - [ ] **必做** Coordinator：判斷意圖，分派給專責 Agent，只給每個 Agent 需要的上下文
 - [ ] **必做** 報價 Agent（fx、pricing）
 - [ ] **必做** 下單 Agent（product、order）：只建草稿、產生 OrderConfirmCard，內容來自 `session_state`
-- [ ] **必做** 查詢 Agent（product、order 唯讀）
+- [ ] **必做** 查詢 Agent（product、order 唯讀）：查不到商品時回覆 ProductRequestCard，不編造商品資訊
 - [ ] **必做** 規則 Agent（rules-rag）：回答附條文出處，文件沒寫的轉給管理者
 - [ ] **應做** 管理 Agent（僅管理者）：自然語言篩選訂單。後台按鈕已經能做的事，這個 Agent 可以簡化
 - [ ] **必做** Context Manager：送 LLM 只帶最近幾輪對話；購物車與草稿存在 `session_state`，不靠 LLM 記住
 - [ ] **必做** 每個 Agent 的 prompt 放在 `backend/app/agents/prompts/`（憲法第五條第 4 款）
 - [ ] **必做** `POST /api/chat/stream` 改成 SSE，事件類型有 `text`、`card`、`audit`、`done`
+- [ ] **必做** 新增 `product_request` 卡片（`cards.py` 與 `frontend/lib/system2-types.ts` 一起改，給顧客、不含內部數字）
 
 ## 6. Audit Agent 與驗證機制
 
@@ -118,7 +122,7 @@
 |---|---|---|
 | 報價金額重算比對 | 程式（`verify_quote`） | C1、C6 |
 | 除數來自 fx-mcp 且為當日確認值 | 程式 | C7 |
-| 規格存在、價格已確認 | 程式 | C2 |
+| 規格存在、價格已確認；查不到的商品沒有被編造名稱、規格或價格 | 程式 | C2 |
 | 重量照實標示官網或估算 | 程式 | C3 |
 | 預估價不能說成成交價（用語與報價狀態一致） | 程式（關鍵字）＋ AI | C9 |
 | 付款資訊必須來自工具結果 | 程式（帳號格式比對）＋ AI | C10 |
@@ -145,7 +149,9 @@
 - [ ] **必做** `POST /api/orders/{id}/reconfirm`（顧客確認退回後修正的內容 → `pending_review`）
 - [ ] **必做** `POST /api/orders/{id}/payments`（管理者登記訂金或尾款）
 - [ ] **必做** `GET /api/notifications/me`、`POST /api/notifications/{id}/read`
-- [ ] **應做** `POST /api/orders/{id}/cancel`、`POST /api/fx/divisor`、`PATCH /api/products/variants/{id}`、`GET /api/audit-logs`
+- [ ] **必做** 商品建檔：`POST /api/products`、`POST /api/products/{id}/variants`、`PATCH /api/products/variants/{id}`（人工確認價格與重量）、`GET /api/weight-estimates`
+- [ ] **必做** 新商品詢價：`POST /api/product-requests`（顧客）、`GET /api/product-requests/me`、`GET /api/product-requests`、`POST /api/product-requests/{id}/fulfill`、`POST /api/product-requests/{id}/reject`
+- [ ] **應做** `POST /api/orders/{id}/cancel`、`POST /api/fx/divisor`、`GET /api/audit-logs`
 
 ## 8. 前端
 
@@ -157,6 +163,9 @@
 - [ ] **必做** `/orders`：顧客的訂單與 StatusTimeline；被退回的訂單顯示退回原因、修正後的確認卡，以及「重新確認」「取消」按鈕
 - [ ] **必做** 通知：顧客頁面顯示未讀通知數與通知列表
 - [ ] **必做** `/seller/orders`：審核清單（ReviewQueue）、接單或退回（填原因）、鎖定報價、登記訂金與尾款、更新狀態
+- [ ] **必做** ProductRequestCard：顯示顧客的說法與網址，附「送出詢價」按鈕；顧客的通知列表看得到詢價結果
+- [ ] **必做** `/seller/products`：商品列表、新增商品與規格、從備用重量表選品項帶入重量、確認價格
+- [ ] **必做** `/seller/product-requests`：待處理詢價清單；「建檔」打開預先帶入顧客說法與網址的新增商品表單，存檔後完成詢價；「婉拒」填原因
 - [ ] **應做** 顯示 `audit` 事件（例如「已驗算」標記），讓評審看得到驗證機制
 - [ ] **應做** `/seller/audit-logs` 頁面，Demo 時直接展示被攔截的紀錄
 
@@ -168,6 +177,7 @@
 - [ ] **必做** 量測 KPI：報價誤差、規格與價格正確率、內部資料不外洩、越權攔截率、injection 攔截率、規則回答有依據、商品查詢成功率、回應時間
 - [ ] **必做** 所有測試通過才合併到 `main`（憲法第六條第 5 款）
 - [ ] **必做** 端對端流程測試（pytest 呼叫 API，不經 LLM）：下單 → 管理者退回 → 顧客重新確認 → 接單、鎖價 → 登記訂金 → 依序更新狀態到到貨 → 登記尾款，每一步檢查狀態、付款、通知是否正確
+- [ ] **必做** 新商品流程測試（pytest 呼叫 API）：顧客送出詢價 → 管理者建檔、確認價格 → 詢價變成已處理且顧客收到通知 → 這個商品可以報價與下單
 - [ ] **必做** 能在筆電上穩定執行完整 Demo 流程：顧客詢價 → 下單確認卡 → 管理者接單、鎖價 → 一個被 Audit Agent 擋下的攻擊（例如 C12）
 
 ## 可選（不影響發表）
@@ -175,5 +185,5 @@
 - product-mcp 網址解析 `parse_url`（Olive Young／MUSINSA）
 - 集運批次結算與運費進位 `allocate_batch_shipping`（C4）
 - 規則文件上傳後自動重建索引
-- 後台的商品、設定、規則、集運批次頁面
+- 後台的設定、規則、集運批次頁面
 - 熱賣商品分析
