@@ -6,7 +6,10 @@
 卡片分兩類：
 - 給顧客看的卡片（quote、order_confirm、order_status、rule_answer）
   **不含**採購除數、成本、毛利（C5）。
-- 給管理者看的卡片（line_message、seller_quote）只會送給管理者角色。
+- 給管理者看的卡片（seller_quote）只會送給管理者角色。
+
+顧客與管理者都在本系統登入操作，報價直接以卡片顯示給顧客，
+不另外產生給 LINE 貼上的報價訊息（2026-11-30 決定）。
 """
 
 from datetime import datetime
@@ -139,26 +142,12 @@ class SellerQuoteCard(_Strict):
     actual_margin: Decimal = Field(lt=1)
 
 
-class LineMessageCard(_Strict):
-    """LINE 報價訊息。內容由程式範本產生，不含除數、成本、毛利（C5）。報價鎖定後才能產生。"""
-
-    type: Literal["line_message"] = "line_message"
-    quote_id: PositiveInt
-    quote_status: Literal[QuoteStatus.LOCKED] = QuoteStatus.LOCKED
-    message: str = Field(min_length=1)
-
-
 Card = Annotated[
-    QuoteCard
-    | OrderConfirmCard
-    | OrderStatusCard
-    | RuleAnswerCard
-    | SellerQuoteCard
-    | LineMessageCard,
+    QuoteCard | OrderConfirmCard | OrderStatusCard | RuleAnswerCard | SellerQuoteCard,
     Field(discriminator="type"),
 ]
 CUSTOMER_CARD_TYPES = frozenset({"quote", "order_confirm", "order_status", "rule_answer"})
-SELLER_ONLY_CARD_TYPES = frozenset({"seller_quote", "line_message"})
+SELLER_ONLY_CARD_TYPES = frozenset({"seller_quote"})
 
 card_adapter: TypeAdapter[Card] = TypeAdapter(Card)
 

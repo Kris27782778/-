@@ -151,13 +151,6 @@ def test_payment_amounts_must_be_consistent():
         PaymentBreakdown(**(PAYMENT | {"cod_twd": 640}))
 
 
-def test_line_message_only_for_locked_quote():
-    with pytest.raises(ValidationError):
-        card_adapter.validate_python(
-            {"type": "line_message", "quote_id": 1, "quote_status": "estimate", "message": "hi"}
-        )
-
-
 def test_rule_answer_requires_citations():
     with pytest.raises(ValidationError, match="出處"):
         RuleAnswerCard(answered=True, citations=[])
