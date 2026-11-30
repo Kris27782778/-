@@ -66,6 +66,10 @@ jobs:
       - name: ESLint
         run: npm run lint
 
+      # LayoutProps 等路由型別由 Next.js 產生在 .next/types（不進 git），型別檢查前要先產生
+      - name: 產生 Next.js 路由型別
+        run: npx next typegen
+
       - name: TypeScript 型別檢查
         run: npx tsc --noEmit
 
