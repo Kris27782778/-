@@ -36,7 +36,7 @@ export default function OrderTable() {
         </p>
         <button
           type="button"
-          className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-border-strong bg-card px-3.5 text-sm font-medium text-foreground transition-colors duration-200 ease-(--ease-out) hover:bg-muted"
+          className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-border-strong bg-card px-3.5 text-sm font-medium text-foreground press hover:bg-muted"
           onClick={load}
         >
           <RefreshCw size={18} strokeWidth={1.75} aria-hidden />

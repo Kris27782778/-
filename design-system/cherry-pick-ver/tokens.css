@@ -58,4 +58,5 @@
 
   /* 動態 */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1); /* 按壓放開時微微回彈 */
 }

@@ -57,6 +57,7 @@
 
   /* 動態 */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1); /* 放開時微微回彈，不晃動 */
 }
 
 body {
@@ -85,6 +86,44 @@ body {
   animation: typing-dot 1.2s infinite var(--ease-out);
 }
 
+@layer components {
+  /*
+   * 按壓回饋：按下時縮到 97%，放開時微微回彈（設計系統〈七、動態〉）。
+   * 已包含顏色轉場，用了 press 的元素不要再加 transition-* class。
+   */
+  .press {
+    transition:
+      color 200ms var(--ease-out),
+      background-color 200ms var(--ease-out),
+      border-color 200ms var(--ease-out),
+      box-shadow 200ms var(--ease-out),
+      opacity 200ms var(--ease-out),
+      transform 280ms var(--ease-spring);
+  }
+
+  .press:not(:disabled):active {
+    transform: scale(0.97);
+    transition-duration: 200ms, 200ms, 200ms, 200ms, 200ms, 90ms;
+    transition-timing-function: var(--ease-out);
+  }
+
+  /* 新出現的卡片：從下方淡入 */
+  .animate-enter {
+    animation: enter 280ms var(--ease-out) both;
+  }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* 系統要求減少動態時，關閉非必要動畫 */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -94,5 +133,9 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .press:not(:disabled):active {
+    transform: none;
   }
 }
