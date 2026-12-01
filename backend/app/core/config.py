@@ -70,6 +70,8 @@ class Settings(BaseSettings):
     # ── System 2：資料庫。透過 DATABASE_URL 切換，Demo 用 SQLite，正式環境換 PostgreSQL ──
     # 與 System 1 的資料庫分開，System 1 的資料表與資料完全不受影響
     system2_database_url: str = f"sqlite:///{(BACKEND_DIR / 'data' / 'system2.db').as_posix()}"
+    # 後端啟動時自動更新資料表，空的資料庫填入模擬資料（app/seed_system2.py）
+    system2_auto_seed: bool = True
 
     cors_origins: list[str] = ["http://localhost:3000"]
 

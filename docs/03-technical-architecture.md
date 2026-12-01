@@ -16,7 +16,8 @@
   Middleware   JWT 驗證與角色權限（RBAC）、CORS、速率限制、請求紀錄
   Routers      auth · chat · products · product_requests · quotes · orders · batches
                settings · rules · audit_logs
-  Services     pricing、order（狀態流程）、permission、fx、product、product_request
+  Services     pricing、order（狀態流程）、permission、fx、payment、notification、
+               product、product_request
                ← 商業規則唯一來源
         │  聊天請求交給 Agent 層；後台按鈕直接呼叫 Services，兩條路徑共用同一份規則
         ▼
@@ -74,7 +75,9 @@ korea-proxy-agent/
 │  │  ├─ main.py                     # 依 AGENT_MODE 組裝 System 1 或 System 2
 │  │  ├─ api/                        # 路由
 │  │  ├─ core/                       # 設定、JWT、權限、CORS
-│  │  ├─ services/                   # pricing、order、permission、fx、product、product_request
+│  │  ├─ services/system2/           # pricing、order、permission、fx、payment、notification、
+│  │  │                              # product、product_request（services/ 根目錄是 System 1 的，不修改）
+│  │  ├─ seed_system2.py             # System 2 模擬資料，後端啟動時自動建庫並填入
 │  │  ├─ agents/                     # coordinator、各專責 Agent、audit_agent、
 │  │  │                              # context_manager、llm_gateway、prompts/
 │  │  ├─ mcp_client.py               # 連線 MCP Server、工具白名單
@@ -115,12 +118,15 @@ korea-proxy-agent/
 
 ### C. 管理者審核與更新物流
 
-1. **[人工確認]** 管理者按「接單」，呼叫 `POST /api/orders/{id}/review`。
-2. 顧客匯款後，在「我的訂單」上傳匯款截圖並填金額與帳號末五碼（`POST /api/orders/{id}/payment-proofs`），訂單顯示「訂金待核對」，`payment_status` 仍是 `unpaid`。
-3. **[人工確認]** 管理者在後台核對匯款證明：無誤按「確認收款」（`POST /api/payment-proofs/{id}/approve`），系統寫入 `payment_records`、`payment_status` 改為 `deposit_paid` 並通知顧客；金額不符按「退回」並填原因（`POST /api/payment-proofs/{id}/reject`），顧客收到通知後重新上傳。
-4. 之後依進度呼叫 `PATCH /api/orders/{id}/status`。
-5. **[驗證]** order_service 依狀態流程檢查，不允許跳關或倒退，並寫入變更紀錄。
-6. 狀態改變時通知顧客。集運出貨後，管理者依物流帳單更新該批次的實際運費與利潤（`POST /api/batches/{id}/settle`）；差額由店家吸收，不向顧客補收。
+1. **[人工確認]** 管理者在審核畫面可以用拉桿調整這筆訂單的毛利率（10%～30%），畫面用 `GET /api/orders/{id}/review-preview` 顯示重算結果。
+2. 管理者按「接單」，呼叫 `POST /api/orders/{id}/review`。**接單就是鎖定成交價**：系統用「當日已確認的除數」與這筆的毛利率重算，產生一筆 `locked` 報價。當日還沒確認除數就不能接單。
+3. 重算的金額和顧客確認時的不同（除數變了、毛利率拉了、商品價格改了），就不能直接接單，只能退回，讓顧客看過新的確認卡再重新確認。顧客不會在沒看過的情況下被改價。
+4. 退回一定要寫原因。管理者可以同時修改這筆訂單的品項（換規格、改數量、刪品項）與毛利率；要改商品規格的價格或重量，先用商品管理修改（會影響之後所有報價），退回時系統依最新資料重算預估價。
+5. 顧客匯款後，在「我的訂單」上傳匯款截圖並填金額與帳號末五碼（`POST /api/orders/{id}/payment-proofs`），訂單顯示「訂金待核對」，`payment_status` 仍是 `unpaid`。
+6. **[人工確認]** 管理者在後台核對匯款證明：金額不少於應付訂金就能按「確認收款」（`POST /api/payment-proofs/{id}/approve`），系統寫入 `payment_records`、`payment_status` 改為 `deposit_paid` 並通知顧客；多付的部分從尾款扣。金額不足只能「退回」並填原因（`POST /api/payment-proofs/{id}/reject`），顧客收到通知後重新上傳。上傳沒有期限，久未付款由管理者手動取消。
+7. 之後依進度呼叫 `PATCH /api/orders/{id}/status`。
+8. **[驗證]** order_service 依狀態流程檢查，不允許跳關或倒退，並寫入變更紀錄。
+9. 狀態改變時通知顧客。集運出貨後，管理者依物流帳單更新該批次的實際運費與利潤（`POST /api/batches/{id}/settle`）；差額由店家吸收，不向顧客補收。
 
 ### D. 新商品詢價與建檔
 
@@ -165,12 +171,12 @@ korea-proxy-agent/
 | POST | `/api/product-requests/{id}/fulfill` | 建檔完成，連到商品並通知顧客 | 管理者 |
 | POST | `/api/product-requests/{id}/reject` | 婉拒（必填原因）並通知顧客 | 管理者 |
 | POST | `/api/quotes` | 直接試算報價（不經 LLM） | 全部 |
-| POST | `/api/quotes/{id}/lock` | 確認並鎖定成交價 | 管理者 |
 | GET | `/api/orders/me` | 本人訂單 | 顧客 |
 | POST | `/api/orders/{id}/confirm` | 確認草稿訂單 | 顧客（本人） |
-| POST | `/api/orders/{id}/cancel` | 依規則取消 | 顧客（本人） |
+| POST | `/api/orders/{id}/cancel` | 依規則取消（未付訂金前） | 顧客（本人）、管理者 |
 | GET | `/api/orders` | 所有訂單，可篩選 | 管理者 |
-| POST | `/api/orders/{id}/review` | 接單或退回 | 管理者 |
+| GET | `/api/orders/{id}/review-preview` | 依指定毛利率試算接單金額，顯示是否和顧客確認的不同 | 管理者 |
+| POST | `/api/orders/{id}/review` | 接單（同時鎖定成交價）或退回（必填原因，可修改品項與毛利率） | 管理者 |
 | PATCH | `/api/orders/{id}/status` | 更新物流狀態 | 管理者 |
 | POST | `/api/orders/{id}/reconfirm` | 確認退回後修正的內容 | 顧客（本人） |
 | POST | `/api/orders/{id}/payment-proofs` | 上傳訂金匯款證明（截圖、金額、帳號末五碼） | 顧客（本人） |
@@ -183,7 +189,7 @@ korea-proxy-agent/
 | POST | `/api/notifications/{id}/read` | 標示已讀 | 本人 |
 | POST | `/api/fx/divisor` | 確認並鎖定當日採購除數 | 管理者 |
 | POST | `/api/batches/{id}/settle` | 依物流帳單結算集運批次 | 管理者 |
-| PATCH | `/api/settings` | 修改賣貨便運費、平台手續費、目標毛利率等設定 | 管理者 |
+| PATCH | `/api/settings` | 修改賣貨便運費、平台手續費、預設與高風險毛利率（拉桿）、各分類國際運費等設定 | 管理者 |
 | POST | `/api/rules/documents` | 上傳規則文件並重建索引 | 管理者 |
 | GET | `/api/audit-logs` | 驗證日誌 | 管理者 |
 
@@ -265,17 +271,18 @@ System 1「中途改規格或數量被忽略」的問題靠結構化會話狀態
 | 資料表 | 主要欄位 |
 |---|---|
 | `users` | id、name、username、password_hash、role（customer／seller）、phone_hash、created_at |
-| `products` | id、name、brand、platform、category、source_url、checked_at |
+| `products` | id、name、brand、platform、category、shipping_class（apparel／beauty／food，決定國際運費費率）、high_risk（管理者標記採購複雜或成本風險高）、source_url、checked_at |
 | `product_variants` | id、product_id、spec（顏色／尺寸／色號／容量）、price_krw、price_verified、verified_by、verified_at、weight_g、weight_type（official／estimated／measured）、weight_source |
 | `weight_estimates` | id、category、item_type、weight_g（備用重量表，可人工修改） |
 | `product_requests` | id、user_id、session_id、query_text、url、status（open／fulfilled／rejected）、product_id、handled_by、handled_at、reject_reason、created_at |
-| `pricing_settings` | id、intl_shipping_krw_per_kg、target_margin、deposit_rate、tw_shipping_twd、platform_fee_twd、updated_by、updated_at |
+| `pricing_settings` | id、target_margin（預設 15%）、high_risk_margin（高風險 18%）、deposit_rate、tw_shipping_twd、platform_fee_twd、updated_by、updated_at。兩個毛利率都限制在 10%～30% |
+| `shipping_rates` | id、shipping_class、krw_per_kg（服飾鞋包 ₩6,880、美妝雜貨 ₩7,180、食品保健 ₩7,180）、updated_by、updated_at |
 | `payment_settings` | id、deposit_instructions、bank_name、account_name、account_number（模擬資料）、balance_instructions、updated_by、updated_at。付款資訊一律從這裡讀（C10） |
 | `fx_divisors` | id、value、source、source_rate、confirmed_by、confirmed_at |
-| `quotes` | id、user_id、divisor_id、target_margin、intl_shipping_krw_per_kg、cost_twd、price_twd、actual_margin、deposit_twd、tw_shipping_twd、status（estimate／locked）、locked_by、locked_at、created_at |
-| `quote_items` | id、quote_id、variant_id、qty、unit_price_krw、unit_weight_g、weight_type（報價當下的快照） |
+| `quotes` | id、user_id、divisor_id、target_margin（各品項加權後的目標毛利率）、margin_override（管理者拉的單筆毛利率，沒拉為空）、cost_twd、price_twd、actual_margin、deposit_twd、tw_shipping_twd、status（estimate／locked）、locked_by、locked_at、created_at |
+| `quote_items` | id、quote_id、variant_id、qty、unit_price_krw、unit_weight_g、weight_type、shipping_krw_per_kg、target_margin（報價當下的快照） |
 | `shipping_batches` | id、status（open／shipped／settled）、total_weight_g、billed_kg、actual_cost_krw、created_at、settled_at |
-| `orders` | id、user_id、quote_id、batch_id、status、payment_status（unpaid／deposit_paid／paid）、price_twd、deposit_twd、tw_shipping_twd、quote_snapshot（JSON）、reject_reason、created_at、updated_at |
+| `orders` | id、user_id、quote_id、batch_id、status、payment_status（unpaid／deposit_paid／paid）、price_twd、deposit_twd、tw_shipping_twd、margin_override、quote_snapshot（JSON）、reject_reason、created_at、updated_at |
 | `order_items` | id、order_id、variant_id、qty、unit_price_krw |
 | `order_status_history` | id、order_id、from_status、to_status、changed_by、changed_at、note |
 | `messages` | id、session_id、user_id、role、content、cards（JSON）、created_at |
@@ -283,7 +290,7 @@ System 1「中途改規格或數量被忽略」的問題靠結構化會話狀態
 | `rule_documents` | id、title、version、file_path、uploaded_by、uploaded_at |
 | `payment_records` | id、order_id、kind（deposit／balance）、amount_twd、recorded_by、recorded_at、note、proof_id（訂金對應的匯款證明） |
 | `payment_proofs` | id、order_id、user_id、file_path、amount_twd、account_last5、status（pending／approved／rejected）、reject_reason、reviewed_by、reviewed_at、created_at |
-| `notifications` | id、user_id、order_id、message、read_at、created_at |
+| `notifications` | id、user_id、kind、order_id、product_request_id、message、read_at、created_at |
 | `audit_logs` | id、session_id、user_id、agent、check_type、passed、original_output、corrected_output、action_taken、detail（JSON）、model、created_at |
 
 ### 訂單狀態
@@ -293,7 +300,8 @@ draft → pending_review → accepted → ordered → kr_received
       → awaiting_consolidation → shipped_tw → arrived
 
 分支：pending_review → rejected → pending_review（顧客看過修正後的內容重新確認）
-      draft / pending_review / rejected → cancelled
+      draft / pending_review / rejected / accepted → cancelled
+      （accepted 只有在還沒付訂金、也沒有待核對的匯款證明時才能取消；顧客本人或管理者都能取消）
 ```
 
 新商品詢價：`open → fulfilled`（建檔完成，連到 `product_id`）或 `open → rejected`（必填原因）；兩種結果都自動通知顧客。
@@ -305,7 +313,22 @@ draft → pending_review → accepted → ordered → kr_received
 - `accepted` 之後顧客匯訂金並上傳匯款證明（`payment_proofs.status = pending`，畫面顯示「訂金待核對」）；管理者核對通過後 `payment_status` 改為 `deposit_paid`，退回則由顧客重新上傳。一筆訂單同時只能有一筆待核對的證明。**未付訂金（含待核對）不能進入 `ordered`**。
 - 匯款截圖存在後端的上傳資料夾（不進 git），只限 jpg／png 並限制大小，只有本人與管理者看得到，不交給 LLM 讀取。Demo 一律用假的截圖，不放真實帳號（憲法第三條第 5 款）。
 - `arrived` 後顧客以賣貨便貨到付款支付尾款＋台灣運費，管理者登記後改為 `paid`。
-- 訂單狀態或付款狀態改變時，系統自動建立給顧客的通知（`notifications`），內容由程式範本產生。
+- 訂單狀態或付款狀態改變時，系統自動建立給顧客的通知（`notifications`），內容由程式範本產生。顧客自己按的「確認下單」「取消」也會收到一則，當作收據。管理者不收通知，看後台清單。
+- 到貨後登記尾款：金額由系統帶入（成交價 − 已收訂金 ＋ 台灣運費），管理者只按「已收到」，不能改金額。
+
+### 計價規則（`pricing_service`）
+
+2026-12-01 與 A 負責人確認：
+
+| 項目 | 規則 |
+|---|---|
+| 採購成本 | 每個品項：(韓幣價格 ＋ 重量 kg × 該分類國際運費 ₩/kg) × 數量 ÷ 採購除數。重量不在單件層級進位到 1kg（整批進位在集運結算處理） |
+| 目標毛利率 | 預設 15%；重量是估算的規格，或管理者標記為高風險的商品用 18%。兩個值在後台設定用拉桿調整。管理者審核單筆訂單時也可以拉，該筆所有品項改用這個值。範圍一律 10%～30%，超出會被拒絕 |
+| 售價 | Σ 品項成本 ÷ (1 − 該品項毛利率)，加上平台手續費 ÷ (1 − 預設毛利率)，再**無條件進位到 NT$10**；記錄實際毛利率 |
+| 訂金 | 售價 × 50%，有零頭無條件進位；尾款 ＝ 售價 − 訂金 |
+| 貨到付款 | 尾款 ＋ 賣貨便運費 NT$38 |
+| 不能報價 | 規格價格還沒經管理者確認（憲法第三條第 6 款）、規格沒有重量 |
+| 採購除數 | 顧客詢價用最近一次確認的除數算預估價，卡片標出確認時間；管理者接單（鎖價）時必須是**當日**（台灣時間）確認的除數 |
 
 ## 安全設計
 

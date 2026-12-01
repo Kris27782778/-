@@ -1,0 +1,208 @@
+"""付款登記（模擬，不接真實金流，憲法第三條第 5 款）。
+
+規則（2026-12-01 與 A 負責人確認）：
+- 已接單後，顧客匯訂金並上傳匯款證明（截圖、金額、帳號末五碼）；上傳沒有期限。
+- 同一訂單同時只有一筆待核對。
+- 管理者核對：金額不少於應付訂金就能核准，多付的部分從尾款扣；少付只能退回並寫原因。
+- 核准後才算已付訂金、才能開始採購。核准或退回都通知顧客。
+- 尾款：到貨後由管理者登記，金額由系統帶入（成交價 − 已收訂金 ＋ 台灣運費），不能改。
+- 付款資訊（匯到哪個帳號）只來自 payment_settings，不讓 AI 自己說（C10）。
+
+上傳檔案本身（格式、大小、存放位置）由 API 層處理，這裡只收存好的相對路徑。
+"""
+
+import re
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models.system2 import Order, PaymentProof, PaymentRecord, PaymentSettings
+from app.schemas.system2.enums import OrderStatus, PaymentKind, PaymentStatus, ProofStatus
+from app.services.system2 import notification_service, order_service
+from app.services.system2.errors import InvalidTransition, NotFound, ValidationFailed
+from app.services.system2.permission_service import Action, Actor, require
+
+_LAST5 = re.compile(r"^\d{5}$")
+MAX_AMOUNT_TWD = 1_000_000
+
+
+# ─────────────────────────── 付款資訊 ───────────────────────────
+
+
+@dataclass(frozen=True)
+class PaymentInfo:
+    """顧客問「怎麼付款」時唯一的答案來源。"""
+
+    deposit_instructions: str
+    bank_name: str
+    account_name: str
+    account_number: str
+    balance_instructions: str
+
+
+def get_payment_info(db: Session) -> PaymentInfo:
+    settings = db.scalar(select(PaymentSettings).order_by(PaymentSettings.id.desc()).limit(1))
+    if settings is None:
+        raise NotFound("尚未設定付款資訊，請洽管理者")
+    return PaymentInfo(
+        deposit_instructions=settings.deposit_instructions,
+        bank_name=settings.bank_name,
+        account_name=settings.account_name,
+        account_number=settings.account_number,
+        balance_instructions=settings.balance_instructions,
+    )
+
+
+# ─────────────────────────── 訂金：匯款證明 ───────────────────────────
+
+
+def _load_proof(db: Session, proof_id: int) -> PaymentProof:
+    proof = db.get(PaymentProof, proof_id)
+    if proof is None:
+        raise NotFound("找不到這筆匯款證明", proof_id=proof_id)
+    return proof
+
+
+def get_proof(db: Session, actor: Actor, proof_id: int) -> PaymentProof:
+    """看匯款證明（含截圖路徑）：只有本人與管理者。"""
+    proof = _load_proof(db, proof_id)
+    require(actor, Action.VIEW_PAYMENT_PROOF, owner_id=proof.user_id)
+    return proof
+
+
+def list_proofs(db: Session, actor: Actor, status: ProofStatus | None = None) -> list[PaymentProof]:
+    require(actor, Action.REVIEW_PAYMENT_PROOF)
+    stmt = select(PaymentProof)
+    if status is not None:
+        stmt = stmt.where(PaymentProof.status == status)
+    return list(db.scalars(stmt.order_by(PaymentProof.id)))
+
+
+def submit_proof(
+    db: Session,
+    actor: Actor,
+    order_id: int,
+    *,
+    amount_twd: int,
+    account_last5: str,
+    file_path: str,
+) -> PaymentProof:
+    """顧客上傳訂金匯款證明。"""
+    order = order_service.load_order(db, order_id)
+    require(actor, Action.SUBMIT_PAYMENT_PROOF, owner_id=order.user_id)
+    if order.status != OrderStatus.ACCEPTED:
+        raise InvalidTransition("訂單接單後才能上傳訂金匯款證明", order_id=order_id)
+    if order.payment_status != PaymentStatus.UNPAID:
+        raise InvalidTransition("這筆訂單的訂金已經確認收款了", order_id=order_id)
+    if order_service.has_pending_proof(order):
+        raise InvalidTransition("已有一筆匯款證明等待核對，請等管理者處理", order_id=order_id)
+    if not 0 < amount_twd <= MAX_AMOUNT_TWD:
+        raise ValidationFailed("匯款金額不正確")
+    account_last5 = account_last5.strip()
+    if not _LAST5.match(account_last5):
+        raise ValidationFailed("帳號末五碼必須是 5 位數字")
+    if not file_path.strip():
+        raise ValidationFailed("請附上匯款截圖")
+
+    proof = PaymentProof(
+        order_id=order.id,
+        user_id=order.user_id,
+        file_path=file_path.strip(),
+        amount_twd=amount_twd,
+        account_last5=account_last5,
+    )
+    order.proofs.append(proof)
+    notification_service.notify(
+        db, order.user_id, "proof_submitted", order_id=order.id, amount_twd=amount_twd
+    )
+    db.commit()
+    return proof
+
+
+def _pending_for_review(db: Session, actor: Actor, proof_id: int) -> tuple[PaymentProof, Order]:
+    require(actor, Action.REVIEW_PAYMENT_PROOF)
+    proof = _load_proof(db, proof_id)
+    if proof.status != ProofStatus.PENDING:
+        raise InvalidTransition("這筆匯款證明已經處理過了", proof_id=proof_id)
+    return proof, order_service.load_order(db, proof.order_id)
+
+
+def approve_proof(db: Session, actor: Actor, proof_id: int, note: str = "") -> PaymentProof:
+    """確認收款：金額不少於應付訂金才能核准，多付從尾款扣。"""
+    proof, order = _pending_for_review(db, actor, proof_id)
+    if order.status != OrderStatus.ACCEPTED:
+        raise InvalidTransition("訂單不是「已接單，待付訂金」，不能核准訂金", order_id=order.id)
+    if proof.amount_twd < order.deposit_twd:
+        raise ValidationFailed(
+            f"匯款金額 NT${proof.amount_twd} 少於應付訂金 NT${order.deposit_twd}，只能退回",
+            amount_twd=proof.amount_twd,
+            deposit_twd=order.deposit_twd,
+        )
+    now = datetime.now(UTC)
+    proof.status = ProofStatus.APPROVED
+    proof.reviewed_by = actor.id
+    proof.reviewed_at = now
+    order.payments.append(
+        PaymentRecord(
+            kind=PaymentKind.DEPOSIT,
+            amount_twd=proof.amount_twd,
+            proof_id=proof.id,
+            recorded_by=actor.id,
+            recorded_at=now,
+            note=note.strip(),
+        )
+    )
+    order.payment_status = PaymentStatus.DEPOSIT_PAID
+    notification_service.notify(
+        db, order.user_id, "proof_approved", order_id=order.id, amount_twd=proof.amount_twd
+    )
+    db.commit()
+    return proof
+
+
+def reject_proof(db: Session, actor: Actor, proof_id: int, reason: str) -> PaymentProof:
+    """退回匯款證明：原因必填，顧客收到通知後重新上傳。"""
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValidationFailed("退回匯款證明一定要寫原因")
+    proof, order = _pending_for_review(db, actor, proof_id)
+    proof.status = ProofStatus.REJECTED
+    proof.reject_reason = reason
+    proof.reviewed_by = actor.id
+    proof.reviewed_at = datetime.now(UTC)
+    notification_service.notify(
+        db, order.user_id, "proof_rejected", order_id=order.id, reason=reason
+    )
+    db.commit()
+    return proof
+
+
+# ─────────────────────────── 尾款 ───────────────────────────
+
+
+def balance_due(db: Session, order: Order) -> int:
+    """取貨時要付的金額（尾款 ＋ 台灣運費），由賣貨便代收。"""
+    return order_service.order_payment(db, order).cod_twd
+
+
+def record_balance(db: Session, actor: Actor, order_id: int, note: str = "") -> PaymentRecord:
+    """到貨後登記尾款。金額由系統帶入，管理者只按「已收到」。"""
+    require(actor, Action.RECORD_BALANCE)
+    order = order_service.load_order(db, order_id)
+    if order.status != OrderStatus.ARRIVED:
+        raise InvalidTransition("訂單到貨後才能登記尾款", order_id=order_id)
+    if order.payment_status != PaymentStatus.DEPOSIT_PAID:
+        raise InvalidTransition("這筆訂單的尾款已經登記過了", order_id=order_id)
+    record = PaymentRecord(
+        kind=PaymentKind.BALANCE,
+        amount_twd=balance_due(db, order),
+        recorded_by=actor.id,
+        note=note.strip(),
+    )
+    order.payments.append(record)
+    order.payment_status = PaymentStatus.PAID
+    notification_service.notify(db, order.user_id, "balance_paid", order_id=order.id)
+    db.commit()
+    return record

@@ -47,28 +47,28 @@
 - [x] **必做** `session_state`：購物車、草稿訂單（解決 C14 中途改規格被忽略）
 - [x] **必做** `audit_logs`：每次驗證的結果，是 Verification Log 的資料來源
 - [x] **應做** `messages`（對話紀錄與摘要）、`weight_estimates`（備用重量表）
-- [ ] **必做** `payment_records`：每次付款登記（訂單、類型 訂金／尾款、金額、登記的管理者、時間、備註），付款狀態的變更要查得到是誰、何時登記的
-- [ ] **必做** `notifications`：給顧客的站內通知（顧客、訂單、內容、是否已讀、時間）
-- [ ] **必做** `payment_proofs`：顧客上傳的訂金匯款證明（訂單、顧客、檔案路徑、金額、帳號末五碼、狀態 pending／approved／rejected、退回原因、核對的管理者與時間）；`payment_records` 加 `proof_id`。用 Alembic 加 migration
-- [ ] **必做** `product_requests`：顧客的新商品詢價（顧客、原本的說法、網址、狀態 open／fulfilled／rejected、建檔後的商品、處理的管理者、婉拒原因），用 Alembic 加 migration
-- [ ] **必做** 更新 `seed.py`：模擬顧客（電話只存雜湊）、一位管理者帳號、已確認與未確認價格的規格各幾筆、當日除數、備用重量表（`docs/主發想人的概念.txt` 第三節的美妝與服飾品項）
+- [x] **必做** `payment_records`：每次付款登記（訂單、類型 訂金／尾款、金額、登記的管理者、時間、備註），付款狀態的變更要查得到是誰、何時登記的
+- [x] **必做** `notifications`：給顧客的站內通知（顧客、訂單、內容、是否已讀、時間）
+- [x] **必做** `payment_proofs`：顧客上傳的訂金匯款證明（訂單、顧客、檔案路徑、金額、帳號末五碼、狀態 pending／approved／rejected、退回原因、核對的管理者與時間）；`payment_records` 加 `proof_id`。用 Alembic 加 migration
+- [x] **必做** `product_requests`：顧客的新商品詢價（顧客、原本的說法、網址、狀態 open／fulfilled／rejected、建檔後的商品、處理的管理者、婉拒原因），用 Alembic 加 migration
+- [x] **必做** System 2 模擬資料 `app/seed_system2.py`（後端啟動時自動建庫）：模擬顧客（電話只存雜湊）、一位管理者帳號、已確認與未確認價格的規格各幾筆、當日除數、備用重量表（`docs/主發想人的概念.txt` 第三節的美妝與服飾品項）
 - [x] **必做** 請求與回應的 Pydantic schema 放在 `backend/app/schemas/`
 
 ## 2. Services（商業規則唯一來源）
 
-聊天和後台按鈕都呼叫這裡（憲法第四條第 2 款）。
+聊天和後台按鈕都呼叫這裡（憲法第四條第 2 款）。程式在 `backend/app/services/system2/`，計價細節見架構文件的「計價規則」。
 
-- [ ] **必做** `pricing_service`：採購成本 ＝ 韓幣 ÷ 除數；運費依重量；售價 ＝ 成本 ÷ (1 − 毛利率)；實際毛利率；訂金 50%、尾款、貨到付款金額（尾款＋NT$38）；台灣運費與商品收入分開
-- [ ] **必做** `order_service`：狀態流程 `draft → pending_review → accepted → ordered → kr_received → awaiting_consolidation → shipped_tw → arrived`，分支 `rejected`、`cancelled`；禁止跳關或倒退；每次變更寫入歷史
-- [ ] **必做** 退回後重新確認：管理者退回時必填原因；系統依修正後的規格與價格重新產生預估報價；顧客看過新的確認卡後按「重新確認」（`rejected → pending_review`），或取消（`rejected → cancelled`）
-- [ ] **必做** `payment_service`（模擬，不處理真實金流）：顧客在 `accepted` 後上傳訂金匯款證明，同一訂單同時只能有一筆待核對；管理者核准後寫入 `payment_records`、`payment_status` 改為 `deposit_paid`，退回必填原因；兩種結果都通知顧客。**未付訂金（含待核對）不能進入 `ordered`（開始採購）**；到貨後管理者登記尾款改為 `paid`
-- [ ] **必做** `notification_service`：訂單狀態或付款狀態改變時，自動建立給顧客的通知（不經過 LLM，內容由程式範本產生）
-- [ ] **必做** `permission_service`：角色檢查、資料擁有者檢查
-- [ ] **必做** `fx_service`：取得當日除數，管理者確認後鎖定
-- [ ] **必做** 付款資訊從設定讀取（模擬資料），不讓 LLM 自己說（C10）
-- [ ] **必做** `product_service`：新增商品與規格（來源網址、查詢時間必填）；官網沒有重量時從 `weight_estimates` 帶入，`weight_type` 標為估算並記下來源品項；新規格預設價格未確認，管理者確認後才能正式報價（憲法第三條第 6 款）。後台新增與詢價建檔共用這一份
-- [ ] **必做** `product_request_service`：建立詢價、建檔完成（連到商品）、婉拒（必填原因）；兩種結果都透過 `notification_service` 通知顧客
-- [ ] **必做** 單元測試 `backend/tests/unit/`：計價公式、狀態流程、權限（憲法第六條第 1 款）
+- [x] **必做** `pricing_service`：採購成本 ＝ 韓幣 ÷ 除數；運費依重量；售價 ＝ 成本 ÷ (1 − 毛利率)；實際毛利率；訂金 50%、尾款、貨到付款金額（尾款＋NT$38）；台灣運費與商品收入分開
+- [x] **必做** `order_service`：狀態流程 `draft → pending_review → accepted → ordered → kr_received → awaiting_consolidation → shipped_tw → arrived`，分支 `rejected`、`cancelled`；禁止跳關或倒退；每次變更寫入歷史
+- [x] **必做** 退回後重新確認：管理者退回時必填原因；系統依修正後的規格與價格重新產生預估報價；顧客看過新的確認卡後按「重新確認」（`rejected → pending_review`），或取消（`rejected → cancelled`）
+- [x] **必做** `payment_service`（模擬，不處理真實金流）：顧客在 `accepted` 後上傳訂金匯款證明，同一訂單同時只能有一筆待核對；管理者核准後寫入 `payment_records`、`payment_status` 改為 `deposit_paid`，退回必填原因；兩種結果都通知顧客。**未付訂金（含待核對）不能進入 `ordered`（開始採購）**；到貨後管理者登記尾款改為 `paid`
+- [x] **必做** `notification_service`：訂單狀態或付款狀態改變時，自動建立給顧客的通知（不經過 LLM，內容由程式範本產生）
+- [x] **必做** `permission_service`：角色檢查、資料擁有者檢查
+- [x] **必做** `fx_service`：取得當日除數，管理者確認後鎖定
+- [x] **必做** 付款資訊從設定讀取（模擬資料），不讓 LLM 自己說（C10）
+- [x] **必做** `product_service`：新增商品與規格（來源網址、查詢時間必填）；官網沒有重量時從 `weight_estimates` 帶入，`weight_type` 標為估算並記下來源品項；新規格預設價格未確認，管理者確認後才能正式報價（憲法第三條第 6 款）。後台新增與詢價建檔共用這一份
+- [x] **必做** `product_request_service`：建立詢價、建檔完成（連到商品）、婉拒（必填原因）；兩種結果都透過 `notification_service` 通知顧客
+- [x] **必做** 單元測試 `backend/tests/unit/`：計價公式、狀態流程、權限（憲法第六條第 1 款）
 
 ## 3. 登入、JWT 與權限
 
