@@ -130,10 +130,17 @@ class OrderOut(_Response):
 
 
 class OrderReview(_Request):
-    """管理者接單或退回（POST /api/orders/{id}/review）。"""
+    """管理者接單或退回（POST /api/orders/{id}/review）。
+
+    接單就是鎖價；退回必填原因，可同時修改品項與這筆的毛利率（order_service.reject_order）。
+    """
 
     decision: Literal["accept", "reject"]
     reason: str | None = Field(default=None, max_length=500)
+    # 單筆毛利率拉桿，範圍由 pricing_service.validate_margin 檢查（10%～30%）
+    margin_override: Decimal | None = Field(default=None, ge=Decimal("0.1"), le=Decimal("0.3"))
+    # 退回時修改後的品項；不給就沿用原本的
+    items: list[QuoteItemIn] | None = Field(default=None, min_length=1, max_length=50)
 
 
 class OrderStatusUpdate(_Request):

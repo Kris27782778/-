@@ -1,3 +1,6 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -15,10 +18,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     兩個系統的程式與資料庫完全分開；System 1 的程式不因 System 2 而修改（憲法第二條第 2、3 款）。
     """
     settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        if settings.agent_mode == "system2" and settings.system2_auto_seed:
+            # 組員 pull 後直接啟動就有一樣的資料表與模擬資料
+            from app.seed_system2 import init_db
+
+            init_db()
+        yield
+
     app = FastAPI(
         title="韓國代購代理系統 API",
         version="0.2.0",
         description=DESCRIPTIONS[settings.agent_mode],
+        lifespan=lifespan,
     )
     app.add_middleware(
         CORSMiddleware,

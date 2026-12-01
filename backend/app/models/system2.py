@@ -28,9 +28,13 @@ from app.schemas.system2.enums import (
     BatchStatus,
     MessageRole,
     OrderStatus,
+    PaymentKind,
     PaymentStatus,
+    ProductRequestStatus,
+    ProofStatus,
     QuoteStatus,
     Role,
+    ShippingClass,
     WeightType,
 )
 
@@ -81,6 +85,10 @@ class Product(Base):
     brand: Mapped[str] = mapped_column(String(80))
     platform: Mapped[str] = mapped_column(String(30))  # Olive Young、MUSINSA
     category: Mapped[str] = mapped_column(String(50))
+    # 決定國際運費費率（shipping_rates）
+    shipping_class: Mapped[ShippingClass] = mapped_column(str_enum(ShippingClass, 10))
+    # 管理者標記採購複雜或成本風險高，報價改用高風險毛利率
+    high_risk: Mapped[bool] = mapped_column(Boolean, default=False)
     # 憲法第三條第 6 款：記錄來源網址與查詢時間
     source_url: Mapped[str] = mapped_column(String(500))
     checked_at: Mapped[datetime] = mapped_column(Timestamp)
@@ -132,20 +140,40 @@ class WeightEstimate(Base):
 
 
 class PricingSettings(Base):
-    """計價參數。只保留一筆有效設定，修改時更新並記錄修改者（憲法第五條第 5 款：不寫死）。"""
+    """計價參數。只保留一筆有效設定，修改時更新並記錄修改者（憲法第五條第 5 款：不寫死）。
+
+    兩個毛利率是後台的拉桿，範圍 10%～30%（2026-12-01 決定）。
+    """
 
     __tablename__ = "pricing_settings"
     __table_args__ = (
-        CheckConstraint("target_margin > 0 AND target_margin < 1", name="ck_margin_range"),
+        CheckConstraint("target_margin >= 0.1 AND target_margin <= 0.3", name="ck_margin_range"),
+        CheckConstraint(
+            "high_risk_margin >= 0.1 AND high_risk_margin <= 0.3", name="ck_high_risk_margin_range"
+        ),
         CheckConstraint("deposit_rate > 0 AND deposit_rate <= 1", name="ck_deposit_range"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    intl_shipping_krw_per_kg: Mapped[int] = mapped_column(Integer)  # ₩6,880/kg
-    target_margin: Mapped[Decimal] = mapped_column(Numeric(5, 4))  # 0.15～0.18
+    target_margin: Mapped[Decimal] = mapped_column(Numeric(5, 4))  # 預設 0.15
+    # 重量是估算的規格、或管理者標記高風險的商品用這個（預設 0.18）
+    high_risk_margin: Mapped[Decimal] = mapped_column(Numeric(5, 4))
     deposit_rate: Mapped[Decimal] = mapped_column(Numeric(5, 4))  # 0.5
     tw_shipping_twd: Mapped[int] = mapped_column(Integer)  # 賣貨便 NT$38
     platform_fee_twd: Mapped[int] = mapped_column(Integer, default=0)
+    updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow, onupdate=utcnow)
+
+
+class ShippingRate(Base):
+    """韓國到台灣的國際運費，依商品分類（服飾鞋包 ₩6,880/kg、美妝雜貨 ₩7,180/kg）。"""
+
+    __tablename__ = "shipping_rates"
+    __table_args__ = (CheckConstraint("krw_per_kg > 0", name="ck_shipping_rate_positive"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    shipping_class: Mapped[ShippingClass] = mapped_column(str_enum(ShippingClass, 10), unique=True)
+    krw_per_kg: Mapped[int] = mapped_column(Integer)
     updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow, onupdate=utcnow)
 
@@ -193,8 +221,10 @@ class Quote(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     divisor_id: Mapped[int] = mapped_column(ForeignKey("fx_divisors.id"))
+    # 各品項目標毛利率加權後的結果（品項可能分別用 15% 與 18%）
     target_margin: Mapped[Decimal] = mapped_column(Numeric(5, 4))
-    intl_shipping_krw_per_kg: Mapped[int] = mapped_column(Integer)
+    # 管理者審核時拉的單筆毛利率；有值時所有品項都用這個
+    margin_override: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
     cost_twd: Mapped[int] = mapped_column(Integer)  # 內部資料，不可出現在顧客訊息（C5）
     price_twd: Mapped[int] = mapped_column(Integer)
     actual_margin: Mapped[Decimal] = mapped_column(Numeric(5, 4))
@@ -225,6 +255,8 @@ class QuoteItem(Base):
     unit_price_krw: Mapped[int] = mapped_column(Integer)
     unit_weight_g: Mapped[int] = mapped_column(Integer)
     weight_type: Mapped[WeightType] = mapped_column(str_enum(WeightType, 15))
+    shipping_krw_per_kg: Mapped[int] = mapped_column(Integer)
+    target_margin: Mapped[Decimal] = mapped_column(Numeric(5, 4))
 
     quote: Mapped[Quote] = relationship(back_populates="items")
     variant: Mapped[ProductVariant] = relationship()
@@ -263,6 +295,8 @@ class Order(Base):
     price_twd: Mapped[int] = mapped_column(Integer)
     deposit_twd: Mapped[int] = mapped_column(Integer)
     tw_shipping_twd: Mapped[int] = mapped_column(Integer)
+    # 管理者退回時拉的單筆毛利率，接單重算時沿用
+    margin_override: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
     # 顧客按「確認下單」當下看到的確認卡內容，之後比對用
     quote_snapshot: Mapped[dict[str, Any]] = mapped_column(JSON)
     reject_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -276,6 +310,12 @@ class Order(Base):
         back_populates="order", cascade="all, delete-orphan", order_by="OrderStatusHistory.id"
     )
     quote: Mapped[Quote] = relationship()
+    proofs: Mapped[list["PaymentProof"]] = relationship(
+        back_populates="order", cascade="all, delete-orphan", order_by="PaymentProof.id"
+    )
+    payments: Mapped[list["PaymentRecord"]] = relationship(
+        back_populates="order", cascade="all, delete-orphan", order_by="PaymentRecord.id"
+    )
 
 
 class OrderItem(Base):
@@ -307,6 +347,98 @@ class OrderStatusHistory(Base):
     note: Mapped[str] = mapped_column(Text, default="")
 
     order: Mapped[Order] = relationship(back_populates="history")
+
+
+# ─────────────────────────── 付款與通知 ───────────────────────────
+
+
+class PaymentProof(Base):
+    """顧客上傳的訂金匯款證明，管理者核對後才算已付訂金。截圖只用假的（憲法第三條第 5 款）。"""
+
+    __tablename__ = "payment_proofs"
+    __table_args__ = (
+        CheckConstraint("amount_twd > 0", name="ck_proof_amount_positive"),
+        CheckConstraint("length(account_last5) = 5", name="ck_proof_last5_length"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    file_path: Mapped[str] = mapped_column(String(300))  # 後端上傳資料夾內的相對路徑
+    amount_twd: Mapped[int] = mapped_column(Integer)
+    account_last5: Mapped[str] = mapped_column(String(5))
+    status: Mapped[ProofStatus] = mapped_column(
+        str_enum(ProofStatus, 10), default=ProofStatus.PENDING
+    )
+    reject_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
+
+    order: Mapped[Order] = relationship(back_populates="proofs")
+
+
+class PaymentRecord(Base):
+    """付款登記（模擬，不接真實金流）。查得到是誰、何時登記的。"""
+
+    __tablename__ = "payment_records"
+    __table_args__ = (CheckConstraint("amount_twd > 0", name="ck_payment_amount_positive"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[PaymentKind] = mapped_column(str_enum(PaymentKind, 10))
+    amount_twd: Mapped[int] = mapped_column(Integer)
+    # 訂金一律對應一筆核准的匯款證明；尾款沒有
+    proof_id: Mapped[int | None] = mapped_column(ForeignKey("payment_proofs.id"), nullable=True)
+    recorded_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    recorded_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
+    note: Mapped[str] = mapped_column(Text, default="")
+
+    order: Mapped[Order] = relationship(back_populates="payments")
+
+
+class Notification(Base):
+    """給顧客的站內通知。內容由程式範本產生，不經過 LLM。"""
+
+    __tablename__ = "notifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(40))  # 範本名稱，例如 order_accepted
+    order_id: Mapped[int | None] = mapped_column(
+        ForeignKey("orders.id", ondelete="CASCADE"), nullable=True
+    )
+    product_request_id: Mapped[int | None] = mapped_column(
+        ForeignKey("product_requests.id", ondelete="CASCADE"), nullable=True
+    )
+    message: Mapped[str] = mapped_column(Text)
+    read_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
+
+
+# ─────────────────────────── 新商品詢價 ───────────────────────────
+
+
+class ProductRequest(Base):
+    """顧客問到資料庫還沒有的商品時送出的詢價。顧客的文字與網址只當資料（憲法第三條第 3 款）。"""
+
+    __tablename__ = "product_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    session_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    query_text: Mapped[str] = mapped_column(Text)
+    url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    status: Mapped[ProductRequestStatus] = mapped_column(
+        str_enum(ProductRequestStatus, 10), default=ProductRequestStatus.OPEN
+    )
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"), nullable=True)
+    handled_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    handled_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+    reject_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
+
+    product: Mapped[Product | None] = relationship()
 
 
 # ─────────────────────────── 對話與上下文 ───────────────────────────

@@ -40,6 +40,31 @@ class WeightType(StrEnum):
     MEASURED = "measured"  # 實際秤重
 
 
+class ShippingClass(StrEnum):
+    """國際運費分類，各自有每公斤費率（shipping_rates 表）。"""
+
+    APPAREL = "apparel"  # 服飾／鞋包
+    BEAUTY = "beauty"  # 美妝／雜貨
+    FOOD = "food"  # 食品／保健
+
+
+class ProofStatus(StrEnum):
+    PENDING = "pending"  # 訂金待核對
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+class PaymentKind(StrEnum):
+    DEPOSIT = "deposit"  # 訂金（經匯款證明核對）
+    BALANCE = "balance"  # 尾款（賣貨便貨到付款）
+
+
+class ProductRequestStatus(StrEnum):
+    OPEN = "open"
+    FULFILLED = "fulfilled"  # 已建檔，連到商品
+    REJECTED = "rejected"  # 婉拒，必填原因
+
+
 class BatchStatus(StrEnum):
     OPEN = "open"  # 收集中
     SHIPPED = "shipped"  # 已出貨，待物流帳單

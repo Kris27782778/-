@@ -1,0 +1,112 @@
+"""站內通知：訂單狀態、付款、詢價結果一有變化就通知顧客。
+
+內容一律由固定範本產生，不經過 AI。顧客自己按的「確認下單」「取消」也發一則，當作收據。
+管理者不收通知，待辦事項看後台清單（2026-12-01 確認）。
+
+notify() 只 flush，跟著呼叫它的狀態變更一起 commit，避免「狀態改了但沒有通知」。
+"""
+
+from datetime import UTC, datetime
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.models.system2 import Notification
+from app.services.system2.errors import NotFound
+from app.services.system2.permission_service import Action, Actor, require
+
+TEMPLATES: dict[str, str] = {
+    # 訂單狀態
+    "order_confirmed": "已收到您的訂單 #{order_id}，等待管理者確認報價。",
+    "order_rejected": (
+        "訂單 #{order_id} 需要您重新確認：{reason}。請到「我的訂單」查看修正後的內容。"
+    ),
+    "order_reconfirmed": "已收到您重新確認的訂單 #{order_id}，等待管理者確認報價。",
+    "order_accepted": (
+        "訂單 #{order_id} 已接單，成交價 NT${price_twd}，請匯訂金 NT${deposit_twd} 後上傳匯款證明。"
+    ),
+    "order_cancelled": "訂單 #{order_id} 已取消。{reason}",
+    "order_ordered": "訂單 #{order_id} 已在韓國完成訂購。",
+    "order_kr_received": "訂單 #{order_id} 的商品已送達韓國集運倉。",
+    "order_awaiting_consolidation": "訂單 #{order_id} 正在等待集運出貨。",
+    "order_shipped_tw": "訂單 #{order_id} 已寄往台灣。",
+    "order_arrived": (
+        "訂單 #{order_id} 已到貨，取貨時請以賣貨便貨到付款 NT${cod_twd}（尾款＋台灣運費）。"
+    ),
+    # 付款
+    "proof_submitted": "已收到訂單 #{order_id} 的匯款證明（NT${amount_twd}），等待管理者核對。",
+    "proof_approved": "訂單 #{order_id} 的訂金 NT${amount_twd} 已確認收款，我們會開始採購。",
+    "proof_rejected": "訂單 #{order_id} 的匯款證明被退回：{reason}。請重新上傳。",
+    "balance_paid": "訂單 #{order_id} 的尾款已登記，訂單已付清，謝謝您。",
+    # 新商品詢價
+    "request_fulfilled": "您詢問的「{query_text}」已建檔，可以報價了：{product_name}。",
+    "request_rejected": "很抱歉，「{query_text}」目前無法代購：{reason}。",
+}
+
+# 詢價通知裡引用顧客原文時截斷，避免通知過長
+_QUOTE_LIMIT = 40
+
+
+def _short(text: str) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= _QUOTE_LIMIT else text[: _QUOTE_LIMIT - 1] + "…"
+
+
+def render(kind: str, **params: object) -> str:
+    if kind not in TEMPLATES:
+        raise KeyError(f"沒有這個通知範本：{kind}")
+    if "query_text" in params:
+        params["query_text"] = _short(str(params["query_text"]))
+    return TEMPLATES[kind].format(**params).strip()
+
+
+def notify(
+    db: Session,
+    user_id: int,
+    kind: str,
+    *,
+    order_id: int | None = None,
+    product_request_id: int | None = None,
+    **params: object,
+) -> Notification:
+    note = Notification(
+        user_id=user_id,
+        kind=kind,
+        order_id=order_id,
+        product_request_id=product_request_id,
+        message=render(kind, order_id=order_id, **params),
+    )
+    db.add(note)
+    db.flush()
+    return note
+
+
+def list_my_notifications(
+    db: Session, actor: Actor, *, unread_only: bool = False
+) -> list[Notification]:
+    stmt = select(Notification).where(Notification.user_id == actor.id)
+    if unread_only:
+        stmt = stmt.where(Notification.read_at.is_(None))
+    return list(db.scalars(stmt.order_by(Notification.id.desc())))
+
+
+def unread_count(db: Session, actor: Actor) -> int:
+    return (
+        db.scalar(
+            select(func.count())
+            .select_from(Notification)
+            .where(Notification.user_id == actor.id, Notification.read_at.is_(None))
+        )
+        or 0
+    )
+
+
+def mark_read(db: Session, actor: Actor, notification_id: int) -> Notification:
+    note = db.get(Notification, notification_id)
+    if note is None:
+        raise NotFound("找不到這則通知")
+    require(actor, Action.READ_NOTIFICATION, owner_id=note.user_id)
+    if note.read_at is None:
+        note.read_at = datetime.now(UTC)
+        db.commit()
+    return note
