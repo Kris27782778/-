@@ -80,6 +80,10 @@ class Settings(BaseSettings):
     # 正式環境走 HTTPS 時改成 true，cookie 才只會經由 HTTPS 傳送
     cookie_secure: bool = False
 
+    # ── System 2：上傳檔案（匯款截圖）。資料夾不進 git，只有本人與管理者看得到 ──
+    system2_upload_dir: Path = BACKEND_DIR / "data" / "uploads"
+    payment_proof_max_mb: int = 5
+
     # ── System 2：速率限制（每分鐘請求次數）。有登入依使用者計算，沒登入依 IP ──
     rate_limit_per_minute: int = 120
     # 登入另外依 IP 限制，防止猜密碼

@@ -80,6 +80,17 @@ def list_proofs(db: Session, actor: Actor, status: ProofStatus | None = None) ->
     return list(db.scalars(stmt.order_by(PaymentProof.id)))
 
 
+def check_submit_proof(order: Order) -> tuple[bool, str]:
+    """現在能不能上傳訂金匯款證明。回傳 (是否允許, 不允許的原因)；顧客頁用來決定是否顯示上傳。"""
+    if order.status != OrderStatus.ACCEPTED:
+        return False, "訂單接單後才能上傳訂金匯款證明"
+    if order.payment_status != PaymentStatus.UNPAID:
+        return False, "這筆訂單的訂金已經確認收款了"
+    if order_service.has_pending_proof(order):
+        return False, "已有一筆匯款證明等待核對，請等管理者處理"
+    return True, ""
+
+
 def submit_proof(
     db: Session,
     actor: Actor,
@@ -92,12 +103,9 @@ def submit_proof(
     """顧客上傳訂金匯款證明。"""
     order = order_service.load_order(db, order_id)
     require(actor, Action.SUBMIT_PAYMENT_PROOF, owner_id=order.user_id)
-    if order.status != OrderStatus.ACCEPTED:
-        raise InvalidTransition("訂單接單後才能上傳訂金匯款證明", order_id=order_id)
-    if order.payment_status != PaymentStatus.UNPAID:
-        raise InvalidTransition("這筆訂單的訂金已經確認收款了", order_id=order_id)
-    if order_service.has_pending_proof(order):
-        raise InvalidTransition("已有一筆匯款證明等待核對，請等管理者處理", order_id=order_id)
+    allowed, reason = check_submit_proof(order)
+    if not allowed:
+        raise InvalidTransition(reason, order_id=order_id)
     if not 0 < amount_twd <= MAX_AMOUNT_TWD:
         raise ValidationFailed("匯款金額不正確")
     account_last5 = account_last5.strip()

@@ -11,7 +11,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.system2 import Order, User
-from app.schemas.system2.domain import CustomerOrderOut, SellerOrderOut, StatusHistoryOut
+from app.schemas.system2.domain import (
+    CustomerOrderOut,
+    PaymentProofOut,
+    SellerOrderOut,
+    StatusHistoryOut,
+)
 from app.schemas.system2.enums import OrderStatus
 from app.services.system2 import order_service, payment_service, pricing_service
 from app.services.system2.permission_service import Action, Actor, check
@@ -38,6 +43,12 @@ def _status_changed_at(order: Order) -> datetime:
     return order.history[-1].changed_at if order.history else order.created_at
 
 
+def _latest_proof(order: Order) -> PaymentProofOut | None:
+    if not order.proofs:
+        return None
+    return PaymentProofOut.model_validate(max(order.proofs, key=lambda p: p.id))
+
+
 def customer_order(db: Session, actor: Actor, order: Order) -> CustomerOrderOut:
     return CustomerOrderOut(
         id=order.id,
@@ -47,6 +58,9 @@ def customer_order(db: Session, actor: Actor, order: Order) -> CustomerOrderOut:
         card=order_service.build_order_status_card(db, actor, order),
         reject_reason=order.reject_reason,
         has_pending_proof=order_service.has_pending_proof(order),
+        latest_proof=_latest_proof(order),
+        can_upload_proof=payment_service.check_submit_proof(order)[0]
+        and check(actor, Action.SUBMIT_PAYMENT_PROOF, owner_id=order.user_id).allowed,
         can_cancel=_can(actor, order, OrderStatus.CANCELLED),
         can_reconfirm=order.status == OrderStatus.REJECTED
         and _can(actor, order, OrderStatus.PENDING_REVIEW),
@@ -80,6 +94,7 @@ def _seller_order(db: Session, actor: Actor, order: Order, customer_name: str) -
         margin_override=order.margin_override,
         reject_reason=order.reject_reason,
         has_pending_proof=order_service.has_pending_proof(order),
+        latest_proof=_latest_proof(order),
         allowed_transitions=sorted(
             (s for s in order_service.TRANSITIONS[order.status] if _can(actor, order, s)),
             key=list(OrderStatus).index,

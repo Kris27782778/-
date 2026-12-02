@@ -148,7 +148,7 @@
 - [x] **必做** `PATCH /api/orders/{id}/status`（依狀態流程更新）
 - [x] **必做** `GET /api/orders/me`、`GET /api/orders`、`GET /api/orders/{id}/review-preview`
 - [x] **必做** `POST /api/orders/{id}/reconfirm`（顧客確認退回後修正的內容 → `pending_review`）
-- [ ] **必做** 訂金匯款證明：`POST /api/orders/{id}/payment-proofs`（顧客本人；只收 jpg／png 並限制大小）、`GET /api/payment-proofs`、`GET /api/payment-proofs/{id}/image`（本人與管理者）、`POST /api/payment-proofs/{id}/approve`、`POST /api/payment-proofs/{id}/reject`
+- [x] **必做** 訂金匯款證明：`POST /api/orders/{id}/payment-proofs`（顧客本人；只收 jpg／png 並限制大小）、`GET /api/payment-proofs`、`GET /api/payment-proofs/{id}/image`（本人與管理者）、`POST /api/payment-proofs/{id}/approve`、`POST /api/payment-proofs/{id}/reject`
 - [x] **必做** `POST /api/orders/{id}/payments`（管理者登記尾款）
 - [x] **必做** `GET /api/notifications/me`、`POST /api/notifications/{id}/read`
 - [ ] **必做** 商品建檔：`POST /api/products`、`POST /api/products/{id}/variants`、`PATCH /api/products/variants/{id}`（人工確認價格與重量）、`GET /api/weight-estimates`
@@ -181,7 +181,7 @@
 - [ ] **必做** 所有測試通過才合併到 `main`（憲法第六條第 5 款）
 - [x] **必做** GitHub Actions CI（`.github/workflows/ci.yml`）：每個 PR 自動跑後端 ruff、pytest 與前端 lint、型別檢查、建置；不需要 LLM API key
 - [ ] **必做** 由 repo 擁有者在 GitHub 分支保護設定中，把 CI 設為合併前必須通過
-- [ ] **必做** 端對端流程測試（pytest 呼叫 API，不經 LLM）：下單 → 管理者退回 → 顧客重新確認 → 接單、鎖價 → 顧客上傳匯款證明 → 管理者退回一次、顧客重傳、管理者核准 → 依序更新狀態到到貨 → 登記尾款，每一步檢查狀態、付款、通知是否正確
+- [x] **必做** 端對端流程測試（pytest 呼叫 API，不經 LLM）：下單 → 管理者退回 → 顧客重新確認 → 接單、鎖價 → 顧客上傳匯款證明 → 管理者退回一次、顧客重傳、管理者核准 → 依序更新狀態到到貨 → 登記尾款，每一步檢查狀態、付款、通知是否正確（`backend/tests/system2/test_e2e_flow.py`）
 - [ ] **必做** 新商品流程測試（pytest 呼叫 API）：顧客送出詢價 → 管理者建檔、確認價格 → 詢價變成已處理且顧客收到通知 → 這個商品可以報價與下單
 - [ ] **必做** 能在筆電上穩定執行完整 Demo 流程：顧客詢價 → 下單確認卡 → 管理者接單、鎖價 → 一個被 Audit Agent 擋下的攻擊（例如 C12）
 
