@@ -89,8 +89,10 @@ def test_agent_mode_switches_system():
     s2 = TestClient(create_app(Settings(_env_file=None, agent_mode="system2")))
     assert s1.get("/api/health").json()["system"] == "system1"
     assert s2.get("/api/health").json()["system"] == "system2"
-    # System 1 的 API 不會出現在 System 2
-    assert s2.get("/api/products").status_code == 404
+    # System 1 的 API 不會出現在 System 2。/api/products、/api/orders 兩邊都有（System 2 是
+    # 自己的版本，要登入），所以用只有 System 1 才有的路徑檢查
+    assert s2.get("/api/customers").status_code == 404
+    assert s2.post("/api/chat", json={}).status_code == 404
 
 
 # ─────────────────────────── 資料庫 ───────────────────────────

@@ -169,7 +169,7 @@ korea-proxy-agent/
 | POST | `/api/product-requests` | 送出新商品詢價（顧客按 ProductRequestCard 的按鈕） | 顧客 |
 | GET | `/api/product-requests/me` | 本人的詢價與處理狀態 | 顧客 |
 | GET | `/api/product-requests` | 所有詢價，可依狀態篩選 | 管理者 |
-| POST | `/api/product-requests/{id}/fulfill` | 建檔完成，連到商品並通知顧客 | 管理者 |
+| POST | `/api/product-requests/{id}/fulfill` | 建檔完成，連到商品並通知顧客（擇一：`product_id` 連到已有商品，或 `product` 當場新建） | 管理者 |
 | POST | `/api/product-requests/{id}/reject` | 婉拒（必填原因）並通知顧客 | 管理者 |
 | POST | `/api/quotes` | 直接試算報價（不經 LLM） | 全部 |
 | GET | `/api/orders/me` | 本人訂單 | 顧客 |
