@@ -18,9 +18,11 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    TypeDecorator,
     UniqueConstraint,
 )
 from sqlalchemy import Enum as SAEnum
+from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db_system2 import System2Base as Base
@@ -54,7 +56,28 @@ def str_enum(enum_cls: type, length: int = 30) -> SAEnum:
     )
 
 
-Timestamp = DateTime(timezone=True)
+class UtcDateTime(TypeDecorator[datetime]):
+    """時間一律以 UTC 存、讀回來一定帶時區。
+
+    PostgreSQL 會保留時區，但 SQLite 不會：寫入時直接丟掉時區（台灣時間 12:00 會被當成 UTC 12:00），
+    讀回來也沒有時區（前端會誤當成當地時間，差 8 小時）。這裡在寫入前轉成 UTC、讀出後補上 UTC。
+    """
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+        if value is not None and value.tzinfo is not None:
+            value = value.astimezone(UTC)
+        return value
+
+    def process_result_value(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            value = value.replace(tzinfo=UTC)
+        return value
+
+
+Timestamp = UtcDateTime()
 
 
 # ─────────────────────────── 使用者 ───────────────────────────

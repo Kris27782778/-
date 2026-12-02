@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.system2.cards import OrderStatusCard, PaymentBreakdown, SellerQuoteCard
 from app.schemas.system2.enums import OrderStatus, PaymentStatus, QuoteStatus, Role, WeightType
 
 PositiveInt = Annotated[int, Field(gt=0)]
@@ -150,10 +151,114 @@ class OrderStatusUpdate(_Request):
     note: str = Field(default="", max_length=500)
 
 
+class OrderCancel(_Request):
+    reason: str = Field(default="", max_length=500)
+
+
+class BalancePayment(_Request):
+    """登記尾款（POST /api/orders/{id}/payments）。金額由系統帶入，管理者只按「已收到」。"""
+
+    note: str = Field(default="", max_length=500)
+
+
+class CustomerOrderOut(BaseModel):
+    """顧客看到的訂單（GET /api/orders/me）：不含除數、成本、毛利（C5）。
+
+    能不能取消、能不能重新確認由後端依狀態流程判斷，前端照著顯示按鈕。
+    """
+
+    id: int
+    status: OrderStatus
+    status_label: str
+    payment_status: PaymentStatus
+    card: OrderStatusCard
+    reject_reason: str | None
+    has_pending_proof: bool  # 訂金匯款證明待核對
+    can_cancel: bool
+    can_reconfirm: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class SellerOrderOut(BaseModel):
+    """管理者後台的訂單（GET /api/orders）：含內部成本與毛利，只回傳給管理者。
+
+    allowed_transitions 是「這位管理者現在能把訂單改成哪些狀態」，由 order_service.check_transition
+    與 permission_service 算出，前端只顯示對應的按鈕：accepted／rejected 用 review、
+    cancelled 用 cancel、物流狀態用 PATCH status。
+    """
+
+    id: int
+    user_id: int
+    customer_name: str
+    status: OrderStatus
+    status_label: str
+    payment_status: PaymentStatus
+    quote: SellerQuoteCard
+    payment: PaymentBreakdown  # 目前的付款明細，訂金多付時已從尾款扣除
+    margin_override: Decimal | None
+    reject_reason: str | None
+    has_pending_proof: bool
+    allowed_transitions: list[OrderStatus]
+    can_record_balance: bool
+    history: list[StatusHistoryOut]
+    status_changed_at: datetime  # 進入目前狀態的時間，前端用來顯示「已等待 N 天」
+    created_at: datetime
+
+
+class ReviewPreviewOut(BaseModel):
+    """審核試算（GET /api/orders/{id}/review-preview），不寫入資料庫。"""
+
+    price_twd: int
+    confirmed_price_twd: int  # 顧客確認時的售價
+    price_changed: bool  # 金額不同時只能退回，不能接單
+    divisor_is_today: bool
+    can_accept: bool
+    cost_twd: int
+    target_margin: Decimal
+    actual_margin: Decimal
+    margin_override: Decimal | None
+    divisor: Decimal
+    payment: PaymentBreakdown
+
+
 class OrderFilter(_Request):
     status: OrderStatus | None = None
     payment_status: PaymentStatus | None = None
     user_id: PositiveInt | None = None  # 只有管理者能用
+
+
+# ─────────────────────────── 除數與通知 ───────────────────────────
+
+
+class FxDivisorOut(_Response):
+    id: int
+    value: Decimal
+    source: str
+    source_rate: Decimal | None
+    confirmed_at: datetime
+
+
+class FxDivisorStatus(BaseModel):
+    """GET /api/fx/divisor：最近一次確認的除數，以及是不是今天確認的（不是就不能接單）。"""
+
+    latest: FxDivisorOut | None
+    confirmed_today: bool
+
+
+class NotificationOut(_Response):
+    id: int
+    kind: str
+    order_id: int | None
+    product_request_id: int | None
+    message: str
+    read_at: datetime | None
+    created_at: datetime
+
+
+class NotificationList(BaseModel):
+    unread_count: int
+    items: list[NotificationOut]
 
 
 # ─────────────────────────── 報價結果與驗證日誌 ───────────────────────────

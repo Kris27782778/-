@@ -1,0 +1,142 @@
+"""訂單 API：顧客確認、重新確認、取消；管理者審核、更新物流狀態、登記尾款。
+
+這些操作都由使用者在畫面上按按鈕觸發，不經過 LLM（憲法第一條第 2 款）。
+每支都只做三件事：檢查登入與角色（deps）→ 呼叫 order_service／payment_service → 轉成回應格式。
+狀態能不能變、金額對不對，都由 services 判斷；違反規則時丟出的例外會被轉成 403／404／409／422。
+"""
+
+from decimal import Decimal
+from typing import Annotated
+
+from fastapi import APIRouter, Query
+
+from app.api.system2 import presenters
+from app.api.system2.deps import CurrentUser, DbSession, SellerUser
+from app.schemas.system2.domain import (
+    BalancePayment,
+    CustomerOrderOut,
+    OrderCancel,
+    OrderReview,
+    OrderStatusUpdate,
+    ReviewPreviewOut,
+    SellerOrderOut,
+)
+from app.schemas.system2.enums import OrderStatus, PaymentStatus, Role
+from app.services.system2 import order_service, payment_service
+from app.services.system2.errors import ValidationFailed
+from app.services.system2.pricing_service import LineInput
+
+router = APIRouter(prefix="/api/orders", tags=["orders"])
+
+
+# ─────────────────────────── 顧客 ───────────────────────────
+
+
+@router.get("/me", response_model=list[CustomerOrderOut])
+def my_orders(user: CurrentUser, db: DbSession) -> list[CustomerOrderOut]:
+    # 只查 JWT 裡這個人的訂單，請求裡沒有 user_id 可以改（憲法第三條第 1 款）
+    orders = order_service.list_my_orders(db, user)
+    return [presenters.customer_order(db, user, o) for o in orders]
+
+
+@router.post("/{order_id}/confirm", response_model=CustomerOrderOut)
+def confirm(order_id: int, user: CurrentUser, db: DbSession) -> CustomerOrderOut:
+    """顧客按確認卡的「確認下單」：草稿 → 待審核。"""
+    order = order_service.confirm_order(db, user, order_id)
+    return presenters.customer_order(db, user, order)
+
+
+@router.post("/{order_id}/reconfirm", response_model=CustomerOrderOut)
+def reconfirm(order_id: int, user: CurrentUser, db: DbSession) -> CustomerOrderOut:
+    """顧客看過退回後修正的內容，按「重新確認」：退回 → 待審核。"""
+    order = order_service.reconfirm_order(db, user, order_id)
+    return presenters.customer_order(db, user, order)
+
+
+@router.post("/{order_id}/cancel", response_model=CustomerOrderOut | SellerOrderOut)
+def cancel(
+    order_id: int, user: CurrentUser, db: DbSession, body: OrderCancel | None = None
+) -> CustomerOrderOut | SellerOrderOut:
+    """顧客本人或管理者取消。已付訂金、有待核對的匯款證明時不能取消（由 order_service 判斷）。"""
+    order = order_service.cancel_order(db, user, order_id, body.reason if body else "")
+    if user.role == Role.SELLER:
+        return presenters.seller_order(db, user, order)
+    return presenters.customer_order(db, user, order)
+
+
+# ─────────────────────────── 管理者 ───────────────────────────
+
+
+@router.get("", response_model=list[SellerOrderOut])
+def all_orders(
+    user: SellerUser,
+    db: DbSession,
+    status: OrderStatus | None = None,
+    payment_status: PaymentStatus | None = None,
+    user_id: Annotated[int | None, Query(gt=0)] = None,
+) -> list[SellerOrderOut]:
+    orders = order_service.list_orders(
+        db, user, status=status, payment_status=payment_status, user_id=user_id
+    )
+    return presenters.seller_orders(db, user, orders)
+
+
+@router.get("/{order_id}/review-preview", response_model=ReviewPreviewOut)
+def review_preview(
+    order_id: int,
+    user: SellerUser,
+    db: DbSession,
+    margin_override: Annotated[Decimal | None, Query(ge=Decimal("0.1"), le=Decimal("0.3"))] = None,
+) -> ReviewPreviewOut:
+    """毛利率拉桿每動一次就呼叫：照當日除數試算接單金額，不寫入資料庫。"""
+    preview = order_service.preview_review(db, user, order_id, margin_override)
+    calc = preview.calc
+    return ReviewPreviewOut(
+        price_twd=calc.price_twd,
+        confirmed_price_twd=preview.confirmed_price_twd,
+        price_changed=preview.price_changed,
+        divisor_is_today=preview.divisor_is_today,
+        can_accept=preview.can_accept,
+        cost_twd=calc.cost_twd,
+        target_margin=calc.target_margin,
+        actual_margin=calc.actual_margin,
+        margin_override=calc.margin_override,
+        divisor=calc.divisor.value,
+        payment=calc.payment.to_card(),
+    )
+
+
+@router.post("/{order_id}/review", response_model=SellerOrderOut)
+def review(order_id: int, body: OrderReview, user: SellerUser, db: DbSession) -> SellerOrderOut:
+    """接單（同時鎖定成交價）或退回（必填原因，可修改品項與毛利率）。"""
+    if body.decision == "accept":
+        if body.items is not None:
+            raise ValidationFailed("接單不能修改品項；要改品項請退回，讓顧客看過後重新確認")
+        order = order_service.accept_order(db, user, order_id, body.margin_override)
+    else:
+        items = (
+            [LineInput(i.variant_id, i.qty) for i in body.items] if body.items is not None else None
+        )
+        order = order_service.reject_order(
+            db, user, order_id, body.reason or "", items=items, margin_override=body.margin_override
+        )
+    return presenters.seller_order(db, user, order)
+
+
+@router.patch("/{order_id}/status", response_model=SellerOrderOut)
+def update_status(
+    order_id: int, body: OrderStatusUpdate, user: SellerUser, db: DbSession
+) -> SellerOrderOut:
+    """更新物流狀態，只能往下一步；跳關或倒退回 409。"""
+    order = order_service.update_status(db, user, order_id, body.to_status, body.note)
+    return presenters.seller_order(db, user, order)
+
+
+@router.post("/{order_id}/payments", response_model=SellerOrderOut)
+def record_balance(
+    order_id: int, user: SellerUser, db: DbSession, body: BalancePayment | None = None
+) -> SellerOrderOut:
+    """到貨後登記尾款。金額由系統帶入；訂金一律經由匯款證明核對，不在這裡登記。"""
+    payment_service.record_balance(db, user, order_id, body.note if body else "")
+    order = order_service.load_order(db, order_id)
+    return presenters.seller_order(db, user, order)

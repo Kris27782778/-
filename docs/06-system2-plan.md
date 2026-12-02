@@ -142,18 +142,19 @@
 
 這些操作**不經過 LLM**（憲法第一條第 2 款）。
 
-- [ ] **必做** `POST /api/orders/{id}/confirm`（顧客確認草稿 → `pending_review`）
-- [ ] **必做** `POST /api/orders/{id}/review`（管理者接單或退回）
-- [ ] **必做** `POST /api/quotes/{id}/lock`（管理者鎖定成交價）
-- [ ] **必做** `PATCH /api/orders/{id}/status`（依狀態流程更新）
-- [ ] **必做** `GET /api/orders/me`、`GET /api/orders`
-- [ ] **必做** `POST /api/orders/{id}/reconfirm`（顧客確認退回後修正的內容 → `pending_review`）
+- [x] **必做** `POST /api/orders/{id}/confirm`（顧客確認草稿 → `pending_review`）
+- [x] **必做** `POST /api/orders/{id}/review`（管理者接單或退回）
+- [x] ~~**必做** `POST /api/quotes/{id}/lock`（管理者鎖定成交價）~~ 已併入 `review`：接單即鎖價
+- [x] **必做** `PATCH /api/orders/{id}/status`（依狀態流程更新）
+- [x] **必做** `GET /api/orders/me`、`GET /api/orders`、`GET /api/orders/{id}/review-preview`
+- [x] **必做** `POST /api/orders/{id}/reconfirm`（顧客確認退回後修正的內容 → `pending_review`）
 - [ ] **必做** 訂金匯款證明：`POST /api/orders/{id}/payment-proofs`（顧客本人；只收 jpg／png 並限制大小）、`GET /api/payment-proofs`、`GET /api/payment-proofs/{id}/image`（本人與管理者）、`POST /api/payment-proofs/{id}/approve`、`POST /api/payment-proofs/{id}/reject`
-- [ ] **必做** `POST /api/orders/{id}/payments`（管理者登記尾款）
-- [ ] **必做** `GET /api/notifications/me`、`POST /api/notifications/{id}/read`
+- [x] **必做** `POST /api/orders/{id}/payments`（管理者登記尾款）
+- [x] **必做** `GET /api/notifications/me`、`POST /api/notifications/{id}/read`
 - [ ] **必做** 商品建檔：`POST /api/products`、`POST /api/products/{id}/variants`、`PATCH /api/products/variants/{id}`（人工確認價格與重量）、`GET /api/weight-estimates`
 - [ ] **必做** 新商品詢價：`POST /api/product-requests`（顧客）、`GET /api/product-requests/me`、`GET /api/product-requests`、`POST /api/product-requests/{id}/fulfill`、`POST /api/product-requests/{id}/reject`
-- [ ] **應做** `POST /api/orders/{id}/cancel`、`POST /api/fx/divisor`、`GET /api/audit-logs`
+- [x] **應做** `POST /api/orders/{id}/cancel`、`POST /api/fx/divisor`（另加 `GET /api/fx/divisor` 查詢今日是否已確認）
+- [ ] **應做** `GET /api/audit-logs`
 
 ## 8. 前端
 
