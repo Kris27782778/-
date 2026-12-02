@@ -1,3 +1,5 @@
+import logging
+import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -5,6 +7,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import Settings, get_settings
+
+logger = logging.getLogger(__name__)
 
 DESCRIPTIONS = {
     "system1": "System 1 原型：單一 LLM + 基本工具 + SQLite。",
@@ -34,13 +38,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         description=DESCRIPTIONS[settings.agent_mode],
         lifespan=lifespan,
     )
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.cors_origins,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
-
     if settings.agent_mode == "system1":
         from app.api import catalog, chat
 
@@ -57,7 +54,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             }
 
     else:
-        # System 2 的路由在各層完成後陸續掛上
+        from app.api import system2
+
+        if not settings.jwt_secret:
+            logger.warning("沒有設定 JWT_SECRET，改用隨機密鑰：後端重啟後所有人都要重新登入")
+            settings = settings.model_copy(update={"jwt_secret": secrets.token_urlsafe(32)})
+        app.state.settings = settings
+        system2.register(app, settings)
 
         @app.get("/api/health")
         def health() -> dict[str, str]:
@@ -71,6 +74,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "gemini_configured": "yes" if settings.gemini_api_key else "no",
             }
 
+    # CORS 最後加，才會在最外層：速率限制擋下的 429 也帶 CORS 標頭，前端才讀得到錯誤訊息
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        # System 2 用 cookie 登入，前端 fetch 要帶 credentials；System 1 維持原樣
+        allow_credentials=settings.agent_mode == "system2",
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
     return app
 
 
