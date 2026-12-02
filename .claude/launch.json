@@ -36,6 +36,25 @@
       "port": 8001
     },
     {
+      "name": "backend-mac-system2",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "AGENT_MODE=system2",
+        "backend/.venv/bin/python",
+        "-m",
+        "uvicorn",
+        "app.main:app",
+        "--app-dir",
+        "backend",
+        "--reload",
+        "--reload-dir",
+        "backend/app",
+        "--port",
+        "8001"
+      ],
+      "port": 8001
+    },
+    {
       "name": "frontend",
       "runtimeExecutable": "npm",
       "runtimeArgs": [
