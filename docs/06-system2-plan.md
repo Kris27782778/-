@@ -72,11 +72,11 @@
 
 ## 3. 登入、JWT 與權限
 
-- [ ] **必做** `POST /api/auth/login`、`GET /api/auth/me`，JWT 放 httpOnly cookie（模擬帳號）
+- [x] **必做** `POST /api/auth/login`、`GET /api/auth/me`，JWT 放 httpOnly cookie（模擬帳號）；另加 `POST /api/auth/logout`
 - [ ] **必做** 從 JWT 取 `user_id` 與角色，由後端注入 Agent 與工具參數，**LLM 不能填**（憲法第三條第 1 款）
-- [ ] **必做** 管理者 API 加角色檢查
-- [ ] **必做** 速率限制：依使用者與 IP 限制請求次數，聊天 API 更嚴格，避免 LLM 額度被一個人用完
-- [ ] **必做** 請求紀錄：每個請求記錄時間、使用者、路徑、狀態碼、耗時；不記錄密碼、token 與 API key
+- [x] **必做** 管理者 API 加角色檢查
+- [x] **必做** 速率限制：依使用者與 IP 限制請求次數，聊天 API 更嚴格，避免 LLM 額度被一個人用完（聊天 API 的較嚴格上限等 `/api/chat/stream` 完成後再加）
+- [x] **必做** 請求紀錄：每個請求記錄時間、使用者、路徑、狀態碼、耗時；不記錄密碼、token 與 API key
 - [ ] **應做** 前端 `middleware.ts` 依角色保護路由（只是顯示層，真正的檢查在後端）
 
 ## 4. MCP Server

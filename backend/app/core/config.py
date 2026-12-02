@@ -73,6 +73,18 @@ class Settings(BaseSettings):
     # 後端啟動時自動更新資料表，空的資料庫填入模擬資料（app/seed_system2.py）
     system2_auto_seed: bool = True
 
+    # ── System 2：登入 ──
+    # 簽發 JWT 用的密鑰，放在 .env。沒設定時每次啟動隨機產生（重啟後要重新登入），只適合開發
+    jwt_secret: str = ""
+    jwt_expire_minutes: int = 480
+    # 正式環境走 HTTPS 時改成 true，cookie 才只會經由 HTTPS 傳送
+    cookie_secure: bool = False
+
+    # ── System 2：速率限制（每分鐘請求次數）。有登入依使用者計算，沒登入依 IP ──
+    rate_limit_per_minute: int = 120
+    # 登入另外依 IP 限制，防止猜密碼
+    login_rate_limit_per_minute: int = 10
+
     cors_origins: list[str] = ["http://localhost:3000"]
 
     @field_validator(
