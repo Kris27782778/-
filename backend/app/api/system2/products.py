@@ -13,6 +13,7 @@ from app.models.system2 import Product, ProductVariant, WeightEstimate
 from app.schemas.system2.domain import (
     ProductCreate,
     ProductOut,
+    ProductUpdate,
     VariantCreate,
     VariantOut,
     VariantUpdate,
@@ -53,6 +54,16 @@ def list_products(
 @router.post("/api/products", response_model=ProductOut, status_code=status.HTTP_201_CREATED)
 def create_product(body: ProductCreate, user: SellerUser, db: DbSession) -> Product:
     return product_service.create_product(db, user, **product_kwargs(body))
+
+
+@router.patch("/api/products/{product_id}", response_model=ProductOut)
+def update_product(
+    product_id: int, body: ProductUpdate, user: SellerUser, db: DbSession
+) -> Product:
+    """修改高風險標記、運費分類、來源網址、查詢時間、備註。只改有給的欄位。"""
+    return product_service.update_product(
+        db, user, product_id, **body.model_dump(exclude_unset=True)
+    )
 
 
 @router.post(

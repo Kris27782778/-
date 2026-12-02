@@ -162,6 +162,7 @@ korea-proxy-agent/
 | GET | `/api/chat/sessions/{id}` | 對話紀錄 | 本人 |
 | GET | `/api/products` | 商品與規格列表、搜尋 | 全部 |
 | POST | `/api/products` | 新增商品與規格（來源網址、查詢時間必填） | 管理者 |
+| PATCH | `/api/products/{id}` | 修改高風險標記、運費分類、來源網址、查詢時間、備註 | 管理者 |
 | POST | `/api/products/{id}/variants` | 為既有商品新增規格 | 管理者 |
 | POST | `/api/products/parse-url` | 貼上 Olive Young／MUSINSA 網址解析商品與規格 | 管理者 |
 | PATCH | `/api/products/variants/{id}` | 人工確認或修改規格、價格、重量 | 管理者 |
@@ -180,6 +181,7 @@ korea-proxy-agent/
 | POST | `/api/orders/{id}/review` | 接單（同時鎖定成交價）或退回（必填原因，可修改品項與毛利率） | 管理者 |
 | PATCH | `/api/orders/{id}/status` | 更新物流狀態 | 管理者 |
 | POST | `/api/orders/{id}/reconfirm` | 確認退回後修正的內容 | 顧客（本人） |
+| GET | `/api/payment-info` | 匯款資訊（唯一來源是 payment_settings，C10） | 全部 |
 | POST | `/api/orders/{id}/payment-proofs` | 上傳訂金匯款證明（截圖、金額、帳號末五碼） | 顧客（本人） |
 | GET | `/api/payment-proofs` | 匯款證明列表，可依狀態篩選 | 管理者 |
 | GET | `/api/payment-proofs/{id}/image` | 匯款截圖 | 本人、管理者 |
