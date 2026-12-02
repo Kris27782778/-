@@ -98,7 +98,7 @@ def fulfill_request(db: Session, actor: Actor, request_id: int, product_id: int)
     if product is None:
         raise NotFound("找不到這個商品", product_id=product_id)
     req.status = ProductRequestStatus.FULFILLED
-    req.product_id = product.id
+    req.product = product  # 設定關聯（不只 product_id），回傳的物件才看得到商品
     req.handled_by = actor.id
     req.handled_at = datetime.now(UTC)
     notification_service.notify(

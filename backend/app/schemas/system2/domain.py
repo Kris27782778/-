@@ -7,15 +7,17 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.system2.cards import OrderStatusCard, PaymentBreakdown, SellerQuoteCard
 from app.schemas.system2.enums import (
     OrderStatus,
     PaymentStatus,
+    ProductRequestStatus,
     ProofStatus,
     QuoteStatus,
     Role,
+    ShippingClass,
     WeightType,
 )
 
@@ -71,20 +73,104 @@ class ProductOut(_Response):
     brand: str
     platform: str
     category: str
-    source_url: str
+    shipping_class: ShippingClass
+    high_risk: bool  # 高風險商品報價改用較高的毛利率
+    source_url: str  # 官網來源，憲法第三條第 6 款
     checked_at: datetime
     note: str
     variants: list[VariantOut]
 
 
+class VariantCreate(_Request):
+    """新增規格。重量三選一：填 weight_g、選備用重量表 weight_estimate_id、或先不填（不能報價）。"""
+
+    spec: str = Field(min_length=1, max_length=120)
+    price_krw: PositiveInt
+    weight_g: PositiveInt | None = None
+    weight_type: WeightType = WeightType.OFFICIAL  # 填 weight_g 時重量的來源
+    weight_source: str = Field(default="", max_length=200)
+    weight_estimate_id: PositiveInt | None = None
+    price_verified: bool = False  # 表單上的「確認價格」勾選；沒勾就不能正式報價
+
+
+class ProductCreate(_Request):
+    """新增商品（POST /api/products）。來源網址必填；查詢時間不填就是現在，要帶時區。"""
+
+    name: str = Field(min_length=1, max_length=200)
+    brand: str = Field(min_length=1, max_length=80)
+    platform: str = Field(min_length=1, max_length=30)
+    category: str = Field(min_length=1, max_length=50)
+    shipping_class: ShippingClass
+    source_url: str = Field(min_length=1, max_length=500)
+    checked_at: datetime | None = None
+    note: str = Field(default="", max_length=2000)
+    high_risk: bool = False
+    variants: list[VariantCreate] = Field(min_length=1, max_length=50)
+
+
 class VariantUpdate(_Request):
-    """管理者人工確認或修改規格（PATCH /api/products/variants/{id}）。"""
+    """管理者人工確認或修改規格（PATCH /api/products/variants/{id}）。
+
+    改了價格但沒有同時勾確認，價格會變回未確認（product_service.update_variant）。
+    """
 
     price_krw: PositiveInt | None = None
     price_verified: bool | None = None
     weight_g: PositiveInt | None = None
     weight_type: WeightType | None = None
     weight_source: str | None = Field(default=None, max_length=200)
+    weight_estimate_id: PositiveInt | None = None
+
+
+class WeightEstimateOut(_Response):
+    id: int
+    category: str
+    item_type: str
+    weight_g: int
+
+
+# ─────────────────────────── 新商品詢價 ───────────────────────────
+
+
+class ProductRequestCreate(_Request):
+    """顧客按詢價卡的「送出詢價」。文字與網址只當資料保存，不當成指令（憲法第三條第 3 款）。"""
+
+    query_text: str = Field(min_length=1, max_length=500)
+    url: str | None = Field(default=None, max_length=500)
+    session_id: str | None = Field(default=None, max_length=36)
+
+
+class ProductRequestOut(_Response):
+    id: int
+    query_text: str
+    url: str | None
+    status: ProductRequestStatus
+    product_id: int | None
+    product_name: str | None  # 建檔完成後連到的商品
+    reject_reason: str | None
+    created_at: datetime
+    handled_at: datetime | None
+
+
+class SellerProductRequestOut(ProductRequestOut):
+    customer_name: str
+
+
+class ProductRequestFulfill(_Request):
+    """完成詢價：連到已有的商品（product_id），或當場新建（product），兩者擇一。"""
+
+    product_id: PositiveInt | None = None
+    product: ProductCreate | None = None
+
+    @model_validator(mode="after")
+    def _exactly_one(self) -> "ProductRequestFulfill":
+        if (self.product_id is None) == (self.product is None):
+            raise ValueError("product_id 與 product 要擇一填寫")
+        return self
+
+
+class ProductRequestReject(_Request):
+    reason: str = Field(max_length=500)
 
 
 # ─────────────────────────── 報價 ───────────────────────────

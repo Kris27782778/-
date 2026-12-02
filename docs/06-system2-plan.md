@@ -151,8 +151,8 @@
 - [x] **必做** 訂金匯款證明：`POST /api/orders/{id}/payment-proofs`（顧客本人；只收 jpg／png 並限制大小）、`GET /api/payment-proofs`、`GET /api/payment-proofs/{id}/image`（本人與管理者）、`POST /api/payment-proofs/{id}/approve`、`POST /api/payment-proofs/{id}/reject`
 - [x] **必做** `POST /api/orders/{id}/payments`（管理者登記尾款）
 - [x] **必做** `GET /api/notifications/me`、`POST /api/notifications/{id}/read`
-- [ ] **必做** 商品建檔：`POST /api/products`、`POST /api/products/{id}/variants`、`PATCH /api/products/variants/{id}`（人工確認價格與重量）、`GET /api/weight-estimates`
-- [ ] **必做** 新商品詢價：`POST /api/product-requests`（顧客）、`GET /api/product-requests/me`、`GET /api/product-requests`、`POST /api/product-requests/{id}/fulfill`、`POST /api/product-requests/{id}/reject`
+- [x] **必做** 商品建檔：`GET /api/products`（可用 `q` 搜尋）、`POST /api/products`、`POST /api/products/{id}/variants`、`PATCH /api/products/variants/{id}`（人工確認價格與重量）、`GET /api/weight-estimates`
+- [x] **必做** 新商品詢價：`POST /api/product-requests`（顧客）、`GET /api/product-requests/me`、`GET /api/product-requests`、`POST /api/product-requests/{id}/fulfill`、`POST /api/product-requests/{id}/reject`
 - [x] **應做** `POST /api/orders/{id}/cancel`、`POST /api/fx/divisor`（另加 `GET /api/fx/divisor` 查詢今日是否已確認）
 - [ ] **應做** `GET /api/audit-logs`
 
