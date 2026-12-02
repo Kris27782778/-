@@ -9,6 +9,8 @@ truststore==0.10.5
 alembic==1.20.1
 # System 2 登入用的 JWT
 PyJWT==2.15.1
+# System 2 上傳匯款截圖（FastAPI 處理 multipart/form-data 需要）
+python-multipart==0.0.34
 
 # 開發工具
 pytest==9.1.1

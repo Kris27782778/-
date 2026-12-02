@@ -10,7 +10,14 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.system2.cards import OrderStatusCard, PaymentBreakdown, SellerQuoteCard
-from app.schemas.system2.enums import OrderStatus, PaymentStatus, QuoteStatus, Role, WeightType
+from app.schemas.system2.enums import (
+    OrderStatus,
+    PaymentStatus,
+    ProofStatus,
+    QuoteStatus,
+    Role,
+    WeightType,
+)
 
 PositiveInt = Annotated[int, Field(gt=0)]
 
@@ -161,6 +168,34 @@ class BalancePayment(_Request):
     note: str = Field(default="", max_length=500)
 
 
+class PaymentProofOut(_Response):
+    """訂金匯款證明。截圖不直接給網址，要透過 GET /api/payment-proofs/{id}/image（會檢查權限）。"""
+
+    id: int
+    order_id: int
+    amount_twd: int
+    account_last5: str
+    status: ProofStatus
+    reject_reason: str | None
+    created_at: datetime
+    reviewed_at: datetime | None
+
+
+class SellerPaymentProofOut(PaymentProofOut):
+    """管理者核對用：附上顧客名稱與應付訂金，方便比對金額。"""
+
+    customer_name: str
+    deposit_twd: int
+
+
+class ProofApprove(_Request):
+    note: str = Field(default="", max_length=500)
+
+
+class ProofReject(_Request):
+    reason: str = Field(max_length=500)
+
+
 class CustomerOrderOut(BaseModel):
     """顧客看到的訂單（GET /api/orders/me）：不含除數、成本、毛利（C5）。
 
@@ -174,6 +209,8 @@ class CustomerOrderOut(BaseModel):
     card: OrderStatusCard
     reject_reason: str | None
     has_pending_proof: bool  # 訂金匯款證明待核對
+    latest_proof: PaymentProofOut | None  # 最近一次上傳的匯款證明，被退回時顯示原因
+    can_upload_proof: bool
     can_cancel: bool
     can_reconfirm: bool
     created_at: datetime
@@ -199,6 +236,7 @@ class SellerOrderOut(BaseModel):
     margin_override: Decimal | None
     reject_reason: str | None
     has_pending_proof: bool
+    latest_proof: PaymentProofOut | None
     allowed_transitions: list[OrderStatus]
     can_record_balance: bool
     history: list[StatusHistoryOut]

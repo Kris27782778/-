@@ -6,11 +6,11 @@
 
 from fastapi import FastAPI
 
-from app.api.system2 import auth, fx, middleware, notifications, orders
+from app.api.system2 import auth, fx, middleware, notifications, orders, payment_proofs
 from app.core.config import Settings
 
 
 def register(app: FastAPI, settings: Settings) -> None:
     middleware.install(app, settings)
-    for module in (auth, orders, fx, notifications):
+    for module in (auth, orders, payment_proofs, fx, notifications):
         app.include_router(module.router)
