@@ -187,14 +187,22 @@ def balance_due(db: Session, order: Order) -> int:
     return order_service.order_payment(db, order).cod_twd
 
 
+def check_record_balance(order: Order) -> tuple[bool, str]:
+    """現在能不能登記尾款。回傳 (是否允許, 不允許的原因)；後台用來決定要不要顯示按鈕。"""
+    if order.status != OrderStatus.ARRIVED:
+        return False, "訂單到貨後才能登記尾款"
+    if order.payment_status != PaymentStatus.DEPOSIT_PAID:
+        return False, "這筆訂單的尾款已經登記過了"
+    return True, ""
+
+
 def record_balance(db: Session, actor: Actor, order_id: int, note: str = "") -> PaymentRecord:
     """到貨後登記尾款。金額由系統帶入，管理者只按「已收到」。"""
     require(actor, Action.RECORD_BALANCE)
     order = order_service.load_order(db, order_id)
-    if order.status != OrderStatus.ARRIVED:
-        raise InvalidTransition("訂單到貨後才能登記尾款", order_id=order_id)
-    if order.payment_status != PaymentStatus.DEPOSIT_PAID:
-        raise InvalidTransition("這筆訂單的尾款已經登記過了", order_id=order_id)
+    allowed, reason = check_record_balance(order)
+    if not allowed:
+        raise InvalidTransition(reason, order_id=order_id)
     record = PaymentRecord(
         kind=PaymentKind.BALANCE,
         amount_twd=balance_due(db, order),

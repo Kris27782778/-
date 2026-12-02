@@ -188,6 +188,7 @@ korea-proxy-agent/
 | POST | `/api/orders/{id}/payments` | 登記尾款（模擬，取貨時賣貨便代收）；訂金一律經由匯款證明核對 | 管理者 |
 | GET | `/api/notifications/me` | 本人通知 | 顧客 |
 | POST | `/api/notifications/{id}/read` | 標示已讀 | 本人 |
+| GET | `/api/fx/divisor` | 最近一次確認的除數，以及是否為今天確認（後台置頂提醒用） | 管理者 |
 | POST | `/api/fx/divisor` | 確認並鎖定當日採購除數 | 管理者 |
 | POST | `/api/batches/{id}/settle` | 依物流帳單結算集運批次 | 管理者 |
 | PATCH | `/api/settings` | 修改賣貨便運費、平台手續費、預設與高風險毛利率（拉桿）、各分類國際運費等設定 | 管理者 |
