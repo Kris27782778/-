@@ -154,6 +154,8 @@
 - [x] **必做** 商品建檔：`GET /api/products`（可用 `q` 搜尋）、`POST /api/products`、`POST /api/products/{id}/variants`、`PATCH /api/products/variants/{id}`（人工確認價格與重量）、`GET /api/weight-estimates`
 - [x] **必做** 新商品詢價：`POST /api/product-requests`（顧客）、`GET /api/product-requests/me`、`GET /api/product-requests`、`POST /api/product-requests/{id}/fulfill`、`POST /api/product-requests/{id}/reject`
 - [x] **應做** `POST /api/orders/{id}/cancel`、`POST /api/fx/divisor`（另加 `GET /api/fx/divisor` 查詢今日是否已確認）
+- [x] **必做** `GET /api/payment-info`：顧客在「我的訂單」看到匯款帳號（`payment_service.get_payment_info`，C10）
+- [x] **應做** `PATCH /api/products/{id}`：修改高風險標記、運費分類、來源網址、查詢時間、備註
 - [ ] **應做** `GET /api/audit-logs`
 
 ## 8. 前端

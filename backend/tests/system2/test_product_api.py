@@ -366,3 +366,66 @@ def test_reject_request(api):
     req = api.db.get(ProductRequest, request_id)
     api.db.refresh(req)
     assert req.reject_reason == "這個品牌不寄海外"
+
+
+# ─────────────────────────── 修改商品設定 ───────────────────────────
+
+
+def test_seller_updates_product_settings(api):
+    product = api.db.query(Product).first()
+    client = api.client("admin")
+
+    res = client.patch(
+        f"/api/products/{product.id}", json={"high_risk": True, "note": "限量款，容易缺貨"}
+    )
+
+    assert res.status_code == 200
+    body = res.json()
+    assert body["high_risk"] is True
+    assert body["note"] == "限量款，容易缺貨"
+    # 沒給的欄位不變
+    assert body["source_url"] == product.source_url
+    assert body["shipping_class"] == product.shipping_class
+
+
+def test_update_product_source_and_checked_time(api):
+    product = api.db.query(Product).first()
+
+    res = api.client("admin").patch(
+        f"/api/products/{product.id}",
+        json={"source_url": URL, "checked_at": "2026-12-01T09:00:00+08:00"},
+    )
+
+    assert res.status_code == 200
+    assert res.json()["source_url"] == URL
+    assert datetime.fromisoformat(res.json()["checked_at"]) == datetime(2026, 12, 1, 1, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"source_url": "not-a-url"},
+        {"checked_at": (datetime.now(UTC) + timedelta(days=1)).isoformat()},
+        {"shipping_class": "furniture"},
+        {"name": "不能在這裡改名稱"},
+    ],
+    ids=["bad-url", "future-time", "unknown-class", "extra-field"],
+)
+def test_update_product_validation(api, body):
+    product = api.db.query(Product).first()
+
+    res = api.client("admin").patch(f"/api/products/{product.id}", json=body)
+
+    assert res.status_code == 422
+
+
+def test_customer_cannot_update_product(api):
+    product = api.db.query(Product).first()
+
+    res = api.client("customer1").patch(f"/api/products/{product.id}", json={"high_risk": True})
+
+    assert res.status_code == 403
+
+
+def test_update_unknown_product_is_404(api):
+    assert api.client("admin").patch("/api/products/9999", json={"note": "x"}).status_code == 404

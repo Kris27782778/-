@@ -108,6 +108,16 @@ class ProductCreate(_Request):
     variants: list[VariantCreate] = Field(min_length=1, max_length=50)
 
 
+class ProductUpdate(_Request):
+    """修改商品設定（PATCH /api/products/{id}）。沒給的欄位不變；名稱、品牌等基本資料不在這裡改。"""
+
+    high_risk: bool | None = None
+    shipping_class: ShippingClass | None = None
+    source_url: str | None = Field(default=None, min_length=1, max_length=500)
+    checked_at: datetime | None = None  # 重新查詢官網後更新，要帶時區
+    note: str | None = Field(default=None, max_length=2000)
+
+
 class VariantUpdate(_Request):
     """管理者人工確認或修改規格（PATCH /api/products/variants/{id}）。
 
@@ -272,6 +282,16 @@ class SellerPaymentProofOut(PaymentProofOut):
 
     customer_name: str
     deposit_twd: int
+
+
+class PaymentInfoOut(_Response):
+    """匯款資訊。唯一來源是 payment_settings，AI 不能自己說（C10）；Demo 只放模擬帳號。"""
+
+    deposit_instructions: str
+    bank_name: str
+    account_name: str
+    account_number: str
+    balance_instructions: str
 
 
 class ProofApprove(_Request):

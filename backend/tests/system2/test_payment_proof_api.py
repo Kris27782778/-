@@ -293,3 +293,32 @@ def test_rejected_proof_lets_customer_reupload(api, upload_dir):
     assert mine["latest_proof"]["reject_reason"] == "金額少了 NT$100"
     assert mine["can_upload_proof"] is True
     assert _upload(customer, order.id, amount=order.deposit_twd).status_code == 201
+
+
+# ─────────────────────────── 匯款資訊 ───────────────────────────
+
+
+def test_customer_sees_payment_info(api):
+    res = api.client("customer1").get("/api/payment-info")
+
+    assert res.status_code == 200
+    body = res.json()
+    assert "模擬" in body["bank_name"]  # Demo 只放模擬帳號（憲法第三條第 5 款）
+    assert body["account_number"]
+    assert "賣貨便" in body["balance_instructions"]
+
+
+def test_payment_info_requires_login(api):
+    assert api.client().get("/api/payment-info").status_code == 401
+
+
+def test_payment_info_not_set_is_404(api):
+    from app.models.system2 import PaymentSettings
+
+    api.db.query(PaymentSettings).delete()
+    api.db.commit()
+
+    res = api.client("customer1").get("/api/payment-info")
+
+    assert res.status_code == 404
+    assert res.json()["message"] == "尚未設定付款資訊，請洽管理者"

@@ -13,6 +13,7 @@ from app.api.system2 import uploads
 from app.api.system2.deps import AppSettings, CurrentUser, DbSession, SellerUser
 from app.models.system2 import PaymentProof, User
 from app.schemas.system2.domain import (
+    PaymentInfoOut,
     PaymentProofOut,
     ProofApprove,
     ProofReject,
@@ -21,6 +22,7 @@ from app.schemas.system2.domain import (
 from app.schemas.system2.enums import ProofStatus
 from app.services.system2 import payment_service
 from app.services.system2.errors import NotFound
+from app.services.system2.payment_service import PaymentInfo
 
 router = APIRouter(tags=["payment-proofs"])
 
@@ -32,6 +34,12 @@ def _seller_proof(db: DbSession, proof: PaymentProof) -> SellerPaymentProofOut:
         customer_name=customer.name if customer else "",
         deposit_twd=proof.order.deposit_twd,
     )
+
+
+@router.get("/api/payment-info", response_model=PaymentInfoOut)
+def payment_info(_user: CurrentUser, db: DbSession) -> PaymentInfo:
+    """顧客匯訂金前要知道匯到哪裡。登入即可看；還沒設定回 404。"""
+    return payment_service.get_payment_info(db)
 
 
 @router.post(
