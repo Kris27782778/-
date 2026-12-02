@@ -3,17 +3,53 @@
 // pulsoicon-react 用到 React hooks，必須在 client component 裡使用。
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Cherry, ClipboardList, MessageCircle } from "pulsoicon-react";
+import { usePathname, useRouter } from "next/navigation";
+import { Cherry, ClipboardList, LogOut, MessageCircle, Package } from "pulsoicon-react";
+import { useState } from "react";
 
-const LINKS = [
+import { useSession } from "@/components/system/SessionProvider";
+import type { SystemMode } from "@/components/system/SessionProvider";
+import type { Role } from "@/lib/system2-api";
+
+type NavLink = { href: string; label: string; Icon: typeof Cherry };
+
+const SYSTEM1_LINKS: NavLink[] = [
   { href: "/chat", label: "顧客聊天", Icon: MessageCircle },
   { href: "/seller/orders", label: "管理者後台", Icon: ClipboardList },
 ];
 
-// 只負責顯示品牌與標示目前所在頁面，不做任何權限判斷。
+const SYSTEM2_LINKS: Record<Role, NavLink[]> = {
+  customer: [
+    { href: "/chat", label: "聊天詢價", Icon: MessageCircle },
+    { href: "/orders", label: "我的訂單", Icon: Package },
+  ],
+  seller: [{ href: "/seller/orders", label: "訂單審核", Icon: ClipboardList }],
+};
+
+const SYSTEM_TAG: Record<SystemMode, { text: string; className: string }> = {
+  system1: { text: "System 1 原型：未加入驗證機制", className: "bg-warning-soft text-warning" },
+  system2: { text: "System 2：已加入驗證機制", className: "bg-success-soft text-success" },
+};
+
+// 只負責顯示品牌、目前系統、登入者與導覽。依角色顯示連結只是方便，權限檢查在後端。
 export default function SiteHeader() {
   const pathname = usePathname();
+  const router = useRouter();
+  const { system, user, logout } = useSession();
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const links = system === "system1" ? SYSTEM1_LINKS : user ? SYSTEM2_LINKS[user.role] : [];
+  const tag = system ? SYSTEM_TAG[system] : null;
+
+  async function onLogout() {
+    setLoggingOut(true);
+    try {
+      await logout();
+      router.replace("/login");
+    } finally {
+      setLoggingOut(false);
+    }
+  }
 
   return (
     <header className="border-b border-border bg-card">
@@ -25,11 +61,13 @@ export default function SiteHeader() {
           <Cherry size={22} strokeWidth={1.75} aria-hidden />
           Cherry Pick.ver AI
         </span>
-        <span className="rounded-sm bg-warning-soft px-2 py-0.5 text-xs font-bold text-warning">
-          System 1 原型：未加入驗證機制
-        </span>
+        {tag && (
+          <span className={`rounded-sm px-2 py-0.5 text-xs font-bold ${tag.className}`}>
+            {tag.text}
+          </span>
+        )}
         <div className="flex gap-1">
-          {LINKS.map(({ href, label, Icon }) => {
+          {links.map(({ href, label, Icon }) => {
             const active = pathname.startsWith(href);
             return (
               <Link
@@ -46,6 +84,40 @@ export default function SiteHeader() {
             );
           })}
         </div>
+
+        {system === "system2" && (
+          <div className="ml-auto flex items-center gap-2 text-sm">
+            {user ? (
+              <>
+                <span className="text-muted-foreground">
+                  {user.name}
+                  <span className="ml-1.5 rounded-sm bg-muted px-1.5 py-0.5 text-xs">
+                    {user.role === "seller" ? "管理者" : "顧客"}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  disabled={loggingOut}
+                  className="press flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md px-3 font-medium hover:bg-muted disabled:opacity-60"
+                >
+                  <LogOut size={18} strokeWidth={1.75} aria-hidden />
+                  登出
+                </button>
+              </>
+            ) : (
+              user === null &&
+              pathname !== "/login" && (
+                <Link
+                  href="/login"
+                  className="press flex min-h-11 items-center rounded-md px-3 font-medium text-primary hover:bg-primary-soft"
+                >
+                  登入
+                </Link>
+              )
+            )}
+          </div>
+        )}
       </nav>
     </header>
   );

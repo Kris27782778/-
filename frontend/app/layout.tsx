@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Noto_Sans_TC, Noto_Serif_TC } from "next/font/google";
 
 import SiteHeader from "@/components/layout/SiteHeader";
+import { SessionProvider } from "@/components/system/SessionProvider";
 
 import "./globals.css";
 
@@ -20,8 +21,8 @@ const notoSerif = Noto_Serif_TC({
 });
 
 export const metadata: Metadata = {
-  title: "Cherry Pick.ver AI｜韓國代購智慧管理系統（System 1）",
-  description: "韓國美妝 × 韓國服飾 × 個人代購管理：System 1 原型",
+  title: "Cherry Pick.ver AI｜韓國代購智慧管理系統",
+  description: "韓國美妝 × 韓國服飾 × 個人代購管理",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -31,10 +32,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${notoSans.variable} ${notoSerif.variable} h-full antialiased`}
     >
       <body className="flex h-full flex-col bg-background text-foreground">
-        <SiteHeader />
-        <main className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col px-4 py-4">
-          {children}
-        </main>
+        {/* 系統（System 1／2）與登入者由後端決定，整個網站共用 */}
+        <SessionProvider>
+          <SiteHeader />
+          <main className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col px-4 py-4">
+            {children}
+          </main>
+        </SessionProvider>
       </body>
     </html>
   );
