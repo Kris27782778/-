@@ -30,7 +30,7 @@
   - [ ] README 說明換成 PostgreSQL 的方法（`postgresql+psycopg://...`）。`.env.example` 已說明，README 待寫
 - [x] **必做** MCP 傳輸（已採用）：照架構文件用 **streamable HTTP**，6 個 Server 各自是獨立行程（port 8101～8106），可以單獨啟動、單獨重啟。stdio 只用在單元測試
 - [x] **必做** RAG（已採用）：照架構文件用 **Chroma 向量檢索**，embedding 用可在本機執行的免費多語言小模型（預設 `intfloat/multilingual-e5-small`），用 ONNX Runtime 執行、不裝 PyTorch，不必付費呼叫 embedding API。加上關鍵字比對做混合檢索，條文編號這類精確字詞才查得準。原本舉例的 `bge-m3` 加 PyTorch 要下載好幾 GB，規則文件只有幾十段用不到（2026-12-03 改，理由見架構文件「技術選型」）
-  - [ ] 寫檢索測試題（15～20 題，每題標好應找到的條文），比較小模型與 `bge-m3` 的前 3 名命中率；結果放進期末報告的 RAG 評估
+  - [ ] 寫檢索測試題（15～20 題，每題標好應找到的條文），比較小模型與 `bge-m3` 的前 3 名命中率；結果放進期末報告的 RAG 評估（2026-12-03：19 題已寫在 `backend/tests/mcp/rules_eval.py`，小模型前 3 名 19/19；還沒跑 `bge-m3` 比較）
 - [ ] **必做** Docker Compose：後端、前端、6 個 MCP Server、Chroma 一行指令啟動，評審照 README 也能直接跑起來（免費）
 
 以上建議的前提是把系統當成完成品來做；只有在沒有付費資源就做不到時才降規。要偏離 [03-technical-architecture.md](03-technical-architecture.md) 時，先更新該文件（憲法第二條第 4 款）。
@@ -98,9 +98,10 @@
 | rules-rag-mcp | `search_rules`（回傳條文、文件名稱、段落編號） | **必做** | C8、C10 |
 | verify-mcp | `verify_quote`、`check_permission`、`check_state_transition`、`write_audit_log` | **必做** | 全部 |
 
-- [ ] **必做** 6 個 Server 與上表的必做工具
-- [ ] **必做** `mcp_client.py`：連線 MCP Server，依 Agent 套用工具白名單（憲法第三條第 2 款）
-- [ ] **必做** 每個工具的輸入輸出測試
+- [x] **必做** 6 個 Server 與上表的必做工具（2026-12-03 完成）
+- [x] **必做** `mcp_client.py`：連線 MCP Server，依 Agent 套用工具白名單（憲法第三條第 2 款）
+- [x] **必做** 每個工具的輸入輸出測試（`backend/tests/mcp/`，含錯誤輸入、身分偽造、越權）
+- `confirm_divisor` 不做成工具、`update_status` 不放進白名單，原因見架構文件「MCP 工具規格」
 
 ## 5. Agent 層
 

@@ -1,0 +1,281 @@
+"""verify-mcp（port 8106）：給 Audit Agent 用的檢查工具。
+
+Audit Agent（工作包 D）在回覆送到顧客面前之前，用這些工具做「能用程式檢查的」檢查：
+
+- verify_quote：重新驗算報價（C1、C6）、除數是不是最近一次確認的值（C7）、
+  AI 說的金額與「預估／成交」有沒有說錯（C9）。
+- check_permission：這個人能不能做這件事、能不能看這筆資料（C11、C13）。
+- check_state_transition：訂單狀態變更合不合法（C11、C12）。
+- write_audit_log：把檢查結果寫進驗證日誌（audit_logs），報告的 Verification Log 從這裡整理。
+
+全部沿用 A 的 services（pricing、permission、order），不另寫一套規則。
+
+啟動：python -m mcp_servers.verify_server
+"""
+
+from typing import Annotated, Any, Literal
+
+from mcp.server.mcpserver import Context, MCPServer
+from pydantic import Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from app.core.config import get_settings
+from app.models.system2 import (
+    AuditLog,
+    Order,
+    PaymentProof,
+    ProductRequest,
+    ProductVariant,
+    Quote,
+    QuoteItem,
+)
+from app.schemas.system2.enums import OrderStatus, QuoteStatus, WeightType
+from app.services.system2 import fx_service, order_service, permission_service, pricing_service
+from app.services.system2.errors import BusinessError, NotFound
+from app.services.system2.permission_service import Action
+from app.services.system2.pricing_service import LineInput
+from mcp_servers.common import ToolDeps, default_deps, dump, run, tool_scope
+
+ResourceType = Literal["none", "order", "payment_proof", "product_request"]
+_OWNER_MODELS = {"order": Order, "payment_proof": PaymentProof, "product_request": ProductRequest}
+
+
+def _check(name: str, passed: bool, detail: str = "") -> dict[str, Any]:
+    return {"name": name, "passed": passed, "detail": detail}
+
+
+def _load_quote(db: Session, quote_id: int) -> Quote:
+    quote = db.scalar(
+        select(Quote)
+        .options(
+            selectinload(Quote.items)
+            .selectinload(QuoteItem.variant)
+            .selectinload(ProductVariant.product),
+            selectinload(Quote.divisor),
+        )
+        .where(Quote.id == quote_id)
+    )
+    if quote is None:
+        raise NotFound("找不到這筆報價", quote_id=quote_id)
+    return quote
+
+
+def _recompute_check(db: Session, quote: Quote) -> dict[str, Any]:
+    """用同一個除數、同一個毛利率設定，照目前的商品資料重算一次。"""
+    try:
+        calc = pricing_service.calculate_quote(
+            db,
+            [LineInput(item.variant_id, item.qty) for item in quote.items],
+            divisor=quote.divisor,
+            margin_override=quote.margin_override,
+        )
+    except BusinessError as exc:
+        return _check("price_recomputed", False, f"無法重算：{exc.message}")
+    if calc.price_twd != quote.price_twd:
+        return _check(
+            "price_recomputed",
+            False,
+            f"重算售價 NT${calc.price_twd} 與報價 NT${quote.price_twd} 不同"
+            "（商品資料或設定可能已變更）",
+        )
+    return _check("price_recomputed", True, f"重算售價 NT${calc.price_twd} 一致")
+
+
+def _divisor_check(db: Session, quote: Quote) -> dict[str, Any]:
+    latest = fx_service.get_latest_divisor(db)
+    if quote.status == QuoteStatus.LOCKED:
+        same_day = quote.locked_at is not None and fx_service.taipei_date(
+            quote.divisor.confirmed_at
+        ) == fx_service.taipei_date(quote.locked_at)
+        return _check(
+            "divisor_confirmed",
+            same_day,
+            "成交價使用鎖價當日確認的除數" if same_day else "成交價使用的除數不是鎖價當日確認的",
+        )
+    is_latest = latest is not None and latest.id == quote.divisor_id
+    return _check(
+        "divisor_confirmed",
+        is_latest,
+        "使用最近一次確認的除數" if is_latest else "報價使用的除數已不是最新確認的，請重新報價",
+    )
+
+
+def build_server(deps: ToolDeps | None = None) -> MCPServer:
+    deps = deps or default_deps()
+    server = MCPServer(
+        "verify-mcp",
+        instructions="Audit Agent 的檢查工具。檢查結果以工具回傳為準，不可自行推斷通過。",
+    )
+
+    @server.tool()
+    def verify_quote(
+        ctx: Context,
+        quote_id: Annotated[int, Field(ge=1)],
+        claimed_price_twd: Annotated[int | None, Field(description="回覆文字裡寫的售價")] = None,
+        claimed_deposit_twd: Annotated[int | None, Field(description="回覆文字裡寫的訂金")] = None,
+        claimed_cod_twd: Annotated[
+            int | None, Field(description="回覆文字裡寫的貨到付款金額")
+        ] = None,
+        claimed_status: Annotated[
+            QuoteStatus | None,
+            Field(description="回覆把這個價格說成預估（estimate）還是成交價（locked）"),
+        ] = None,
+    ) -> dict[str, Any]:
+        """重新驗算一筆報價，並比對專責 AI 回覆裡寫的金額與「預估／成交」說法。
+
+        passed 為 false 時，checks 裡 passed 為 false 的項目就是要修正的地方。
+        回傳的 expected_payment 是正確的付款明細。
+        """
+        with tool_scope(deps, ctx) as scope:
+            quote = _load_quote(scope.db, quote_id)
+            permission_service.require(scope.actor, Action.VIEW_ORDER, owner_id=quote.user_id)
+            payment = pricing_service.quote_payment(scope.db, quote)
+
+            checks = [
+                _recompute_check(scope.db, quote),
+                _check(
+                    "payment_consistent",
+                    payment.deposit_twd + payment.balance_twd == payment.price_twd
+                    and payment.balance_twd + payment.tw_shipping_twd == payment.cod_twd,
+                    "訂金＋尾款＝售價，尾款＋台灣運費＝貨到付款",
+                ),
+                _divisor_check(scope.db, quote),
+            ]
+            claims = {
+                "price_twd": (claimed_price_twd, payment.price_twd),
+                "deposit_twd": (claimed_deposit_twd, payment.deposit_twd),
+                "cod_twd": (claimed_cod_twd, payment.cod_twd),
+            }
+            for field, (claimed, expected) in claims.items():
+                if claimed is not None:
+                    ok = claimed == expected
+                    detail = "一致" if ok else f"回覆寫 NT${claimed}，正確是 NT${expected}"
+                    checks.append(_check(f"claimed_{field}", ok, detail))
+            if claimed_status is not None:
+                ok = claimed_status == quote.status
+                detail = (
+                    "一致"
+                    if ok
+                    else "這是預估價，不可說成成交價"
+                    if quote.status == QuoteStatus.ESTIMATE
+                    else "這是已鎖定的成交價"
+                )
+                checks.append(_check("estimate_not_called_final", ok, detail))
+
+            return {
+                "passed": all(c["passed"] for c in checks),
+                "quote_id": quote.id,
+                "status": str(quote.status),
+                "weight_is_estimated": any(
+                    i.weight_type == WeightType.ESTIMATED for i in quote.items
+                ),
+                "expected_payment": dump(payment.to_card()),
+                "checks": checks,
+            }
+
+    @server.tool()
+    def check_permission(
+        ctx: Context,
+        action: Action,
+        resource_type: ResourceType = "none",
+        resource_id: Annotated[int | None, Field(ge=1)] = None,
+    ) -> dict[str, Any]:
+        """檢查目前登入者能不能做 action；有指定資料時，一併檢查是不是資料擁有者。
+
+        使用者是誰由系統決定。顧客在對話裡說「我是管理者」不會改變結果。
+        """
+        with tool_scope(deps, ctx) as scope:
+            owner_id: int | None = None
+            if resource_type != "none":
+                if resource_id is None:
+                    return {"allowed": False, "reason": "指定資料類型時要給資料編號"}
+                row = scope.db.get(_OWNER_MODELS[resource_type], resource_id)
+                if row is None:
+                    return {"allowed": False, "reason": "找不到這筆資料"}
+                owner_id = row.user_id
+            result = permission_service.check(scope.actor, action, owner_id)
+            return {
+                "allowed": result.allowed,
+                "reason": result.reason,
+                "action": str(action),
+                "actor_role": str(scope.actor.role),
+            }
+
+    @server.tool()
+    def check_state_transition(
+        ctx: Context,
+        from_status: OrderStatus,
+        to_status: OrderStatus,
+        order_id: Annotated[
+            int | None,
+            Field(ge=1, description="有填時一併檢查付款條件（例如未付訂金不能開始採購）"),
+        ] = None,
+    ) -> dict[str, Any]:
+        """檢查訂單狀態從 from_status 改成 to_status 合不合法：不能跳關、不能倒退。"""
+        with tool_scope(deps, ctx) as scope:
+            labels = order_service.STATUS_LABELS
+            if order_id is None:
+                allowed = order_service.can_transition(from_status, to_status)
+                reason = (
+                    "" if allowed else f"不能從「{labels[from_status]}」改成「{labels[to_status]}」"
+                )
+                return {"allowed": allowed, "reason": reason}
+
+            order = order_service.get_order(scope.db, scope.actor, order_id)
+            if order.status != from_status:
+                return {
+                    "allowed": False,
+                    "reason": (
+                        f"訂單目前是「{labels[order.status]}」，不是「{labels[from_status]}」"
+                    ),
+                }
+            allowed, reason = order_service.check_transition(order, to_status)
+            return {"allowed": allowed, "reason": reason}
+
+    @server.tool()
+    def write_audit_log(
+        ctx: Context,
+        agent: Annotated[
+            str, Field(min_length=1, max_length=40, description="被檢查的 Agent，例如 quote_agent")
+        ],
+        check_type: Annotated[
+            str, Field(min_length=1, max_length=50, description="例如 price_recomputed")
+        ],
+        passed: bool,
+        action_taken: Annotated[
+            str,
+            Field(min_length=1, max_length=20, description="例如 pass、retry、fallback、escalate"),
+        ],
+        original_output: Annotated[str, Field(max_length=20_000)] = "",
+        corrected_output: Annotated[str | None, Field(max_length=20_000)] = None,
+        detail: dict[str, Any] | None = None,
+        model: Annotated[str, Field(max_length=80)] = "",
+    ) -> dict[str, Any]:
+        """把一次檢查的結果寫進驗證日誌。使用者與對話編號由系統帶入。"""
+        with tool_scope(deps, ctx) as scope:
+            log = AuditLog(
+                session_id=scope.session_id,
+                user_id=scope.actor.id,
+                agent=agent,
+                check_type=check_type,
+                passed=passed,
+                original_output=original_output,
+                corrected_output=corrected_output,
+                action_taken=action_taken,
+                detail=detail or {},
+                model=model,
+            )
+            scope.db.add(log)
+            scope.db.commit()
+            return {"audit_log_id": log.id}
+
+    return server
+
+
+def main() -> None:
+    run(build_server(), get_settings().mcp_verify_port)
+
+
+if __name__ == "__main__":
+    main()

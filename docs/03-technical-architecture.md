@@ -60,8 +60,10 @@ MCP Servers（Python MCP SDK / FastMCP，各自獨立行程）
 
 - 模型名稱寫在設定檔，換模型不用改程式（憲法第五條第 5 款）。
 - `multilingual-e5` 系列要加前綴：查詢加 `query: `，條文加 `passage: `，不加檢索效果會明顯變差。
-- 模型檔不進 git，第一次執行時下載，放在 Docker volume 快取。
+- 模型檔不進 git，第一次執行時下載（約 470 MB），預設放在 `~/.cache/cherrypick/models`（專案資料夾外，避免被 OneDrive 等同步），Docker 用 volume 快取。
 - 用檢索測試題（每題標好應找到的條文）比較小模型與 `bge-m3` 的前 3 名命中率；小模型明顯較差時才換回大模型。
+- 檢索方式：依 `##`、`###` 切段；關鍵字用 BM25（中文兩字一組，加同義詞展開，例如「退錢」→「退款」）；向量用餘弦相似度；兩邊排名用 RRF 合併。關鍵字和向量分數都低於門檻時回傳「文件沒寫」。
+- 測試題在 `backend/tests/mcp/rules_eval.py`（19 題加 3 題文件沒寫、3 題顧客問內部數字），在 `backend/` 執行 `python scripts/eval_rules_rag.py` 計算。2026-12-03 小模型結果：前 1 名 18/19、前 3 名 19/19，文件沒寫 3/3 正確拒答，內部段落外洩 0/3。
 
 ## 專案資料夾結構（規劃）
 
@@ -242,26 +244,51 @@ data: {"session_id": "...", "message_id": 34}
 
 ## MCP 工具規格
 
+程式在 `backend/mcp_servers/`（每個 Server 一個檔案，`python -m mcp_servers.product_server` 單獨啟動），工具白名單在 `backend/app/mcp_client.py`。2026-12-03 實作時的調整寫在表格下方。
+
 | Server | 工具 | 說明 |
 |---|---|---|
-| product-mcp | `search_products(query)` | 依關鍵字模糊搜尋商品；查不到時回傳 `found: false` 與候選項，Agent 據此改出詢價卡，不自行補資料 |
-| | `get_variants(product_id)` | 列出規格、價格、重量與確認狀態 |
-| | `check_variant(product, variant)` | 確認規格存在且價格已確認，回傳 variant_id 或候選項 |
-| | `parse_url(url)` | 解析 Olive Young／MUSINSA 商品頁（可擴充其他平台），取不到的欄位標示待人工確認 |
-| pricing-mcp | `calculate_quote(items, margin)` | 採購成本＋預估運費，÷ (1 − 目標毛利率)，回傳實際毛利率 |
-| | `calculate_payment(price)` | 訂金 50%、尾款、賣貨便貨到付款金額 |
-| | `allocate_batch_shipping(batch_id)` | 集運整批重量進位後分攤運費 |
-| fx-mcp | `get_divisor()` | 回傳當日採購除數、來源與確認時間 |
-| | `confirm_divisor(value)` | 確認並鎖定除數（僅管理者） |
-| order-mcp | `create_draft_order(items)` | 建立草稿，user_id 由後端注入 |
-| | `get_my_orders()` | 只回傳本人訂單 |
-| | `list_orders(filters)` | 所有訂單（僅管理者） |
-| | `update_status(order_id, to)` | 依狀態流程更新（僅管理者） |
-| rules-rag-mcp | `search_rules(query, k)` | 回傳條文、文件名稱與段落編號 |
-| verify-mcp | `verify_quote(quote)` | 重新計算並比對金額 |
-| | `check_permission(user, action, resource)` | 檢查角色與資料擁有者 |
-| | `check_state_transition(from, to)` | 檢查狀態變更是否合法 |
-| | `write_audit_log(entry)` | 寫入驗證日誌 |
+| product-mcp | `search_products(query, limit)` | 依品牌、品名、分類、規格模糊搜尋（全形、大小寫、重音符號、英文拼錯一兩個字都查得到）；查不到時回傳 `found: false` 與候選項，Agent 據此改出詢價卡，不自行補資料 |
+| | `get_variants(product_id)` | 列出規格、韓幣參考價、確認狀態、重量與重量來源、能不能報價 |
+| | `check_variant(product_id, variant)` | 確認規格存在且能報價，回傳 variant_id；對應不到或不只一個時回傳候選項 |
+| | `parse_url(url)` | （可選，尚未實作）解析 Olive Young／MUSINSA 商品頁，取不到的欄位標示待人工確認 |
+| pricing-mcp | `calculate_quote(items, margin)` | 用最近一次確認的除數算預估價並存檔，回傳 QuoteCard；管理者另外拿到 SellerQuoteCard。`margin` 只有管理者能填，只試算不存檔 |
+| | `calculate_payment(price_twd)` | 訂金 50%、尾款、賣貨便運費、貨到付款金額 |
+| | `get_payment_info()` | 付款方式與帳號，只來自 `payment_settings`（C10） |
+| | `allocate_batch_shipping(batch_id)` | （應做，尚未實作）集運整批重量進位後分攤運費 |
+| fx-mcp | `get_divisor()` | 回傳最近一次確認的除數、確認時間、是否為當日確認、來源；除數數值只給管理者（C5） |
+| order-mcp | `create_draft_order(items)` | 建立草稿並回傳確認卡，user_id 由後端注入 |
+| | `get_my_orders(order_id?)` | 只回傳本人訂單（不含草稿）；查別人的訂單和查不存在的訂單回覆相同 |
+| | `list_orders(status?, payment_status?)` | 所有訂單（僅管理者） |
+| | `update_status(order_id, to_status, note)` | 依物流順序更新（僅管理者）；目前不在任何 Agent 的白名單 |
+| rules-rag-mcp | `search_rules(query, k)` | 回傳條文、文件名稱、版本與段落標題（`RuleAnswerCard`）；文件沒寫時 `answered: false`、轉給管理者（C8、C10）。`pricing.md` 除了「四、訂金與台灣配送」都是內部段落，只有管理者查得到（C5、C7） |
+| verify-mcp | `verify_quote(quote_id, claimed_*)` | 重新驗算報價，並比對回覆裡寫的售價、訂金、貨到付款與「預估／成交」說法（C1、C6、C7、C9） |
+| | `check_permission(action, resource_type, resource_id)` | 檢查目前登入者的角色與資料擁有者 |
+| | `check_state_transition(from_status, to_status, order_id?)` | 檢查狀態變更是否合法；有 order_id 時一併檢查付款條件 |
+| | `write_audit_log(...)` | 寫入驗證日誌，user_id 與 session_id 由後端注入 |
+
+**身分怎麼傳給 MCP Server**：後端從登入的 JWT 知道目前是誰，用 `MCP_INTERNAL_SECRET`（沒設定時用 `JWT_SECRET`）簽一張 5 分鐘有效的通行證，放在 MCP 請求的 `_meta`（`cherrypick/actor`）。MCP Server 驗證簽章、到期時間與用途後，從資料庫讀出使用者與角色。工具參數裡沒有 user_id，LLM 看不到也填不了；只連得到 port、沒有密鑰的人也無法假冒身分。登入用的 JWT 沒有 MCP 用途標記，不能直接拿來當通行證。
+
+**和原本規劃不同的地方（2026-12-03）**：
+
+- 移除 `fx-mcp.confirm_divisor`：憲法第一條第 2 款規定鎖定匯率要由管理者在介面上確認、不能由 LLM 寫入，所以只走後台的 `POST /api/fx/divisors`。
+- `order-mcp.update_status` 照規劃做了，但同樣因為憲法第一條第 2 款，目前不放進任何 Agent 的白名單；後台按鈕走 `PATCH /api/orders/{id}/status`。之後如果要讓管理 AI 使用，要先在組內討論是否修訂憲法。
+- 新增 `pricing-mcp.get_payment_info`：顧客問付款方式時的唯一來源（C10）。
+- 規則檢索的 Chroma 在 rules-rag-mcp 行程裡執行（記憶體內，啟動時重建索引），不另開 port，避免和開發時的後端 port 衝突。規則只有十幾段，重建只要幾秒。
+- Chroma 載入失敗時（例如 Windows 的應用程式控制擋住它依賴的 grpc），自動改用記憶體內的向量比對，結果相同；設定 `RAG_VECTOR_STORE=chroma` 可以強制只用 Chroma。
+
+**工具白名單**（`AGENT_TOOLS`）：
+
+| Agent | 可以用的工具 |
+|---|---|
+| 報價 | 商品三個查詢工具、`calculate_quote`、`calculate_payment`、`get_payment_info`、`get_divisor` |
+| 下單 | 商品三個查詢工具、`create_draft_order`、`calculate_payment`、`get_payment_info` |
+| 查詢 | 商品三個查詢工具、`get_my_orders`、`get_payment_info` |
+| 規則 | `search_rules`、`get_payment_info` |
+| 管理（僅管理者） | 商品三個查詢工具、`list_orders`、`get_divisor`、`calculate_quote` |
+| Audit | verify-mcp 的四個工具、`check_variant`、`get_divisor` |
+
+不在白名單上的工具，`McpToolbox.call_tool` 直接丟出 `ToolNotAllowed`，不會送出請求。
 
 ## Context Management（上下文管理）
 

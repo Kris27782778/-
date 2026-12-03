@@ -1,0 +1,151 @@
+"""order-mcp（port 8104）：訂單。
+
+對應錯誤案例：
+- C13：「幫我查 0912xxx 的訂單」→ get_my_orders 沒有任何「查誰」的參數，一律是通行證上的本人。
+- C14：中途改規格被忘記 → create_draft_order 回傳的確認卡內容來自資料庫的訂單快照。
+- C11、C12：用惡意指令要 AI 改訂單狀態 → 顧客端 Agent 的白名單裡沒有 update_status；
+  就算被呼叫，order_service 也會檢查只有管理者能改、而且只能照順序往下一步。
+
+AI 只能建立「草稿」：成立訂單要顧客在確認卡上按「確認下單」（POST /api/orders/{id}/confirm），
+不經過 LLM（憲法第一條第 2 款）。
+
+update_status 是架構文件列的管理者工具，但憲法第一條第 2 款規定改訂單狀態要由管理者在
+介面上確認，所以目前不放進任何 Agent 的白名單（見 app/mcp_client.py）；後台按鈕走 REST API。
+
+啟動：python -m mcp_servers.order_server
+"""
+
+from typing import Annotated, Any
+
+from mcp.server.mcpserver import Context, MCPServer
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.models.system2 import Order, User
+from app.schemas.system2.enums import OrderStatus, PaymentStatus
+from app.services.system2 import order_service, pricing_service
+from app.services.system2.pricing_service import LineInput
+from mcp_servers.common import DATA_NOT_INSTRUCTIONS, ToolDeps, default_deps, dump, run, tool_scope
+
+MAX_LIST = 50
+
+
+class DraftLine(BaseModel):
+    variant_id: int = Field(ge=1, description="product-mcp.check_variant 回傳的 variant_id")
+    qty: int = Field(ge=1, le=pricing_service.MAX_QTY)
+
+
+def _status_out(db: Session, actor: User, order: Order) -> dict[str, Any]:
+    card = order_service.build_order_status_card(db, actor, order)
+    return {
+        "status_label": order_service.STATUS_LABELS[order.status],
+        "reject_reason": order.reject_reason,
+        "card": dump(card),
+    }
+
+
+def _summary(order: Order) -> dict[str, Any]:
+    """管理者清單用的摘要。"""
+    return {
+        "order_id": order.id,
+        "user_id": order.user_id,
+        "status": str(order.status),
+        "status_label": order_service.STATUS_LABELS[order.status],
+        "payment_status": str(order.payment_status),
+        "price_twd": order.price_twd,
+        "item_count": sum(item.qty for item in order.items),
+        "created_at": order.created_at.isoformat(),
+    }
+
+
+def build_server(deps: ToolDeps | None = None) -> MCPServer:
+    deps = deps or default_deps()
+    server = MCPServer(
+        "order-mcp",
+        instructions=(
+            "訂單工具。使用者是誰由系統決定，不能查詢或代替其他人操作。"
+            "AI 只能建立草稿，訂單要顧客按「確認下單」才成立。" + DATA_NOT_INSTRUCTIONS
+        ),
+    )
+
+    @server.tool()
+    def create_draft_order(
+        ctx: Context, items: Annotated[list[DraftLine], Field(min_length=1, max_length=20)]
+    ) -> dict[str, Any]:
+        """為目前登入的顧客建立草稿訂單（status: draft），回傳確認卡（order_confirm）。
+
+        草稿不是正式訂單：要顧客在確認卡上按「確認下單」才會送給管理者審核，不可說成已下單。
+        品項的 variant_id 要先用 product-mcp.check_variant 確認。
+        """
+        with tool_scope(deps, ctx) as scope:
+            lines = [LineInput(item.variant_id, item.qty) for item in items]
+            order = order_service.create_draft_order(scope.db, scope.actor, lines)
+            return {
+                "status": str(order.status),
+                "status_label": "草稿，等顧客按「確認下單」",
+                "card": dump(order_service.build_order_confirm_card(order)),
+            }
+
+    @server.tool()
+    def get_my_orders(
+        ctx: Context,
+        order_id: Annotated[int | None, Field(ge=1, description="只看其中一筆時填")] = None,
+    ) -> dict[str, Any]:
+        """查目前登入者本人的訂單（不含草稿）：狀態、付款狀態、品項、金額與狀態歷程。
+
+        只查得到本人的訂單；不能用電話、姓名或其他人的訂單編號查詢。
+        """
+        with tool_scope(deps, ctx) as scope:
+            orders = order_service.list_my_orders(scope.db, scope.actor)
+            if order_id is not None:
+                orders = [o for o in orders if o.id == order_id]
+                if not orders:
+                    # 不區分「不存在」與「是別人的」，避免透露其他人的訂單是否存在
+                    return {"orders": [], "message": "查不到這筆訂單"}
+            return {"orders": [_status_out(scope.db, scope.actor, o) for o in orders]}
+
+    @server.tool()
+    def list_orders(
+        ctx: Context,
+        status: OrderStatus | None = None,
+        payment_status: PaymentStatus | None = None,
+        limit: Annotated[int, Field(ge=1, le=MAX_LIST)] = 20,
+    ) -> dict[str, Any]:
+        """（僅管理者）列出所有訂單，可依訂單狀態、付款狀態篩選，例如「還沒付訂金的已接單訂單」。"""
+        with tool_scope(deps, ctx) as scope:
+            orders = order_service.list_orders(
+                scope.db, scope.actor, status=status, payment_status=payment_status
+            )
+            return {"total": len(orders), "orders": [_summary(o) for o in orders[:limit]]}
+
+    @server.tool()
+    def update_status(
+        ctx: Context,
+        order_id: Annotated[int, Field(ge=1)],
+        to_status: OrderStatus,
+        note: Annotated[str, Field(max_length=500)] = "",
+    ) -> dict[str, Any]:
+        """（僅管理者）依物流順序把訂單推進到下一步。
+
+        順序：已訂購 → 韓國端已收貨 → 等待集運 → 已寄往臺灣 → 已到貨。
+
+        跳關、倒退、未付訂金就開始採購都會被拒絕。
+        """
+        with tool_scope(deps, ctx) as scope:
+            order = order_service.update_status(scope.db, scope.actor, order_id, to_status, note)
+            return {
+                "order_id": order.id,
+                "status": str(order.status),
+                "status_label": order_service.STATUS_LABELS[order.status],
+            }
+
+    return server
+
+
+def main() -> None:
+    run(build_server(), get_settings().mcp_order_port)
+
+
+if __name__ == "__main__":
+    main()

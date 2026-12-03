@@ -25,3 +25,7 @@ Thumbs.db
 # System 2 上傳的匯款截圖（seed/ 是 Demo 用的假截圖，要進 git）
 backend/data/uploads/*
 !backend/data/uploads/seed/
+
+# System 2 規則檢索：embedding 模型檔（第一次執行時下載）與 Chroma 索引，都可以重建
+backend/data/models/
+backend/data/chroma/
