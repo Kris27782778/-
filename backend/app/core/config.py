@@ -91,6 +91,34 @@ class Settings(BaseSettings):
 
     cors_origins: list[str] = ["http://localhost:3000"]
 
+    # ── System 2：MCP Server（工作包 C）──
+    # 後端呼叫 MCP 工具時，把「目前是誰」簽成短時效的通行證放在 _meta 傳過去，LLM 看不到也填不了。
+    # 沒設定時沿用 JWT_SECRET；兩個都沒設定時 MCP Server 拒絕啟動（各行程的隨機密鑰對不起來）
+    mcp_internal_secret: str = ""
+    mcp_token_ttl_seconds: int = 300
+    mcp_host: str = "127.0.0.1"
+    mcp_product_port: int = 8101
+    mcp_pricing_port: int = 8102
+    mcp_fx_port: int = 8103
+    mcp_order_port: int = 8104
+    mcp_rules_port: int = 8105
+    mcp_verify_port: int = 8106
+
+    # ── System 2：規則檢索（rules-rag-mcp）──
+    # 小型多語言 embedding 模型用 ONNX Runtime 執行、不裝 PyTorch（2026-12-03 組內決定）
+    rag_documents: list[str] = ["rules.md", "pricing.md"]  # 在 backend/data/ 裡
+    rag_embedding_model: str = "intfloat/multilingual-e5-small"  # Hugging Face 上的名稱
+    rag_onnx_file: str = "onnx/model.onnx"
+    rag_tokenizer_file: str = "onnx/tokenizer.json"
+    rag_pooling: Literal["mean", "cls"] = "mean"  # e5 用 mean；bge 系列用 cls
+    # multilingual-e5 系列一定要加前綴，不加檢索效果會明顯變差
+    rag_query_prefix: str = "query: "
+    rag_passage_prefix: str = "passage: "
+    # 模型檔第一次執行時下載到這裡。預設放在專案外，避免進 git 或被 OneDrive 等同步上傳
+    rag_model_dir: Path = Path.home() / ".cache" / "cherrypick" / "models"
+    # auto：Chroma 能載入就用，不能（例如 Windows 應用程式控制擋住 grpc）就改用記憶體內比對
+    rag_vector_store: Literal["auto", "chroma", "memory"] = "auto"
+
     @field_validator(
         "llm_coordinator_model",
         "llm_coordinator_fallback",

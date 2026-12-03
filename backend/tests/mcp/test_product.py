@@ -1,0 +1,142 @@
+"""product-mcp：模糊搜尋（System 1 有 20/40 查不到）、規格檢查（C2）、重量標示（C3）。"""
+
+import pytest
+
+from app.models.system2 import ProductVariant
+from app.schemas.system2.enums import ShippingClass
+from app.services.system2 import product_service
+from app.services.system2.product_service import VariantInput
+from mcp_servers.product_server import match_score, normalize
+from tests.mcp.conftest import McpEnv, data, error
+
+pytestmark = pytest.mark.anyio
+
+
+async def search(env: McpEnv, query: str) -> dict:
+    return data(await env.call("product", "search_products", {"query": query}, as_user=env.an))
+
+
+# ── 搜尋 ──
+
+
+@pytest.mark.parametrize(
+    ("query", "expected_brand", "expected_name_part"),
+    [
+        ("MUCENT 背心", "MUCENT", "背心"),
+        ("mucent背心", "MUCENT", "背心"),  # 沒有空格、大小寫不同
+        ("ＭＵＣＥＮＴ 外套", "MUCENT", "外套"),  # 全形
+        ("mucnet 外套", "MUCENT", "外套"),  # 品牌拼錯
+        ("Kerastase", "Kérastase", "護髮"),  # 沒打重音符號
+        ("rom&nd 唇釉", "rom&nd", "唇釉"),
+        ("唇釉 05", "rom&nd", "唇釉"),  # 品名加規格
+    ],
+)
+async def test_search_finds_product(
+    env: McpEnv, query: str, expected_brand: str, expected_name_part: str
+) -> None:
+    result = await search(env, query)
+    assert result["found"] is True
+    top = result["products"][0]
+    assert top["brand"] == expected_brand
+    assert expected_name_part in top["name"]
+    assert top["source_url"].startswith("http")  # 憲法第三條第 6 款：標明來源
+    assert top["checked_at"]
+
+
+async def test_search_not_found_returns_no_made_up_product(env: McpEnv) -> None:
+    result = await search(env, "Olive Young 防曬乳")
+    assert result["found"] is False
+    assert "products" not in result
+    assert "詢價" in result["message"]
+
+
+async def test_new_product_is_searchable_immediately(env: McpEnv) -> None:
+    product_service.create_product(
+        env.db,
+        env.seller,
+        name="Round Lab 獨島防曬乳",
+        brand="Round Lab",
+        platform="Olive Young",
+        category="韓國美妝／防曬",
+        shipping_class=ShippingClass.BEAUTY,
+        source_url="https://global.oliveyoung.com/product/detail?prdtNo=TEST",
+        variants=[VariantInput(spec="50ml", price_krw=19000, weight_g=80, price_verified=True)],
+    )
+    result = await search(env, "防曬乳")
+    assert result["found"] is True
+    assert result["products"][0]["brand"] == "Round Lab"
+
+
+async def test_search_rejects_empty_query(env: McpEnv) -> None:
+    result = await env.call("product", "search_products", {"query": ""}, as_user=env.an)
+    error(result)
+
+
+def test_match_score_basics() -> None:
+    assert normalize("Kérastase") == "kerastase"
+    assert match_score("MUCENT 背心", "MUCENT Dyon 金屬愛心 Logo 無袖背心") == 1.0
+    assert match_score("防曬乳", "MUCENT Dyon 金屬愛心 Logo 無袖背心") == 0.0
+
+
+# ── 規格 ──
+
+
+async def test_get_variants_marks_estimated_weight_and_unverified_price(env: McpEnv) -> None:
+    product_id = (await search(env, "Kerastase"))["products"][0]["product_id"]
+    result = data(
+        await env.call("product", "get_variants", {"product_id": product_id}, as_user=env.an)
+    )
+    by_spec = {v["spec"]: v for v in result["variants"]}
+    genesis = by_spec["[單品] Genesis 熱活髮乳 150ml"]
+    assert genesis["quotable"] is True
+    assert genesis["weight_is_estimated"] is True  # C3：估算要照實標示
+    assert genesis["weight_source"]
+    ciment = by_spec["[單品] Ciment 熱活髮乳 150ml"]
+    assert ciment["price_verified"] is False
+    assert ciment["quotable"] is False
+    assert "確認" in ciment["not_quotable_reason"]
+
+
+async def test_get_variants_unknown_product(env: McpEnv) -> None:
+    result = await env.call("product", "get_variants", {"product_id": 999}, as_user=env.an)
+    assert "not_found" in error(result)
+
+
+async def check(env: McpEnv, product_index: int, variant: str) -> dict:
+    product_id = env.db.get(ProductVariant, env.v[product_index][0]).product_id
+    return data(
+        await env.call(
+            "product",
+            "check_variant",
+            {"product_id": product_id, "variant": variant},
+            as_user=env.an,
+        )
+    )
+
+
+async def test_check_variant_exists(env: McpEnv) -> None:
+    result = await check(env, 0, "black")
+    assert result["exists"] is True
+    assert result["variant_id"] == env.v[0][0]
+    assert result["quotable"] is True
+
+
+async def test_check_variant_by_shade_number(env: McpEnv) -> None:
+    result = await check(env, 2, "05號")
+    assert result["exists"] is True
+    assert result["spec"] == "05 Jujube"
+
+
+async def test_check_variant_that_does_not_exist(env: McpEnv) -> None:
+    """C2：不存在的色號不能被當成存在，要回傳候選讓 AI 反問。"""
+    result = await check(env, 0, "Purple")
+    assert result["exists"] is False
+    assert result["ambiguous"] is False
+    assert "Black / FREE" in result["candidates"]
+
+
+async def test_check_variant_ambiguous(env: McpEnv) -> None:
+    result = await check(env, 2, "酷洛米組")
+    assert result["exists"] is False
+    assert result["ambiguous"] is True
+    assert len(result["candidates"]) == 2

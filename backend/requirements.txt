@@ -11,6 +11,14 @@ alembic==1.20.1
 PyJWT==2.15.1
 # System 2 上傳匯款截圖（FastAPI 處理 multipart/form-data 需要）
 python-multipart==0.0.34
+# System 2 的 6 個 MCP Server 與 Client（官方 Python MCP SDK）
+mcp==2.3.0
+# System 2 規則檢索（rules-rag-mcp）：小型 embedding 模型用 ONNX 執行，不裝 PyTorch
+chromadb==1.5.9
+onnxruntime==1.32.0
+tokenizers==0.23.3
+huggingface_hub==2.5.0
+numpy==2.5.5
 
 # 開發工具
 pytest==9.1.1

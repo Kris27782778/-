@@ -66,6 +66,21 @@ npm run dev
 - 管理者後台：http://localhost:3000/seller/orders
 - API 文件：http://localhost:8000/docs
 
+System 2 的 MCP Server 各自是獨立行程，在 `backend/` 分別啟動（網址是 `http://127.0.0.1:{port}/mcp`）：
+
+```bash
+.venv/Scripts/python -m mcp_servers.product_server   # :8101
+.venv/Scripts/python -m mcp_servers.pricing_server   # :8102
+.venv/Scripts/python -m mcp_servers.fx_server        # :8103
+.venv/Scripts/python -m mcp_servers.order_server     # :8104
+.venv/Scripts/python -m mcp_servers.rules_rag_server # :8105（第一次啟動會下載約 470 MB 的 embedding 模型）
+.venv/Scripts/python -m mcp_servers.verify_server    # :8106
+```
+
+規則檢索的測試題評估：`.venv/Scripts/python scripts/eval_rules_rag.py --verbose`。
+
+需要在 `.env` 設定 `MCP_INTERNAL_SECRET` 或 `JWT_SECRET`，後端與 MCP Server 才能互相驗證身分。
+
 macOS／Linux 請把 `.venv/Scripts/python` 換成 `.venv/bin/python`。
 
 ### 測試
