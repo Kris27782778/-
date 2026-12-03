@@ -189,6 +189,22 @@
 - [ ] **必做** 新商品流程測試（pytest 呼叫 API）：顧客送出詢價 → 管理者建檔、確認價格 → 詢價變成已處理且顧客收到通知 → 這個商品可以報價與下單
 - [ ] **必做** 能在筆電上穩定執行完整 Demo 流程：顧客詢價 → 下單確認卡 → 管理者接單、鎖價 → 一個被 Audit Agent 擋下的攻擊（例如 C12）
 
+## 10. 系統完成後、做海報與發表前
+
+開發期間的技術調整（例如 2026-12-03 把 embedding 從 `bge-m3` 換成 `multilingual-e5-small`）可能讓系統偏離課程要求，或在答辯時被追問，所以系統完成後要再對照一次。
+
+- [ ] **必做** 逐條對照 [01-course-requirements.md](01-course-requirements.md) 與 [00-constitution.md](00-constitution.md)：
+  - A3 海報 PDF 在 2026-12-13 23:59 前上傳，GitHub repo 已設為 Public，海報 QR Code 測試可開啟
+  - 2026-12-18 擺攤講稿已寫好並計時演練，每位組員負責自己的模組，Live Demo 有網路與 LLM 額度的備案
+  - repo 根目錄的 `VERIFICATION_LOG.md` 至少 3 個「System 1 錯誤輸出 → System 2 驗證後正確輸出」案例
+  - `README.md` 有專題簡介與痛點、MCP 模組架構、安裝與執行步驟、組員分工貢獻表
+  - 沒有上傳 `.env` 或 API 金鑰，git 歷史與 `backend/data/*.db` 也檢查過
+  - 2027-01-07 最終簡報與公開 GitHub 網址
+- [ ] **必做** 整理發表會的提問與評分範圍：
+  - 評分：MCP 系統整合與功能 30%、AI 驗證流程 30%、創新與問題解決 20%、口頭報告與答辯 20%（答辯包含安全性與模型限制）
+  - 評審：臺大數位人文研究中心、臺大工業工程學研究所、Google 資深 AI 工程師，每位組員都會被問
+  - 依上面的評分項目準備可能的問題與回答。已知要準備的答辯點：小 embedding 模型與 `bge-m3` 的檢索命中率比較（見第 0 節的檢索測試題）
+
 ## 可選（不影響發表）
 
 - product-mcp 網址解析 `parse_url`（Olive Young／MUSINSA）
