@@ -463,7 +463,7 @@ pre.code{background:var(--surface);border:1px solid var(--line);border-radius:8p
     <tr><td>Agent</td><td>LangGraph（或 OpenAI Agents SDK、Claude Agent SDK）</td><td>多代理流程與狀態控制</td></tr>
     <tr><td>MCP</td><td>官方 Python MCP SDK（FastMCP）</td><td>實作 6 個 MCP Server 與 Client</td></tr>
     <tr><td>資料庫</td><td>PostgreSQL（開發可先用 SQLite）</td><td>業務資料、對話、驗證日誌</td></tr>
-    <tr><td>RAG</td><td>Chroma、embedding 模型</td><td>規則文件檢索</td></tr>
+    <tr><td>RAG</td><td>Chroma、本機小型多語言 embedding 模型（ONNX，不裝 PyTorch）、關鍵字比對</td><td>規則文件檢索</td></tr>
     <tr><td>測試</td><td>pytest、Playwright（選用）</td><td>單元測試、驗證案例、端對端測試</td></tr>
     <tr><td>部署</td><td>Docker Compose</td><td>一行指令啟動全部服務，方便 Demo</td></tr>
   </table></div>

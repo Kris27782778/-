@@ -293,7 +293,7 @@ D 聊天串流 ───────▶ E 的聊天頁要接收 AI 的文字與�
       <td>顧客端的 AI 拿不到改狀態的工具（C11、C12、C13、C14）。</td>
       <td><span class="tag must">必做</span></td></tr>
   <tr><td>規則檢索<span class="sub muted small"><code>rules-rag-mcp</code></span></td>
-      <td>從代購規則文件找出相關條文，附上文件名稱和段落編號。用 Chroma 加本機 embedding 模型，搭配關鍵字比對。</td>
+      <td>從代購規則文件找出相關條文，附上文件名稱和段落編號。用 Chroma 加本機小型 embedding 模型（<code>intfloat/multilingual-e5-small</code>，用 ONNX Runtime 執行，<strong>不裝 PyTorch、不用 <code>bge-m3</code></strong>，下載合計不到 1 GB），搭配關鍵字比對。e5 模型的查詢要加 <code>query: </code>、條文要加 <code>passage: </code> 前綴。</td>
       <td>問「可以退款嗎」會回傳對應條文與出處；文件沒寫的就回傳找不到（C8、C10）。</td>
       <td><span class="tag must">必做</span></td></tr>
   <tr><td>驗證工具<span class="sub muted small"><code>verify-mcp</code></span></td>

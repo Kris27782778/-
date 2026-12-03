@@ -52,9 +52,16 @@ MCP Servers（Python MCP SDK / FastMCP，各自獨立行程）
 | Agent | LangGraph | 多代理流程、會話狀態保存（checkpoint）、人工確認處暫停（interrupt） |
 | MCP | 官方 Python MCP SDK（FastMCP） | 6 個 MCP Server 與 Client |
 | 資料庫 | SQLite（Demo）／PostgreSQL（正式環境），以 `DATABASE_URL` 切換，不用改程式 | 業務資料、對話、驗證日誌 |
-| RAG | Chroma、本機多語言 embedding 模型（例如 `BAAI/bge-m3`），加關鍵字比對做混合檢索 | 規則文件檢索 |
+| RAG | Chroma、本機多語言小型 embedding 模型（預設 `intfloat/multilingual-e5-small`），用 ONNX Runtime 執行、不裝 PyTorch，加關鍵字比對做混合檢索 | 規則文件檢索 |
 | 測試 | pytest、Playwright（選用） | 單元測試、驗證案例、端對端測試 |
 | 部署 | Docker Compose | 一行指令啟動全部服務 |
+
+**Embedding 模型的選擇（2026-12-03）**：規則文件只有幾十段，用小模型就夠了，再加上關鍵字比對補足精確字詞。原本舉例的 `BAAI/bge-m3` 模型檔約 2 GB，還要裝 `sentence-transformers` 與 PyTorch（數百 MB 到 2 GB 以上），每台電腦與 Docker image 都要下載好幾 GB；改用小模型加 ONNX 後，chromadb 加模型合計不到 1 GB。實作注意：
+
+- 模型名稱寫在設定檔，換模型不用改程式（憲法第五條第 5 款）。
+- `multilingual-e5` 系列要加前綴：查詢加 `query: `，條文加 `passage: `，不加檢索效果會明顯變差。
+- 模型檔不進 git，第一次執行時下載，放在 Docker volume 快取。
+- 用檢索測試題（每題標好應找到的條文）比較小模型與 `bge-m3` 的前 3 名命中率；小模型明顯較差時才換回大模型。
 
 ## 專案資料夾結構（規劃）
 
