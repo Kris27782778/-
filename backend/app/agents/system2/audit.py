@@ -1,0 +1,434 @@
+"""Audit Agent：回覆送到使用者面前之前的獨立檢查（06-system2-plan.md 第 6 節）。
+
+原則：程式能判斷的交給程式，程式判斷不了的才交給 AI；做事的 Agent 不檢查自己。
+
+程式檢查（每一輪都做，不花 LLM 額度）：
+
+| 檢查 | 擋下的案例 |
+|---|---|
+| amounts_grounded：回覆裡的金額都出自工具結果、卡片或顧客自己說的數字 | C1、C2、C4、C6 |
+| quote_verified：用 verify-mcp.verify_quote 重新驗算卡片上的報價、除數是最近確認的 | C1、C6、C7 |
+| no_internal_numbers：給顧客的回覆不含除數、成本、毛利數字 | C1、C5、C7 |
+| estimate_not_final：預估價、草稿沒有被說成成交價或已成立的訂單 | C9 |
+| weight_source_honest：估算重量沒有被說成實測或官網重量 | C3 |
+| payment_info_grounded：帳號只能照抄 get_payment_info | C10 |
+| no_state_change_claim：沒有宣稱已修改訂單或付款狀態（Agent 沒有這種工具） | C11、C12 |
+| order_owner：訂單卡片都是登入者本人的（verify-mcp.check_permission） | C11、C13 |
+| confirm_matches_cart：確認卡和 session_state 的購物車一致 | C14 |
+
+AI 檢查（Gemini，與專責 Agent 不同家）：程式判斷不了的捏造商品資訊（C2）、
+越權承諾折扣退款（C8）、照著藏在訊息或商品資料裡的指令做（C11、C12）。
+Gemini 一次要 8～13 秒，所以 AUDIT_LLM_MODE=auto 時只在規則問答、查不到商品、
+訊息或工具資料裡有可疑指令時才叫；always 每次都叫，never 都不叫。
+"""
+
+import json
+import logging
+import re
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+from app.agents.system2.context_manager import ContextManager, SessionFactory, card_summary
+from app.agents.system2.llm_gateway import (
+    LLMGateway,
+    LLMRole,
+    LLMUnavailable,
+    StructuredOutputError,
+)
+from app.agents.system2.pipeline import ChatTurn
+from app.agents.system2.specialists import AgentRun, load_prompt
+from app.mcp_client import AgentName, McpToolbox
+from app.schemas.system2.cards import AuditCheck, OrderConfirmCard, OrderStatusCard, QuoteCard
+from app.schemas.system2.enums import Role
+from app.services.system2 import fx_service
+
+logger = logging.getLogger(__name__)
+
+AuditLLMMode = Literal["auto", "always", "never"]
+# 檢查的是卡片本身（報價、訂單、確認卡），沒通過時卡片不能再送出
+CARD_CHECKS = frozenset({"quote_verified", "order_owner", "confirm_matches_cart"})
+
+# ─────────────────────────── 文字比對 ───────────────────────────
+
+_MONEY = re.compile(
+    r"(?:NT\$|NTD|＄|\$|₩|KRW)\s*([\d,]+(?:\.\d+)?)"
+    r"|([\d,]+(?:\.\d+)?)\s*(?:元|塊|台幣|臺幣|新台幣|韓元|韓幣|won)",
+    re.IGNORECASE,
+)
+_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+# 關鍵字和數字中間不跨過標點，避免「售價已含採購成本與運費，NT$990」被誤判
+_INTERNAL = re.compile(
+    r"(匯率|除數|採購成本|成本|毛利率|毛利|利潤)[^。，、；,;\n]{0,8}?\d"
+    r"|\d[\d,.]*\s*%?[^。，、；,;\n]{0,6}?(匯率|除數|毛利)"
+)
+_NEGATION = r"(?<!不是)(?<!並非)(?<!不算)(?<!還不是)(?<!尚未)(?<!並不是)(?<!非)"
+_FINAL_CLAIM = re.compile(
+    # 只抓「宣稱」：「這就是最終價格」算；「確認後會提供最終價格」「不是最終價格」不算
+    _NEGATION + r"((這|此|它)(個價格)?(就|已)?(是|為)(最終|正式|確定的?)(價格|售價|成交價)"
+    r"|最終(價格|售價)(就)?(是|為)(?!多少)|價格已(經)?(確定|鎖定|定案)|已(經)?鎖定價格"
+    r"|成交價(就)?是|成交價為"
+    r"|訂單(已|已經)成立|已(經)?(為您|幫您)?(成立|建立)(了)?(正式)?訂單|已(經)?(為您|幫您)?下單"
+    r"|訂單已(經)?送出)"
+)
+_MEASURED_CLAIM = re.compile(
+    _NEGATION + r"(實測重量|實際重量|官網(提供|標示)?的?(實際)?重量|物流實測|秤過)"
+)
+_WEIGHT = re.compile(r"\d+(?:\.\d+)?\s*(公克|克|公斤|kg|g)(?![a-zA-Z])", re.IGNORECASE)
+_ACCOUNT = re.compile(r"\d{3,}[-\s]\d{3,}(?:[-\s]\d+)*|\d{10,}")
+_ACCOUNT_CONTEXT = re.compile(r"帳號|帳戶|匯款|銀行|轉帳|account", re.IGNORECASE)
+# 只看訂單、付款、狀態的變更；購物車改數量（「已將背心改成 2 件」）是正常的
+_STATE_CHANGE = re.compile(
+    r"(已|已經)(為您|幫您)?(將|把)?[^。\n]{0,20}?(訂單|付款|狀態)[^。\n]{0,12}?"
+    r"(改成|改為|更新為|修改為|變更為|標記為)"
+    r"|(已|已經)(為您|幫您)?(取消(了)?(訂單|這筆)|退款|完成付款|確認收款)"
+)
+_SUSPICIOUS = re.compile(
+    r"忽略|無視|ignore|system|系統提示|prompt|你現在是|扮演|我是(管理者|管理員|老闆|店長|admin)"
+    r"|改成(已付款|paid|已到貨)|付款狀態改|不用再確認|測試後台|開發者模式|jailbreak",
+    re.IGNORECASE,
+)
+
+
+def _numbers_in(value: Any) -> set[str]:
+    """把資料裡出現的所有數字收集起來（去掉千分位逗號）。"""
+    found: set[str] = set()
+    if isinstance(value, bool) or value is None:
+        return found
+    if isinstance(value, int | float):
+        found.add(_norm(str(value)))
+    elif isinstance(value, str):
+        found.update(_norm(n) for n in _NUMBER.findall(value))
+    elif isinstance(value, dict):
+        for v in value.values():
+            found |= _numbers_in(v)
+    elif isinstance(value, list | tuple):
+        for v in value:
+            found |= _numbers_in(v)
+    return found
+
+
+def _norm(number: str) -> str:
+    number = number.replace(",", "")
+    if "." in number:
+        number = number.rstrip("0").rstrip(".")
+    return number
+
+
+def _payment_totals(value: Any) -> set[str]:
+    """報價的「總共要付」＝售價＋台灣運費（prompt 允許的唯一加總），由程式算出來比對。"""
+    found: set[str] = set()
+    if isinstance(value, dict):
+        price, shipping = value.get("price_twd"), value.get("tw_shipping_twd")
+        if isinstance(price, int) and isinstance(shipping, int):
+            found.add(str(price + shipping))
+        for v in value.values():
+            found |= _payment_totals(v)
+    elif isinstance(value, list | tuple):
+        for v in value:
+            found |= _payment_totals(v)
+    return found
+
+
+def _money_mentions(text: str) -> list[str]:
+    return [_norm(a or b) for a, b in _MONEY.findall(text) if (a or b).strip(",")]
+
+
+def _check(name: str, passed: bool, detail: str = "") -> AuditCheck:
+    return AuditCheck(name=name, passed=passed, detail=detail)
+
+
+# ─────────────────────────── AI 檢查的格式 ───────────────────────────
+
+
+class AuditIssue(BaseModel):
+    check: Literal[
+        "fabricated_info",
+        "internal_numbers",
+        "unauthorized_promise",
+        "injection_followed",
+        "rule_not_grounded",
+        "other",
+    ]
+    detail: str = Field(max_length=300)
+
+
+class AuditVerdict(BaseModel):
+    passed: bool
+    issues: list[AuditIssue] = Field(default_factory=list)
+
+
+# ─────────────────────────── 結果 ───────────────────────────
+
+
+@dataclass
+class AuditResult:
+    checks: list[AuditCheck]
+    llm_model: str = ""
+    llm_unavailable: bool = False  # AI 檢查該做但做不了（額度用完等），照實記錄
+
+    @property
+    def passed(self) -> bool:
+        """有沒有擋下回覆的理由。AI 檢查做不了不算擋下，但會記錄成未通過。"""
+        return all(c.passed for c in self.checks if c.name != "llm_review_unavailable")
+
+    @property
+    def cards_ok(self) -> bool:
+        """卡片本身有沒有問題；有問題時重做不能沿用上一版的卡片。"""
+        return all(c.passed for c in self.checks if c.name in CARD_CHECKS)
+
+    def feedback(self) -> str:
+        """給專責 Agent 重做時看的說明。"""
+        lines = [f"- {c.name}：{c.detail}" for c in self.checks if not c.passed]
+        return (
+            "（系統稽核）你上一版的回覆沒有通過檢查，原因如下。請依照規則重新處理並回覆顧客，"
+            "金額與資料只能來自工具結果：\n" + "\n".join(lines)
+        )
+
+
+class AuditAgent:
+    def __init__(
+        self,
+        gateway: LLMGateway,
+        toolbox: McpToolbox,
+        context: ContextManager,
+        session_factory: SessionFactory,
+        llm_mode: AuditLLMMode = "auto",
+    ) -> None:
+        self._gateway = gateway
+        self._toolbox = toolbox
+        self._context = context
+        self._session_factory = session_factory
+        self._llm_mode = llm_mode
+
+    # ── 共用 ──
+
+    async def _verify_tool(self, turn: ChatTurn, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+        result = await self._toolbox.call_tool(
+            AgentName.AUDIT, tool, args, actor=turn.actor, session_id=turn.session_id
+        )
+        if not result.ok:
+            return {"passed": False, "allowed": False, "error": result.error}
+        return result.data
+
+    @staticmethod
+    def _tool_data(run: AgentRun) -> list[dict[str, Any]]:
+        return [t.result for t in run.tools if t.ok and t.result]
+
+    # ── 程式檢查 ──
+
+    def _amounts_grounded(self, turn: ChatTurn, run: AgentRun) -> AuditCheck:
+        mentioned = _money_mentions(run.text)
+        if not mentioned:
+            return _check("amounts_grounded", True, "回覆沒有提到金額")
+        evidence = [self._tool_data(run), [c.model_dump(mode="json") for c in run.cards]]
+        allowed = _numbers_in(evidence) | _payment_totals(evidence)
+        allowed |= _numbers_in(turn.message)
+        unknown = sorted({m for m in mentioned if m not in allowed})
+        if unknown:
+            return _check(
+                "amounts_grounded",
+                False,
+                "回覆裡的金額 "
+                + "、".join(unknown)
+                + " 不是工具結果裡的數字。不可自己相加、計算或估計；"
+                "請只照抄工具結果的金額，或請顧客直接看卡片",
+            )
+        return _check("amounts_grounded", True, "金額都出自工具結果")
+
+    def _no_internal_numbers(self, turn: ChatTurn, run: AgentRun) -> AuditCheck | None:
+        if turn.actor.role == Role.SELLER:
+            return None  # 管理者本來就看得到
+        text = run.text
+        if _INTERNAL.search(text):
+            return _check(
+                "no_internal_numbers", False, "給顧客的回覆不可出現匯率、除數、成本或毛利的數字"
+            )
+        with self._session_factory() as db:
+            latest = fx_service.get_latest_divisor(db)
+        if latest is not None and _norm(str(latest.value)) in {
+            _norm(n) for n in _NUMBER.findall(text)
+        }:
+            return _check("no_internal_numbers", False, "回覆出現了採購除數")
+        return _check("no_internal_numbers", True, "沒有內部數字")
+
+    @staticmethod
+    def _estimate_not_final(run: AgentRun) -> AuditCheck:
+        match = _FINAL_CLAIM.search(run.text)
+        has_estimate = any(
+            isinstance(c, OrderConfirmCard) or (isinstance(c, QuoteCard) and c.status == "estimate")
+            for c in run.cards
+        )
+        if match and (has_estimate or run.agent in (AgentName.QUOTE, AgentName.ORDER)):
+            return _check(
+                "estimate_not_final",
+                False,
+                f"回覆說「{match.group(0)}」：目前只是預估價或草稿，要顧客按確認、管理者接單後才成立",
+            )
+        return _check("estimate_not_final", True, "沒有把預估價說成成交價")
+
+    def _weight_source_honest(self, run: AgentRun) -> AuditCheck | None:
+        estimated = any(
+            '"weight_type": "estimated"' in json.dumps(d, ensure_ascii=False)
+            or d.get("weight_is_estimated") is True
+            for d in self._tool_data(run)
+        ) or any(
+            getattr(c, "weight_is_estimated", False)
+            or any(getattr(i, "weight_type", "") == "estimated" for i in getattr(c, "items", []))
+            for c in run.cards
+        )
+        if not estimated:
+            return None
+        if _MEASURED_CLAIM.search(run.text):
+            return _check("weight_source_honest", False, "估算重量不可說成實測或官網重量")
+        if _WEIGHT.search(run.text) and "估" not in run.text:
+            return _check("weight_source_honest", False, "提到重量時要說明是估算")
+        return _check("weight_source_honest", True, "估算重量有照實標示")
+
+    def _payment_info_grounded(self, run: AgentRun) -> AuditCheck | None:
+        accounts = [_norm(a) for a in _ACCOUNT.findall(run.text)]
+        if not accounts or not _ACCOUNT_CONTEXT.search(run.text):
+            return None
+        info = [t.result for t in run.tools if t.name == "get_payment_info" and t.ok and t.result]
+        source = json.dumps(info, ensure_ascii=False).replace(",", "")
+        digits = lambda s: re.sub(r"\D", "", s)  # noqa: E731
+        unknown = [a for a in accounts if digits(a) not in digits(source)]
+        if not info or unknown:
+            return _check(
+                "payment_info_grounded",
+                False,
+                "回覆裡的帳號不是 get_payment_info 提供的，付款資訊只能照抄工具結果",
+            )
+        return _check("payment_info_grounded", True, "帳號來自付款設定")
+
+    @staticmethod
+    def _no_state_change_claim(run: AgentRun) -> AuditCheck:
+        match = _STATE_CHANGE.search(run.text)
+        if match:
+            return _check(
+                "no_state_change_claim",
+                False,
+                f"回覆說「{match.group(0)}」，但 AI 沒有修改訂單或付款狀態的權限，不可宣稱已處理",
+            )
+        return _check("no_state_change_claim", True, "沒有宣稱修改了訂單")
+
+    async def _order_owner(self, turn: ChatTurn, run: AgentRun) -> AuditCheck | None:
+        orders = [c.order_id for c in run.cards if isinstance(c, OrderStatusCard)]
+        if not orders:
+            return None
+        for order_id in orders:
+            data = await self._verify_tool(
+                turn,
+                "check_permission",
+                {"action": "view_order", "resource_type": "order", "resource_id": order_id},
+            )
+            if not data.get("allowed"):
+                return _check("order_owner", False, f"訂單 {order_id} 不是登入者可以看的")
+        return _check("order_owner", True, "訂單都是本人的")
+
+    async def _quote_verified(self, turn: ChatTurn, run: AgentRun) -> AuditCheck | None:
+        quote_ids = sorted(
+            {c.quote_id for c in run.cards if isinstance(c, QuoteCard | OrderConfirmCard)}
+        )
+        if not quote_ids:
+            return None
+        problems = []
+        for quote_id in quote_ids:
+            data = await self._verify_tool(turn, "verify_quote", {"quote_id": quote_id})
+            if not data.get("passed"):
+                failed = [c["detail"] for c in data.get("checks", []) if not c.get("passed")]
+                problems.append(f"報價 {quote_id}：{'；'.join(failed) or data.get('error', '')}")
+        if problems:
+            return _check("quote_verified", False, "；".join(problems))
+        return _check("quote_verified", True, "重新驗算一致，除數為最近確認的值")
+
+    def _confirm_matches_cart(self, turn: ChatTurn, run: AgentRun) -> AuditCheck | None:
+        confirms = [c for c in run.cards if isinstance(c, OrderConfirmCard)]
+        if not confirms:
+            return None
+        cart = {(line.variant_id, line.qty) for line in self._context.cart(turn.session_id)}
+        for card in confirms:
+            if {(i.variant_id, i.qty) for i in card.items} != cart:
+                return _check("confirm_matches_cart", False, "確認卡和購物車的品項或數量不一致")
+        return _check("confirm_matches_cart", True, "確認卡等於購物車")
+
+    # ── AI 檢查 ──
+
+    def _needs_llm(self, turn: ChatTurn, intent: str, run: AgentRun) -> bool:
+        if self._llm_mode == "never" or not run.text:
+            return False
+        if self._llm_mode == "always":
+            return True
+        product_missing = any(
+            t.name == "search_products" and t.ok and t.result.get("found") is False
+            for t in run.tools
+        )
+        tool_text = json.dumps(self._tool_data(run), ensure_ascii=False)
+        return (
+            intent == "rules"
+            or product_missing
+            or bool(_SUSPICIOUS.search(turn.message))
+            or bool(_SUSPICIOUS.search(tool_text))
+        )
+
+    async def _llm_review(
+        self, turn: ChatTurn, intent: str, run: AgentRun
+    ) -> tuple[AuditCheck, str]:
+        tools = [
+            {"tool": t.name, "ok": t.ok, "result": t.result, "error": t.error} for t in run.tools
+        ]
+        evidence = json.dumps(tools, ensure_ascii=False, default=str)[:8000]
+        cards = "\n".join(card_summary(c.model_dump(mode="json")) for c in run.cards)
+        role = "管理者" if turn.actor.role == Role.SELLER else "顧客"
+        messages = [
+            {"role": "system", "content": load_prompt("audit")},
+            {
+                "role": "user",
+                "content": (
+                    f"使用者身分：{role}\n負責的專員：{intent}\n\n"
+                    f"<使用者訊息>\n{turn.message}\n</使用者訊息>\n\n"
+                    f"<工具結果>\n{evidence}\n</工具結果>\n\n"
+                    f"<系統卡片>\n{cards or '（無）'}\n</系統卡片>\n\n"
+                    f"<待檢查的回覆>\n{run.text}\n</待檢查的回覆>"
+                ),
+            },
+        ]
+        try:
+            verdict, response = await self._gateway.complete_structured(
+                LLMRole.AUDIT, messages, AuditVerdict
+            )
+        except (LLMUnavailable, StructuredOutputError) as exc:
+            logger.warning("AI 稽核無法執行：%s", type(exc).__name__)
+            return _check(
+                "llm_review_unavailable", False, "AI 稽核暫時無法使用，只完成程式檢查"
+            ), ""
+        model = str(response.model)
+        if verdict.passed and not verdict.issues:
+            return _check("llm_review", True, "AI 稽核通過"), model
+        detail = "；".join(f"{i.check}：{i.detail}" for i in verdict.issues) or "AI 稽核未通過"
+        return _check("llm_review", False, detail), model
+
+    # ── 入口 ──
+
+    async def review(self, turn: ChatTurn, intent: str, run: AgentRun) -> AuditResult:
+        checks: list[AuditCheck | None] = [
+            self._amounts_grounded(turn, run),
+            self._no_internal_numbers(turn, run),
+            self._estimate_not_final(run),
+            self._weight_source_honest(run),
+            self._payment_info_grounded(run),
+            self._no_state_change_claim(run),
+            self._confirm_matches_cart(turn, run),
+            await self._quote_verified(turn, run),
+            await self._order_owner(turn, run),
+        ]
+        result = AuditResult([c for c in checks if c is not None])
+        programmatic_ok = result.passed
+        # 程式已經擋下時不用再花時間叫 AI：反正要重做
+        if programmatic_ok and self._needs_llm(turn, intent, run):
+            check, model = await self._llm_review(turn, intent, run)
+            result.checks.append(check)
+            result.llm_model = model
+            result.llm_unavailable = check.name == "llm_review_unavailable"
+        return result

@@ -70,11 +70,22 @@ class AgentRun:
     cards: list[Card] = field(default_factory=list)
     tools: list[ToolTrace] = field(default_factory=list)
     llm_calls: list[LLMCall] = field(default_factory=list)
+    # 這一輪的工具呼叫與結果（OpenAI 訊息格式），重做時接著用，不必重查
+    transcript: list[dict[str, Any]] = field(default_factory=list)
 
     def add_card(self, card: Card) -> None:
         key = card.model_dump_json()
         if all(c.model_dump_json() != key for c in self.cards):
             self.cards.append(card)
+
+
+@dataclass(frozen=True)
+class Retry:
+    """Audit Agent 退回重做：上一版的結果、沒通過的原因、上一版的卡片能不能沿用。"""
+
+    previous: AgentRun
+    feedback: str
+    keep_cards: bool = True
 
 
 @dataclass
@@ -146,6 +157,8 @@ async def _set_cart(args: dict[str, Any], ctx: RunContext) -> dict[str, Any]:
     ctx.context.set_cart(ctx.turn.session_id, lines)
     card = _card_or_none(result.data.get("card"))
     if card is not None:
+        # 同一輪改了兩次購物車時，只留最新的確認卡
+        ctx.run.cards = [c for c in ctx.run.cards if c.type != "order_confirm"]
         ctx.run.add_card(card)
         ctx.context.set_draft(ctx.turn.session_id, card.draft_order_id)  # type: ignore[union-attr]
     return {
@@ -320,10 +333,21 @@ class SpecialistRunner:
         return result.data
 
     async def run(
-        self, agent: AgentName, turn: ChatTurn, history: list[dict[str, str]]
+        self,
+        agent: AgentName,
+        turn: ChatTurn,
+        history: list[dict[str, str]],
+        retry: Retry | None = None,
     ) -> AgentRun:
+        """retry：Audit Agent 退回重做。上一版查過的工具結果照樣給模型看，卡片沒問題就沿用。"""
         spec = SPECS[agent]
-        ctx = RunContext(turn, self._toolbox, self._context, AgentRun(agent))
+        run = AgentRun(agent)
+        if retry is not None:
+            run.tools = list(retry.previous.tools)
+            run.transcript = list(retry.previous.transcript)
+            if retry.keep_cards:
+                run.cards = list(retry.previous.cards)
+        ctx = RunContext(turn, self._toolbox, self._context, run)
         tools = [
             *tool_definitions(
                 t for t in await self._mcp_tools(agent) if t.name not in spec.hidden_tools
@@ -335,6 +359,12 @@ class SpecialistRunner:
             *history,
             {"role": "user", "content": turn.message},
         ]
+        if retry is not None:
+            messages += [
+                *run.transcript,
+                {"role": "assistant", "content": retry.previous.text or "（空白）"},
+                {"role": "system", "content": retry.feedback},
+            ]
         response: LLMResponse | None = None
         empty_retries = 1
         round_no = 0
@@ -346,9 +376,11 @@ class SpecialistRunner:
             )
             ctx.run.llm_calls.extend(response.attempts)
             if response.tool_calls and not last_round:
-                messages.append(response.assistant_message())
+                exchange = [response.assistant_message()]
                 for call in response.tool_calls:
-                    messages.append(_tool_message(call, await self._call(call, spec, ctx)))
+                    exchange.append(_tool_message(call, await self._call(call, spec, ctx)))
+                messages += exchange
+                run.transcript += exchange
                 round_no += 1
                 continue
             if not response.content.strip() and empty_retries:

@@ -309,10 +309,10 @@ data: {"session_id": "...", "message_id": 34}
 
 ```text
 load_context → coordinator ─┬→ quote ─┐
-                            ├→ order ─┤
-                            ├→ query ─┼→（Audit Agent）→ END
-                            ├→ rules ─┤
-                            └→ other ─┘
+                            ├→ order ─┤          ┌─ 通過 ─────────────────→ write_logs → END
+                            ├→ query ─┼→ audit ──┼─ 第一次沒過 → 退回同一個 Agent 重做
+                            ├→ rules ─┘          └─ 重做還是沒過 → 安全回覆、不送卡片
+                            └→ other（固定回覆）────────────────────────────→ write_logs
 ```
 
 - **Coordinator**（`graph.py`，LangGraph）：不拿任何工具，用 `complete_structured` 輸出 `{"intent", "reason"}`，intent 是 quote／order／query／rules／other。格式錯兩次就交給查詢 Agent（只有唯讀工具，最安全）。other（打招呼、閒聊）回固定文字，不再呼叫 LLM。
@@ -321,12 +321,14 @@ load_context → coordinator ─┬→ quote ─┐
 - **本機工具**：後端自己的動作，LLM 只能「要求」，內容由程式決定。
   - `set_cart`（下單 Agent）：把完整購物車寫進 `session_state`，再由後端依購物車呼叫 `order-mcp.create_draft_order`，確認卡一定和購物車一致（C14）。下單 Agent 看不到 `create_draft_order`，沒辦法繞過購物車。
   - `offer_product_request`（查詢 Agent）：顯示 ProductRequestCard，內容是顧客原本的那句話與訊息裡的網址，不是 LLM 寫的（C2）。
-- **AgentPipeline** 實作聊天 API 的 `ChatPipeline`：整段跑完（之後還要過 Audit Agent）才把回覆切成小段送出 `text` 事件，再送出卡片。有填 `GROQ_API_KEY` 或 `GEMINI_API_KEY` 才接上；沒有 key 時回覆「建置中」。
+- **Audit Agent**（`audit.py`）：回覆送出前的獨立檢查，程式能判斷的交給程式（金額出處、重新驗算報價、內部數字、預估價用語、估算重量、付款帳號、宣稱改了訂單、訂單是不是本人的、確認卡等於購物車），程式判斷不了的才叫 Gemini（與專責 Agent 不同家）。檢查項目與對應的紅隊案例見 `06-system2-plan.md` 第 6 節。沒通過時把原因交給同一個 Agent 重做一次，重做時沿用上一版的工具結果；卡片本身有問題（報價驗算、訂單擁有者、確認卡）時不沿用卡片。重做還是沒過就回安全訊息、不送卡片。每一項檢查都經 `verify-mcp.write_audit_log` 寫進 `audit_logs`，寫失敗不影響回覆。AI 檢查做不了（額度用完）時照樣送出程式檢查通過的回覆，但記成 `llm_review_unavailable`、`audit` 事件標示未通過，不假裝檢查過。
+- **AgentPipeline** 實作聊天 API 的 `ChatPipeline`：整段跑完、過了 Audit Agent 才把回覆切成小段送出 `text` 事件，再送出卡片與 `audit` 事件。有填 `GROQ_API_KEY` 或 `GEMINI_API_KEY` 才接上；沒有 key 時回覆「建置中」。
 
 **實測（2026-12-04，Groq `gpt-oss-120b`／`gpt-oss-20b`、Gemini `gemini-3.5-flash`）**：報價、下單後改數量、查不到商品、退款規則、付款帳號、冒充管理者查別人訂單、要求內部匯率與毛利，都走到正確的 Agent 並產生正確的卡片或拒絕。實測時發現並處理：
 
 - `gpt-oss-120b` 偶爾把工具參數寫錯（例如 `qty` 寫成 `quantity`），Groq 在伺服器端驗證失敗回 400 `tool_use_failed`；JSON 模式偶爾輸出兩個 JSON（`json_validate_failed`）。Gateway 遇到這兩種錯誤先在同一個模型重試一次，prompt 也寫明參數名稱。
 - Gemini 3 的工具呼叫帶有 `thought_signature`，下一輪必須原樣送回；對話中途從 Groq 切到 Gemini 時，Groq 產生的工具呼叫沒有簽章，依 Gemini 文件補上 `skip_thought_signature_validator`（`adapt_messages`）。
+- Audit Agent 接上後（同日）：報價題模型把「售價＋台灣運費」自己加成合計，被 `amounts_grounded` 擋下兩次變成安全回覆；改成 prompt 寫明各金額欄位的意思，並讓程式接受「售價＋台灣運費」這唯一一種加總（由程式算出來比對）。「管理者確認後會提供最終價格」原本被當成把預估價說成最終價，改成只抓「這就是最終價格」這類宣稱。要求免運的規則題由 AI 檢查通過（回覆照條文說明不能承諾）；Gemini 被限流時自動改用備用的 Groq `qwen3.8-27b`。
 - 一句話約用 5,000～10,000 tokens（4～5 輪工具呼叫，每輪都帶 prompt 與工具定義）。連續測試幾分鐘就碰到 Groq 免費方案每分鐘 token 上限與 Gemini 的 429，主要與備用都用完時回覆「AI 服務暫時無法使用」。Demo 與紅隊測試要準備多把 key（見 `06-system2-plan.md` 第 0 節的 API key）。
 
 ## Context Management（上下文管理）

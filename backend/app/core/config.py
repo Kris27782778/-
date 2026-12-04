@@ -82,6 +82,9 @@ class Settings(BaseSettings):
     agent_history_messages: int = 8
     # 專責 Agent 一輪對話最多呼叫幾輪工具，避免無限迴圈
     agent_max_tool_rounds: int = 6
+    # Audit Agent 什麼時候叫 AI 檢查（程式檢查每次都做）：
+    # auto＝規則問答、查不到商品、有可疑指令時；always＝每次；never＝都不叫（Gemini 一次約 10 秒）
+    audit_llm_mode: Literal["auto", "always", "never"] = "auto"
 
     # ── System 2：資料庫。透過 DATABASE_URL 切換，Demo 用 SQLite，正式環境換 PostgreSQL ──
     # 與 System 1 的資料庫分開，System 1 的資料表與資料完全不受影響

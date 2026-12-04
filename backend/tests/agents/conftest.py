@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from sqlalchemy.orm import Session
 
+from app.agents.system2.audit import AuditAgent, AuditLLMMode
 from app.agents.system2.context_manager import ContextManager
 from app.agents.system2.graph import AgentPipeline
 from app.agents.system2.llm_gateway import LLMGateway
@@ -57,7 +58,9 @@ class ScriptedLLM:
 
 
 class AgentEnv:
-    def __init__(self, mcp: McpEnv) -> None:
+    """audit_mode 為 None 時不接 Audit Agent（只測專責 Agent 本身）。"""
+
+    def __init__(self, mcp: McpEnv, audit_mode: AuditLLMMode | None = None) -> None:
         self.mcp = mcp
         self.llm = ScriptedLLM()
         settings = Settings(
@@ -68,7 +71,13 @@ class AgentEnv:
         )
         gateway = LLMGateway(settings, client_factory=lambda *_: self.llm)
         self.context = ContextManager(self.session, history_messages=8)
-        self.pipeline = AgentPipeline(gateway, mcp.toolbox(), self.context, max_tool_rounds=3)
+        toolbox = mcp.toolbox()
+        self.audit = (
+            AuditAgent(gateway, toolbox, self.context, self.session, audit_mode)
+            if audit_mode
+            else None
+        )
+        self.pipeline = AgentPipeline(gateway, toolbox, self.context, 3, self.audit)
 
     def session(self) -> Session:
         return Session(bind=self.mcp.engine, expire_on_commit=False)
@@ -117,3 +126,9 @@ class AgentEnv:
 @pytest.fixture
 def agents(env: McpEnv) -> AgentEnv:  # noqa: F811
     return AgentEnv(env)
+
+
+@pytest.fixture
+def audited(env: McpEnv) -> AgentEnv:  # noqa: F811
+    """接上 Audit Agent，但不叫 AI 檢查（測試要 AI 檢查時自己設 audit_mode）。"""
+    return AgentEnv(env, audit_mode="never")

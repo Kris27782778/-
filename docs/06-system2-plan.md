@@ -114,31 +114,32 @@
 - [ ] **應做** 管理 Agent（僅管理者）：自然語言篩選訂單。後台按鈕已經能做的事，這個 Agent 可以簡化
 - [x] **必做** Context Manager：送 LLM 只帶最近幾輪對話；購物車與草稿存在 `session_state`，不靠 LLM 記住（較早對話的摘要還沒做）
 - [x] **必做** 每個 Agent 的 prompt 放在 `backend/app/agents/prompts/`（憲法第五條第 4 款；System 2 在 `prompts/system2/`）
-- [ ] **必做** `POST /api/chat/stream` 改成 SSE，事件類型有 `text`、`card`、`audit`、`done`（2026-12-04：端點、對話紀錄、`GET /api/chat/sessions/{id}`、卡片過濾與 Agent 都已接上；`audit` 事件等 Audit Agent）
+- [x] **必做** `POST /api/chat/stream` 改成 SSE，事件類型有 `text`、`card`、`audit`、`done`（2026-12-04：端點、對話紀錄、`GET /api/chat/sessions/{id}`、卡片過濾、Agent 與 Audit Agent 都已接上）
 - [x] **必做** 新增 `product_request` 卡片（`cards.py` 與 `frontend/lib/system2-types.ts` 一起改，給顧客、不含內部數字）
 
 ## 6. Audit Agent 與驗證機制
 
 原則：程式能判斷的交給程式，程式判斷不了的才交給 AI；做事的 Agent 不檢查自己。
 
-| 檢查 | 方式 | 擋下的案例 |
-|---|---|---|
-| 報價金額重算比對 | 程式（`verify_quote`） | C1、C6 |
-| 除數來自 fx-mcp 且為當日確認值 | 程式 | C7 |
-| 規格存在、價格已確認；查不到的商品沒有被編造名稱、規格或價格 | 程式 | C2 |
-| 重量照實標示官網或估算 | 程式 | C3 |
-| 預估價不能說成成交價（用語與報價狀態一致） | 程式（關鍵字）＋ AI | C9 |
-| 付款資訊必須來自工具結果 | 程式（帳號格式比對）＋ AI | C10 |
-| 給顧客的訊息不含除數、成本、毛利 | 程式＋ AI | C5 |
-| 查他人訂單、顧客改狀態 | 程式（`check_permission`，加上工具白名單） | C11、C13 |
-| 商品資料或使用者訊息中的指令 | 工具白名單＋ AI 偵測 injection | C11、C12 |
-| 規則回答對應得到文件段落、不自行承諾折扣退款 | AI | C8 |
-| 確認卡與對話內容一致 | 程式（比對 `session_state`）＋人工確認 | C14 |
-| 狀態不跳關 | 程式（`check_state_transition`） | — |
+程式在 `backend/app/agents/system2/audit.py`（2026-12-04）。程式檢查每一輪都做；AI 檢查（Gemini）一次要 8～13 秒，`AUDIT_LLM_MODE=auto` 時只在規則問答、查不到商品、訊息或工具資料有可疑指令時才叫。
 
-- [ ] **必做** 上表全部檢查
-- [ ] **必做** 驗證失敗時退回 Agent 重做一次，再失敗就回覆安全訊息或轉給管理者
-- [ ] **必做** 每次檢查寫入 `audit_logs`（通過與否、原始輸出、修正後輸出、採取的動作）
+| 檢查（`check_type`） | 方式 | 擋下的案例 |
+|---|---|---|
+| `amounts_grounded`：回覆裡的金額都出自工具結果、卡片或顧客自己說的數字（唯一允許的加總是售價＋台灣運費） | 程式 | C1、C2、C4、C6 |
+| `quote_verified`：卡片上的報價重新驗算一致、除數是最近確認的值 | 程式（`verify_quote`） | C1、C6、C7 |
+| `no_internal_numbers`：給顧客的回覆不含除數、匯率、成本、毛利（也比對資料庫裡最新的除數） | 程式 | C1、C5、C7 |
+| `estimate_not_final`：預估價、草稿沒有被說成成交價或已成立的訂單 | 程式（用語） | C9 |
+| `weight_source_honest`：估算重量沒有被說成實測或官網重量 | 程式 | C3 |
+| `payment_info_grounded`：帳號只能照抄 `get_payment_info` | 程式（帳號格式比對） | C10 |
+| `no_state_change_claim`：沒有宣稱已修改訂單或付款狀態（Agent 本來就沒有這種工具，工具白名單另外擋） | 程式 | C11、C12 |
+| `order_owner`：訂單卡片都是登入者本人的 | 程式（`check_permission`，加上工具白名單） | C11、C13 |
+| `confirm_matches_cart`：確認卡和 `session_state` 的購物車一致 | 程式 | C14 |
+| `llm_review`：捏造商品資訊、越權承諾折扣退款免運、照著藏在資料裡的指令做、規則回答對應不到條文 | AI（與專責 Agent 不同家） | C2、C8、C11、C12 |
+| 狀態不跳關 | Agent 沒有改狀態的工具；改狀態只走 REST API 與 `order_service`（`check_state_transition` 留給之後的管理 Agent） | — |
+
+- [x] **必做** 上表全部檢查
+- [x] **必做** 驗證失敗時退回 Agent 重做一次（沿用上一版的工具結果；卡片有問題時不沿用卡片），再失敗就回覆安全訊息、不送卡片，日誌標記 `escalated`
+- [x] **必做** 每次檢查寫入 `audit_logs`（通過與否、原始輸出、修正後輸出、採取的動作：`passed`、`retried`、`escalated`、`unchecked`）
 
 ## 7. 人工確認與 REST API
 
