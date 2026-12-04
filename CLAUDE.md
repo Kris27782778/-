@@ -19,6 +19,7 @@
 - System 2 LLM（2026-11-27）：Groq 與 Gemini 兩家互為備用；Coordinator 用 `gpt-oss-20b`、專責 Agent 用 `gpt-oss-120b`、Audit Agent 用 Gemini（與專責 Agent 不同家，才是獨立驗證）。模型寫在設定檔，換模型不用改程式。
 - System 2 LLM 呼叫方式（2026-12-04）：Groq 與 Gemini 都用 `openai` 套件走 OpenAI 相容介面，經過 `app/agents/system2/llm_gateway.py` 統一呼叫與自動切換。理由：兩家的工具呼叫與結構化輸出只要一套程式；System 1 照舊用 `groq` 套件。
 - System 2 Agent 的寫入動作（2026-12-04）：下單 Agent 看不到 `create_draft_order`，只能呼叫本機工具 `set_cart`，由後端依 `session_state` 的購物車建立草稿；詢價卡內容是顧客原話，不是 LLM 寫的；卡片只從工具結果取出。理由：確認卡一定等於購物車（C14），LLM 無法編造商品資訊（C2）或卡片金額。
+- System 2 Audit Agent（2026-12-04）：程式能判斷的（金額出處、報價重算、內部數字、預估價用語、付款帳號、訂單擁有者、確認卡等於購物車）每次都做；AI 檢查只在規則問答、查不到商品、有可疑指令時叫（`AUDIT_LLM_MODE=auto`），理由：Gemini 一次 8～13 秒，每句都叫太慢。沒通過退回重做一次，再失敗回安全訊息；AI 檢查做不了時照樣送出但如實記錄。
 - System 2 資料庫（2026-11-27）：透過 `SYSTEM2_DATABASE_URL` 切換，Demo 為了可攜性用 SQLite，正式環境換 PostgreSQL 不用改程式；用 Alembic 管理版本。System 1 與 System 2 的程式、資料庫分開，用 `AGENT_MODE` 切換。
 - 錯誤來自系統架構，不是模型訓練；本專題不訓練或微調模型。
 - 顧客、訂單全部用模擬資料，不處理真實金流；商品可用官網公開型錄資訊，但要記錄來源網址與查詢時間（憲法第三條第 6 款）。

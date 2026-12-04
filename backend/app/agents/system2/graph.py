@@ -3,11 +3,13 @@
     load_context → coordinator ─┬→ quote ─┐
                                 ├→ order ─┤          ┌─ 通過 ──────────────→ write_logs → END
                                 ├→ query ─┼→ audit ──┼─ 第一次沒過 → 退回同一個 Agent 重做
-                                ├→ rules ─┘          └─ 重做還是沒過 → 安全回覆、轉給管理者
+                                ├→ rules ─┤          └─ 重做還是沒過 → 安全回覆、轉給管理者
+                                ├→ admin ─┘（只有管理者）
                                 └→ other（固定回覆）─────────────────────────→ write_logs
 
 Coordinator 不拿任何工具，只用結構化輸出決定交給誰；每個 Agent 只拿到自己需要的上下文：
 規則 Agent 拿不到對話紀錄裡的訂單資料，下單 Agent 另外拿到 session_state 的購物車。
+管理 Agent 只給管理者：顧客的訊息就算被判成 admin，也改交給查詢 Agent。
 
 AgentPipeline 實作 ChatPipeline，接在 `POST /api/chat/stream` 後面。回覆要等 Audit Agent
 檢查完才分段送出，所以 text 事件是把完整回覆切成小段，前端看起來仍是逐段出現。
@@ -29,10 +31,11 @@ from app.agents.system2.specialists import AgentRun, Retry, SpecialistRunner, lo
 from app.core.config import Settings
 from app.mcp_client import AgentName, McpToolbox
 from app.schemas.system2.cards import AuditCheck, AuditEvent, CardEvent, TextEvent
+from app.schemas.system2.enums import Role
 
 logger = logging.getLogger(__name__)
 
-Intent = Literal["quote", "order", "query", "rules", "other"]
+Intent = Literal["quote", "order", "query", "rules", "admin", "other"]
 Outcome = Literal["passed", "retried", "blocked", "unaudited"]
 
 OTHER_REPLY = (
@@ -45,12 +48,13 @@ SAFE_REPLY = (
 )
 TEXT_CHUNK_CHARS = 12
 # 只有這幾種 Agent 需要對話紀錄；規則 Agent 只看這一句話，避免把訂單資料帶進去
-HISTORY_FOR: dict[Intent, int] = {"quote": 6, "order": 8, "query": 6, "rules": 0}
+HISTORY_FOR: dict[Intent, int] = {"quote": 6, "order": 8, "query": 6, "rules": 0, "admin": 6}
 AGENT_OF: dict[Intent, AgentName] = {
     "quote": AgentName.QUOTE,
     "order": AgentName.ORDER,
     "query": AgentName.QUERY,
     "rules": AgentName.RULES,
+    "admin": AgentName.ADMIN,
 }
 
 
@@ -87,8 +91,10 @@ def build_graph(
 
     async def coordinator(state: TurnState) -> TurnState:
         turn = state["turn"]
+        role = "管理者" if turn.actor.role == Role.SELLER else "顧客"
         messages = [
             {"role": "system", "content": load_prompt("coordinator")},
+            {"role": "system", "content": f"使用者身分：{role}"},
             *state["history"][-4:],
             {"role": "user", "content": turn.message},
         ]
@@ -98,6 +104,9 @@ def build_graph(
             # 判斷不出來就交給查詢 Agent：它只有唯讀工具，最安全
             logger.warning("Coordinator 輸出格式錯誤，改交給查詢 Agent")
             route = Route(intent="query", reason="分派失敗，預設查詢")
+        if route.intent == "admin" and turn.actor.role != Role.SELLER:
+            logger.warning("顧客的訊息被判成 admin，改交給查詢 Agent")
+            route = Route(intent="query", reason="顧客不能使用管理 Agent")
         logger.info("session=%s intent=%s", turn.session_id, route.intent)
         return {"route": route}
 

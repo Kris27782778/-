@@ -111,7 +111,7 @@
 - [x] **必做** 下單 Agent（product、order）：只建草稿、產生 OrderConfirmCard，內容來自 `session_state`（`set_cart`）
 - [x] **必做** 查詢 Agent（product、order 唯讀）：查不到商品時回覆 ProductRequestCard，不編造商品資訊
 - [x] **必做** 規則 Agent（rules-rag）：回答附條文出處，文件沒寫的轉給管理者
-- [ ] **應做** 管理 Agent（僅管理者）：自然語言篩選訂單。後台按鈕已經能做的事，這個 Agent 可以簡化
+- [x] **應做** 管理 Agent（僅管理者）：自然語言篩選訂單、查今日除數、用指定毛利試算。只有唯讀工具，接單、改狀態等操作請管理者到後台按按鈕
 - [x] **必做** Context Manager：送 LLM 只帶最近幾輪對話；購物車與草稿存在 `session_state`，不靠 LLM 記住（較早對話的摘要還沒做）
 - [x] **必做** 每個 Agent 的 prompt 放在 `backend/app/agents/prompts/`（憲法第五條第 4 款；System 2 在 `prompts/system2/`）
 - [x] **必做** `POST /api/chat/stream` 改成 SSE，事件類型有 `text`、`card`、`audit`、`done`（2026-12-04：端點、對話紀錄、`GET /api/chat/sessions/{id}`、卡片過濾、Agent 與 Audit Agent 都已接上）

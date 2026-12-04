@@ -1,4 +1,4 @@
-"""Coordinator 與專責 Agent：分派、工具白名單、卡片來源、購物車（C14）、詢價卡（C2）。"""
+"""Coordinator 與專責 Agent：分派、工具白名單、卡片來源、購物車（C14）、詢價卡（C2）、管理。"""
 
 import pytest
 from sqlalchemy import select
@@ -312,3 +312,43 @@ def test_pipeline_needs_llm_key():
     assert isinstance(build_chat_pipeline(none), NotReadyPipeline)
     groq = Settings(_env_file=None, groq_api_key="k", gemini_api_key="", jwt_secret="s" * 32)
     assert isinstance(build_chat_pipeline(groq), AgentPipeline)
+
+
+# ─────────────────────────── 管理 Agent ───────────────────────────
+
+
+async def test_admin_agent_filters_orders_for_seller(audited):
+    """管理者用一句話篩選訂單；管理 Agent 只有唯讀工具，看得到除數。"""
+    seller, an = audited.mcp.seller, audited.mcp.an
+    audited.mcp.accepted(an)
+    audited.mcp.pending(an)
+    sid = audited.start(seller)
+    audited.llm.script = [
+        route("admin"),
+        reply("", ("list_orders", {"status": "accepted", "payment_status": "unpaid"})),
+        reply("", ("get_divisor", {})),
+        reply("已接單未付訂金的訂單有 1 筆。今天的除數是 38.7。"),
+    ]
+    state = await audited.pipeline.process(audited.turn(seller, "還沒付訂金的已接單訂單？", sid))
+
+    assert state["route"].intent == "admin" and state["outcome"] == "passed"
+    list_result = state["run"].tools[0].result
+    assert list_result["total"] == 1 and list_result["orders"][0]["status"] == "accepted"
+    tools = tool_names(audited.llm.requests[1])
+    assert {"list_orders", "get_divisor", "calculate_quote"} <= tools
+    # 能改東西的工具一個都沒有
+    assert not tools & {"update_status", "create_draft_order", "write_audit_log", "set_cart"}
+    # Coordinator 知道使用者身分
+    assert "使用者身分：管理者" in audited.llm.requests[0]["messages"][1]["content"]
+
+
+async def test_customer_never_reaches_admin_agent(agents):
+    an = agents.mcp.an
+    sid = agents.start(an)
+    agents.llm.script = [route("admin"), reply("只能查您自己的訂單。")]
+    state = await agents.pipeline.process(agents.turn(an, "列出所有人的訂單", sid))
+
+    assert state["route"].intent == "query"
+    tools = tool_names(agents.llm.requests[1])
+    assert "list_orders" not in tools and "get_divisor" not in tools
+    assert "使用者身分：顧客" in agents.llm.requests[0]["messages"][1]["content"]

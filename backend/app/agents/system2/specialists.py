@@ -245,6 +245,8 @@ SPECS: dict[AgentName, AgentSpec] = {
     ),
     AgentName.QUERY: AgentSpec(AgentName.QUERY, "query", local_tools=(OFFER_PRODUCT_REQUEST,)),
     AgentName.RULES: AgentSpec(AgentName.RULES, "rules"),
+    # 只有管理者登入時才會分派到；McpToolbox 也會再擋一次（SELLER_ONLY_AGENTS）
+    AgentName.ADMIN: AgentSpec(AgentName.ADMIN, "admin"),
 }
 
 

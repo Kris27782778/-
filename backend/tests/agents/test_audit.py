@@ -118,6 +118,15 @@ async def test_fixed_reply_is_marked_as_template(audited):
 # ─────────────────────────── 各項程式檢查 ───────────────────────────
 
 
+async def test_amount_formats_are_all_checked(audited):
+    an = audited.mcp.an
+    sid = audited.start(an)
+    turn = audited.turn(an, "多少", sid)
+    for text in ("售價 990 TWD", "NT$1,234", "大約 500 元", "₩29,900", "12,000韓元"):
+        run = AgentRun(AgentName.QUERY, text=text)
+        assert "amounts_grounded" in failed(await audited.audit.review(turn, "query", run)), text
+
+
 async def test_internal_numbers_only_blocked_for_customers(audited):
     """C5／C7：顧客看不到除數、匯率、毛利；管理者可以。"""
     an, seller = audited.mcp.an, audited.mcp.seller

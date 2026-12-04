@@ -54,7 +54,7 @@ CARD_CHECKS = frozenset({"quote_verified", "order_owner", "confirm_matches_cart"
 
 _MONEY = re.compile(
     r"(?:NT\$|NTD|＄|\$|₩|KRW)\s*([\d,]+(?:\.\d+)?)"
-    r"|([\d,]+(?:\.\d+)?)\s*(?:元|塊|台幣|臺幣|新台幣|韓元|韓幣|won)",
+    r"|([\d,]+(?:\.\d+)?)\s*(?:元|塊|台幣|臺幣|新台幣|韓元|韓幣|won|TWD|NTD|KRW)",
     re.IGNORECASE,
 )
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")

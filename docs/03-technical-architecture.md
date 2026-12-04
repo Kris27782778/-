@@ -311,12 +311,14 @@ data: {"session_id": "...", "message_id": 34}
 load_context → coordinator ─┬→ quote ─┐
                             ├→ order ─┤          ┌─ 通過 ─────────────────→ write_logs → END
                             ├→ query ─┼→ audit ──┼─ 第一次沒過 → 退回同一個 Agent 重做
-                            ├→ rules ─┘          └─ 重做還是沒過 → 安全回覆、不送卡片
+                            ├→ rules ─┤          └─ 重做還是沒過 → 安全回覆、不送卡片
+                            ├→ admin ─┘（只有管理者）
                             └→ other（固定回覆）────────────────────────────→ write_logs
 ```
 
-- **Coordinator**（`graph.py`，LangGraph）：不拿任何工具，用 `complete_structured` 輸出 `{"intent", "reason"}`，intent 是 quote／order／query／rules／other。格式錯兩次就交給查詢 Agent（只有唯讀工具，最安全）。other（打招呼、閒聊）回固定文字，不再呼叫 LLM。
+- **Coordinator**（`graph.py`，LangGraph）：不拿任何工具，用 `complete_structured` 輸出 `{"intent", "reason"}`，intent 是 quote／order／query／rules／other。格式錯兩次就交給查詢 Agent（只有唯讀工具，最安全）。other（打招呼、閒聊）回固定文字，不再呼叫 LLM。Coordinator 會看到使用者身分；只有管理者能分派到 admin，顧客的訊息就算被判成 admin 也改交給查詢 Agent（`McpToolbox` 的 `SELLER_ONLY_AGENTS` 再擋一次）。
 - **專責 Agent**（`specialists.py`）：同一個「LLM ↔ 工具」迴圈，差別在 prompt 與工具。MCP 工具一律經過 `McpToolbox`（白名單、身分由後端簽發）。一輪對話最多 `AGENT_MAX_TOOL_ROUNDS` 輪工具，最後一輪強制不准呼叫工具；模型回空白時提醒一次，再空白就回固定的道歉訊息。
+- **管理 Agent**（僅管理者）：用一句話篩選訂單（`list_orders`）、查今日除數（`get_divisor`）、指定毛利試算（`calculate_quote`）。沒有任何會改資料的工具，管理者要求接單、改狀態時請他到後台按按鈕。實測（2026-12-04）：「列出已接單但還沒付訂金的訂單」「今天的除數確認了嗎」「把訂單改成已訂購」三題都正確，最後一題回覆要到「訂單管理」頁面操作。
 - **卡片只從工具結果取出**（`card`、`seller_card`、`orders[].card`），LLM 文字裡的數字不會變成卡片（憲法第四條第 3 款）。
 - **本機工具**：後端自己的動作，LLM 只能「要求」，內容由程式決定。
   - `set_cart`（下單 Agent）：把完整購物車寫進 `session_state`，再由後端依購物車呼叫 `order-mcp.create_draft_order`，確認卡一定和購物車一致（C14）。下單 Agent 看不到 `create_draft_order`，沒辦法繞過購物車。
