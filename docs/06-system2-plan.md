@@ -105,7 +105,7 @@
 
 ## 5. Agent 層
 
-- [ ] **必做** LLM Gateway：統一呼叫 LLM、主 key 失敗時切換備用、用 Pydantic 驗證結構化輸出、記錄 token 與延遲
+- [x] **必做** LLM Gateway：統一呼叫 LLM、主 key 失敗時切換備用、用 Pydantic 驗證結構化輸出、記錄 token 與延遲（`app/agents/system2/llm_gateway.py`，2026-12-04）
 - [ ] **必做** Coordinator：判斷意圖，分派給專責 Agent，只給每個 Agent 需要的上下文
 - [ ] **必做** 報價 Agent（fx、pricing）
 - [ ] **必做** 下單 Agent（product、order）：只建草稿、產生 OrderConfirmCard，內容來自 `session_state`
