@@ -6,8 +6,10 @@
 
 from fastapi import FastAPI
 
+from app.agents.system2.pipeline import ChatPipeline, NotReadyPipeline
 from app.api.system2 import (
     auth,
+    chat,
     fx,
     middleware,
     notifications,
@@ -21,8 +23,10 @@ from app.core.config import Settings
 
 def register(app: FastAPI, settings: Settings) -> None:
     middleware.install(app, settings)
+    app.state.chat_pipeline = build_chat_pipeline(settings)
     for module in (
         auth,
+        chat,
         orders,
         payment_proofs,
         products,
@@ -31,3 +35,16 @@ def register(app: FastAPI, settings: Settings) -> None:
         notifications,
     ):
         app.include_router(module.router)
+
+
+def build_chat_pipeline(settings: Settings) -> ChatPipeline:
+    """有填 LLM key 才接上 Agent；沒有 key 時照實回覆「建置中」，不產生任何卡片或金額。
+
+    測試可以把 app.state.chat_pipeline 換成假的 pipeline。
+    """
+    if not (settings.groq_api_key or settings.gemini_api_key):
+        return NotReadyPipeline()
+    from app.agents.system2.graph import AgentPipeline
+    from app.db_system2 import SessionLocal
+
+    return AgentPipeline.from_settings(settings, SessionLocal)

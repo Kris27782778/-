@@ -87,6 +87,14 @@ export type RuleAnswerCard = {
   escalated_to_seller: boolean;
 };
 
+// 查不到商品時的詢價卡：只有顧客原本的說法與網址，沒有 AI 猜的商品資訊。
+// 按「送出詢價」時呼叫 POST /api/product-requests（body: query_text、url、session_id）。
+export type ProductRequestCard = {
+  type: "product_request";
+  query_text: string;
+  url: string | null;
+};
+
 // ── 只給管理者的卡片 ──
 
 export type SellerQuoteCard = {
@@ -107,6 +115,7 @@ export type Card =
   | OrderConfirmCard
   | OrderStatusCard
   | RuleAnswerCard
+  | ProductRequestCard
   | SellerQuoteCard;
 
 // ── SSE 事件（event 名稱 → data 內容）──

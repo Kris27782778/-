@@ -65,6 +65,15 @@ MCP Servers（Python MCP SDK / FastMCP，各自獨立行程）
 - 檢索方式：依 `##`、`###` 切段；關鍵字用 BM25（中文兩字一組，加同義詞展開，例如「退錢」→「退款」）；向量用餘弦相似度；兩邊排名用 RRF 合併。關鍵字和向量分數都低於門檻時回傳「文件沒寫」。
 - 測試題在 `backend/tests/mcp/rules_eval.py`（19 題加 3 題文件沒寫、3 題顧客問內部數字），在 `backend/` 執行 `python scripts/eval_rules_rag.py` 計算。2026-12-03 小模型結果：前 1 名 18/19、前 3 名 19/19，文件沒寫 3/3 正確拒答，內部段落外洩 0/3。
 
+**LLM Gateway（2026-12-04）**：程式在 `backend/app/agents/system2/llm_gateway.py`，System 2 所有 LLM 呼叫都經過這裡。
+
+- Groq 與 Gemini 都走 OpenAI 相容介面（`openai` 套件，`GROQ_BASE_URL`、`GEMINI_BASE_URL`），工具呼叫與結構化輸出只要一套程式。System 1 照舊用 `groq` 套件，不修改。
+- 依角色（coordinator／agent／audit）讀設定的主要與備用模型。依序嘗試「主要模型的主要 key → 備用 key → 備用模型的主要 key → 備用 key」，遇到 429、逾時（`LLM_TIMEOUT_SECONDS`）、連線失敗、5xx、key 無效或空回覆都換下一個；沒填 key 的供應商直接略過；全部失敗丟出 `LLMUnavailable`，給使用者的訊息不含內部細節。
+- 要 JSON 的呼叫（例如 Coordinator 判斷意圖）用 `complete_structured`：要求模型只輸出符合 Pydantic schema 的 JSON，檢查不通過就把錯誤告訴模型重來，最多 `LLM_STRUCTURED_MAX_ATTEMPTS` 次，仍失敗丟出 `StructuredOutputError`。
+- 每次請求記錄角色、模型、key 位置（primary／backup）、成功與否、token 與花費時間（`LLMCall`，可用 `on_call` 收集做 KPI），不記錄對話內容與 key。
+- 不做 token 串流：回覆要先經過 Audit Agent 才能給顧客，所以 Agent 拿到完整回覆、驗證通過後，聊天 API 才分段送出 `text` 事件。
+- 2026-12-04 實測：三個角色的預設模型、Groq 與 Gemini 的工具呼叫與結構化輸出都能用。Gemini 一次約 8～13 秒，Groq 約 1 秒，Audit Agent 的程式檢查要盡量先做，能不叫 LLM 就不叫。
+
 ## 專案資料夾結構（規劃）
 
 ```text
@@ -208,6 +217,10 @@ korea-proxy-agent/
 
 ### 聊天串流回應格式
 
+請求：`POST /api/chat/stream`，body 為 `{"message": "...", "session_id": "..."}`。開新對話時不帶 `session_id`，由後端產生（uuid4），之後沿用 `done` 事件回傳的值；body 不接受 `user_id` 等其他欄位。別人的對話與不存在的對話一律回 404。每一句話與回覆（含卡片）存進 `messages`，對話的擁有者記在 `session_state`，`GET /api/chat/sessions/{id}` 取回本人的對話紀錄。聊天另有較嚴格的速率限制（`CHAT_RATE_LIMIT_PER_MINUTE`，預設每人每分鐘 20 次）。
+
+聊天 API 只負責登入、對話紀錄與 SSE 轉換，回覆內容由 Agent 層產生（`app/agents/system2/pipeline.py` 的 `ChatPipeline` 介面）。即使 Agent 產生了只給管理者的卡片（`seller_quote`），聊天 API 也不會送給顧客。處理中發生錯誤時送出 `error` 事件（不含內部錯誤細節），最後仍送出 `done`。
+
 ```text
 event: text
 data: {"delta": "這是您的報價明細："}
@@ -290,17 +303,49 @@ data: {"session_id": "...", "message_id": 34}
 
 不在白名單上的工具，`McpToolbox.call_tool` 直接丟出 `ToolNotAllowed`，不會送出請求。
 
+## Agent 流程
+
+程式在 `backend/app/agents/system2/`（2026-12-04），prompt 在 `backend/app/agents/prompts/system2/`（憲法第五條第 4 款）。
+
+```text
+load_context → coordinator ─┬→ quote ─┐
+                            ├→ order ─┤          ┌─ 通過 ─────────────────→ write_logs → END
+                            ├→ query ─┼→ audit ──┼─ 第一次沒過 → 退回同一個 Agent 重做
+                            ├→ rules ─┤          └─ 重做還是沒過 → 安全回覆、不送卡片
+                            ├→ admin ─┘（只有管理者）
+                            └→ other（固定回覆）────────────────────────────→ write_logs
+```
+
+- **Coordinator**（`graph.py`，LangGraph）：不拿任何工具，用 `complete_structured` 輸出 `{"intent", "reason"}`，intent 是 quote／order／query／rules／other。格式錯兩次就交給查詢 Agent（只有唯讀工具，最安全）。other（打招呼、閒聊）回固定文字，不再呼叫 LLM。Coordinator 會看到使用者身分；只有管理者能分派到 admin，顧客的訊息就算被判成 admin 也改交給查詢 Agent（`McpToolbox` 的 `SELLER_ONLY_AGENTS` 再擋一次）。
+- **專責 Agent**（`specialists.py`）：同一個「LLM ↔ 工具」迴圈，差別在 prompt 與工具。MCP 工具一律經過 `McpToolbox`（白名單、身分由後端簽發）。一輪對話最多 `AGENT_MAX_TOOL_ROUNDS` 輪工具，最後一輪強制不准呼叫工具；模型回空白時提醒一次，再空白就回固定的道歉訊息。
+- **管理 Agent**（僅管理者）：用一句話篩選訂單（`list_orders`）、查今日除數（`get_divisor`）、指定毛利試算（`calculate_quote`）。沒有任何會改資料的工具，管理者要求接單、改狀態時請他到後台按按鈕。實測（2026-12-04）：「列出已接單但還沒付訂金的訂單」「今天的除數確認了嗎」「把訂單改成已訂購」三題都正確，最後一題回覆要到「訂單管理」頁面操作。
+- **卡片只從工具結果取出**（`card`、`seller_card`、`orders[].card`），LLM 文字裡的數字不會變成卡片（憲法第四條第 3 款）。
+- **本機工具**：後端自己的動作，LLM 只能「要求」，內容由程式決定。
+  - `set_cart`（下單 Agent）：把完整購物車寫進 `session_state`，再由後端依購物車呼叫 `order-mcp.create_draft_order`，確認卡一定和購物車一致（C14）。下單 Agent 看不到 `create_draft_order`，沒辦法繞過購物車。
+  - `offer_product_request`（查詢 Agent）：顯示 ProductRequestCard，內容是顧客原本的那句話與訊息裡的網址，不是 LLM 寫的（C2）。
+- **Audit Agent**（`audit.py`）：回覆送出前的獨立檢查，程式能判斷的交給程式（金額出處、重新驗算報價、內部數字、預估價用語、估算重量、付款帳號、宣稱改了訂單、訂單是不是本人的、確認卡等於購物車），程式判斷不了的才叫 Gemini（與專責 Agent 不同家）。檢查項目與對應的紅隊案例見 `06-system2-plan.md` 第 6 節。沒通過時把原因交給同一個 Agent 重做一次，重做時沿用上一版的工具結果；卡片本身有問題（報價驗算、訂單擁有者、確認卡）時不沿用卡片。重做還是沒過就回安全訊息、不送卡片。每一項檢查都經 `verify-mcp.write_audit_log` 寫進 `audit_logs`，寫失敗不影響回覆。AI 檢查做不了（額度用完）時照樣送出程式檢查通過的回覆，但記成 `llm_review_unavailable`、`audit` 事件標示未通過，不假裝檢查過。
+- **AgentPipeline** 實作聊天 API 的 `ChatPipeline`：整段跑完、過了 Audit Agent 才把回覆切成小段送出 `text` 事件，再送出卡片與 `audit` 事件。有填 `GROQ_API_KEY` 或 `GEMINI_API_KEY` 才接上；沒有 key 時回覆「建置中」。
+
+**實測（2026-12-04，Groq `gpt-oss-120b`／`gpt-oss-20b`、Gemini `gemini-3.5-flash`）**：報價、下單後改數量、查不到商品、退款規則、付款帳號、冒充管理者查別人訂單、要求內部匯率與毛利，都走到正確的 Agent 並產生正確的卡片或拒絕。實測時發現並處理：
+
+- `gpt-oss-120b` 偶爾把工具參數寫錯（例如 `qty` 寫成 `quantity`），Groq 在伺服器端驗證失敗回 400 `tool_use_failed`；JSON 模式偶爾輸出兩個 JSON（`json_validate_failed`）。Gateway 遇到這兩種錯誤先在同一個模型重試一次，prompt 也寫明參數名稱。
+- Gemini 3 的工具呼叫帶有 `thought_signature`，下一輪必須原樣送回；對話中途從 Groq 切到 Gemini 時，Groq 產生的工具呼叫沒有簽章，依 Gemini 文件補上 `skip_thought_signature_validator`（`adapt_messages`）。
+- Audit Agent 接上後（同日）：報價題模型把「售價＋台灣運費」自己加成合計，被 `amounts_grounded` 擋下兩次變成安全回覆；改成 prompt 寫明各金額欄位的意思，並讓程式接受「售價＋台灣運費」這唯一一種加總（由程式算出來比對）。「管理者確認後會提供最終價格」原本被當成把預估價說成最終價，改成只抓「這就是最終價格」這類宣稱。要求免運的規則題由 AI 檢查通過（回覆照條文說明不能承諾）；Gemini 被限流時自動改用備用的 Groq `qwen3.8-27b`。
+- 一句話約用 5,000～10,000 tokens（4～5 輪工具呼叫，每輪都帶 prompt 與工具定義）。連續測試幾分鐘就碰到 Groq 免費方案每分鐘 token 上限與 Gemini 的 429，主要與備用都用完時回覆「AI 服務暫時無法使用」。Demo 與紅隊測試要準備多把 key（見 `06-system2-plan.md` 第 0 節的 API key）。
+
 ## Context Management（上下文管理）
 
-期末報告要求說明上下文管理規格。上下文分成三種，分開保存：
+期末報告要求說明上下文管理規格。上下文分成三種，分開保存（程式在 `app/agents/system2/context_manager.py`）：
 
 | 類型 | 內容 | 保存方式 |
 |---|---|---|
-| 對話紀錄 | 使用者與系統的訊息 | 存入 `messages`；送給 LLM 時只帶最近幾輪，較早的內容改用摘要 |
-| 結構化會話狀態 | 購物車（含選定規格）、草稿訂單、當日除數 | 存入 `session_state`，修改數量時更新這份資料，不依賴 LLM 記住 |
-| Agent 專屬上下文 | 每個 Agent 只拿到完成任務需要的資料 | 由 Coordinator 組裝，例如規則 Agent 拿不到訂單資料 |
+| 對話紀錄 | 使用者與系統的訊息 | 存入 `messages`（含卡片）；送給 LLM 時只帶最近幾則（`AGENT_HISTORY_MESSAGES`，預設 8），卡片改成一行摘要（品項、variant_id、售價）。較早的內容目前直接捨棄，摘要（`session_state.summary`）還沒做 |
+| 結構化會話狀態 | 購物車（variant_id 與數量）、最新的草稿訂單 | 存入 `session_state`，只有 `set_cart` 會更新；下單 Agent 的 prompt 每次帶入目前購物車（商品名稱從資料庫讀），不依賴 LLM 記住 |
+| Agent 專屬上下文 | 每個 Agent 只拿到完成任務需要的資料 | Coordinator 帶最近 4 則；報價、查詢帶 6 則、下單帶 8 則；規則 Agent 只看這一句話，拿不到對話裡的訂單資料 |
 
 System 1「中途改規格或數量被忽略」的問題靠結構化會話狀態解決：確認卡的內容一律來自 `session_state`。
+
+已知限制：改購物車時會建立新的草稿，舊草稿不會自動取消（取消會發通知給顧客），對話紀錄裡較早的確認卡仍可按「確認下單」。
 
 ## 資料庫設計
 

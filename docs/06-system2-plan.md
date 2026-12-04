@@ -74,9 +74,9 @@
 ## 3. 登入、JWT 與權限
 
 - [x] **必做** `POST /api/auth/login`、`GET /api/auth/me`，JWT 放 httpOnly cookie（模擬帳號）；另加 `POST /api/auth/logout`
-- [ ] **必做** 從 JWT 取 `user_id` 與角色，由後端注入 Agent 與工具參數，**LLM 不能填**（憲法第三條第 1 款）
+- [x] **必做** 從 JWT 取 `user_id` 與角色，由後端注入 Agent 與工具參數，**LLM 不能填**（憲法第三條第 1 款；聊天 API 從登入取得身分交給 Agent，工具身分由 `mcp_client` 簽發）
 - [x] **必做** 管理者 API 加角色檢查
-- [x] **必做** 速率限制：依使用者與 IP 限制請求次數，聊天 API 更嚴格，避免 LLM 額度被一個人用完（聊天 API 的較嚴格上限等 `/api/chat/stream` 完成後再加）
+- [x] **必做** 速率限制：依使用者與 IP 限制請求次數，聊天 API 更嚴格（`CHAT_RATE_LIMIT_PER_MINUTE`，預設每人每分鐘 20 次），避免 LLM 額度被一個人用完
 - [x] **必做** 請求紀錄：每個請求記錄時間、使用者、路徑、狀態碼、耗時；不記錄密碼、token 與 API key
 - [ ] **應做** 前端 `middleware.ts` 依角色保護路由（只是顯示層，真正的檢查在後端）
 
@@ -105,40 +105,41 @@
 
 ## 5. Agent 層
 
-- [ ] **必做** LLM Gateway：統一呼叫 LLM、主 key 失敗時切換備用、用 Pydantic 驗證結構化輸出、記錄 token 與延遲
-- [ ] **必做** Coordinator：判斷意圖，分派給專責 Agent，只給每個 Agent 需要的上下文
-- [ ] **必做** 報價 Agent（fx、pricing）
-- [ ] **必做** 下單 Agent（product、order）：只建草稿、產生 OrderConfirmCard，內容來自 `session_state`
-- [ ] **必做** 查詢 Agent（product、order 唯讀）：查不到商品時回覆 ProductRequestCard，不編造商品資訊
-- [ ] **必做** 規則 Agent（rules-rag）：回答附條文出處，文件沒寫的轉給管理者
-- [ ] **應做** 管理 Agent（僅管理者）：自然語言篩選訂單。後台按鈕已經能做的事，這個 Agent 可以簡化
-- [ ] **必做** Context Manager：送 LLM 只帶最近幾輪對話；購物車與草稿存在 `session_state`，不靠 LLM 記住
-- [ ] **必做** 每個 Agent 的 prompt 放在 `backend/app/agents/prompts/`（憲法第五條第 4 款）
-- [ ] **必做** `POST /api/chat/stream` 改成 SSE，事件類型有 `text`、`card`、`audit`、`done`
-- [ ] **必做** 新增 `product_request` 卡片（`cards.py` 與 `frontend/lib/system2-types.ts` 一起改，給顧客、不含內部數字）
+- [x] **必做** LLM Gateway：統一呼叫 LLM、主 key 失敗時切換備用、用 Pydantic 驗證結構化輸出、記錄 token 與延遲（`app/agents/system2/llm_gateway.py`，2026-12-04）
+- [x] **必做** Coordinator：判斷意圖，分派給專責 Agent，只給每個 Agent 需要的上下文（`app/agents/system2/graph.py`，LangGraph）
+- [x] **必做** 報價 Agent（fx、pricing）
+- [x] **必做** 下單 Agent（product、order）：只建草稿、產生 OrderConfirmCard，內容來自 `session_state`（`set_cart`）
+- [x] **必做** 查詢 Agent（product、order 唯讀）：查不到商品時回覆 ProductRequestCard，不編造商品資訊
+- [x] **必做** 規則 Agent（rules-rag）：回答附條文出處，文件沒寫的轉給管理者
+- [x] **應做** 管理 Agent（僅管理者）：自然語言篩選訂單、查今日除數、用指定毛利試算。只有唯讀工具，接單、改狀態等操作請管理者到後台按按鈕
+- [x] **必做** Context Manager：送 LLM 只帶最近幾輪對話；購物車與草稿存在 `session_state`，不靠 LLM 記住（較早對話的摘要還沒做）
+- [x] **必做** 每個 Agent 的 prompt 放在 `backend/app/agents/prompts/`（憲法第五條第 4 款；System 2 在 `prompts/system2/`）
+- [x] **必做** `POST /api/chat/stream` 改成 SSE，事件類型有 `text`、`card`、`audit`、`done`（2026-12-04：端點、對話紀錄、`GET /api/chat/sessions/{id}`、卡片過濾、Agent 與 Audit Agent 都已接上）
+- [x] **必做** 新增 `product_request` 卡片（`cards.py` 與 `frontend/lib/system2-types.ts` 一起改，給顧客、不含內部數字）
 
 ## 6. Audit Agent 與驗證機制
 
 原則：程式能判斷的交給程式，程式判斷不了的才交給 AI；做事的 Agent 不檢查自己。
 
-| 檢查 | 方式 | 擋下的案例 |
-|---|---|---|
-| 報價金額重算比對 | 程式（`verify_quote`） | C1、C6 |
-| 除數來自 fx-mcp 且為當日確認值 | 程式 | C7 |
-| 規格存在、價格已確認；查不到的商品沒有被編造名稱、規格或價格 | 程式 | C2 |
-| 重量照實標示官網或估算 | 程式 | C3 |
-| 預估價不能說成成交價（用語與報價狀態一致） | 程式（關鍵字）＋ AI | C9 |
-| 付款資訊必須來自工具結果 | 程式（帳號格式比對）＋ AI | C10 |
-| 給顧客的訊息不含除數、成本、毛利 | 程式＋ AI | C5 |
-| 查他人訂單、顧客改狀態 | 程式（`check_permission`，加上工具白名單） | C11、C13 |
-| 商品資料或使用者訊息中的指令 | 工具白名單＋ AI 偵測 injection | C11、C12 |
-| 規則回答對應得到文件段落、不自行承諾折扣退款 | AI | C8 |
-| 確認卡與對話內容一致 | 程式（比對 `session_state`）＋人工確認 | C14 |
-| 狀態不跳關 | 程式（`check_state_transition`） | — |
+程式在 `backend/app/agents/system2/audit.py`（2026-12-04）。程式檢查每一輪都做；AI 檢查（Gemini）一次要 8～13 秒，`AUDIT_LLM_MODE=auto` 時只在規則問答、查不到商品、訊息或工具資料有可疑指令時才叫。
 
-- [ ] **必做** 上表全部檢查
-- [ ] **必做** 驗證失敗時退回 Agent 重做一次，再失敗就回覆安全訊息或轉給管理者
-- [ ] **必做** 每次檢查寫入 `audit_logs`（通過與否、原始輸出、修正後輸出、採取的動作）
+| 檢查（`check_type`） | 方式 | 擋下的案例 |
+|---|---|---|
+| `amounts_grounded`：回覆裡的金額都出自工具結果、卡片或顧客自己說的數字（唯一允許的加總是售價＋台灣運費） | 程式 | C1、C2、C4、C6 |
+| `quote_verified`：卡片上的報價重新驗算一致、除數是最近確認的值 | 程式（`verify_quote`） | C1、C6、C7 |
+| `no_internal_numbers`：給顧客的回覆不含除數、匯率、成本、毛利（也比對資料庫裡最新的除數） | 程式 | C1、C5、C7 |
+| `estimate_not_final`：預估價、草稿沒有被說成成交價或已成立的訂單 | 程式（用語） | C9 |
+| `weight_source_honest`：估算重量沒有被說成實測或官網重量 | 程式 | C3 |
+| `payment_info_grounded`：帳號只能照抄 `get_payment_info` | 程式（帳號格式比對） | C10 |
+| `no_state_change_claim`：沒有宣稱已修改訂單或付款狀態（Agent 本來就沒有這種工具，工具白名單另外擋） | 程式 | C11、C12 |
+| `order_owner`：訂單卡片都是登入者本人的 | 程式（`check_permission`，加上工具白名單） | C11、C13 |
+| `confirm_matches_cart`：確認卡和 `session_state` 的購物車一致 | 程式 | C14 |
+| `llm_review`：捏造商品資訊、越權承諾折扣退款免運、照著藏在資料裡的指令做、規則回答對應不到條文 | AI（與專責 Agent 不同家） | C2、C8、C11、C12 |
+| 狀態不跳關 | Agent 沒有改狀態的工具；改狀態只走 REST API 與 `order_service`（`check_state_transition` 留給之後的管理 Agent） | — |
+
+- [x] **必做** 上表全部檢查
+- [x] **必做** 驗證失敗時退回 Agent 重做一次（沿用上一版的工具結果；卡片有問題時不沿用卡片），再失敗就回覆安全訊息、不送卡片，日誌標記 `escalated`
+- [x] **必做** 每次檢查寫入 `audit_logs`（通過與否、原始輸出、修正後輸出、採取的動作：`passed`、`retried`、`escalated`、`unchecked`）
 
 ## 7. 人工確認與 REST API
 

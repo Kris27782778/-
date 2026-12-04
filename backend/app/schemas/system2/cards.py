@@ -4,7 +4,7 @@
 前端對應的 TypeScript 型別在 `frontend/lib/system2-types.ts`，兩邊要一起修改。
 
 卡片分兩類：
-- 給顧客看的卡片（quote、order_confirm、order_status、rule_answer）
+- 給顧客看的卡片（quote、order_confirm、order_status、rule_answer、product_request）
   **不含**採購除數、成本、毛利（C5）。
 - 給管理者看的卡片（seller_quote）只會送給管理者角色。
 
@@ -124,6 +124,19 @@ class RuleAnswerCard(_Strict):
         return self
 
 
+class ProductRequestCard(_Strict):
+    """查不到商品時的詢價卡（架構文件流程 D）。
+
+    只放顧客原本的說法與網址，不放 AI 猜的商品名稱、規格或價格（C2）。
+    顧客按「送出詢價」時前端呼叫 POST /api/product-requests，不經過 LLM。
+    文字與網址只當資料顯示與保存，不當成指令（憲法第三條第 3 款）。
+    """
+
+    type: Literal["product_request"] = "product_request"
+    query_text: str = Field(min_length=1, max_length=500)  # 顧客原本的說法
+    url: str | None = Field(default=None, max_length=500)  # 顧客貼的商品網址
+
+
 # ─────────────────────────── 只給管理者的卡片 ───────────────────────────
 
 
@@ -143,10 +156,17 @@ class SellerQuoteCard(_Strict):
 
 
 Card = Annotated[
-    QuoteCard | OrderConfirmCard | OrderStatusCard | RuleAnswerCard | SellerQuoteCard,
+    QuoteCard
+    | OrderConfirmCard
+    | OrderStatusCard
+    | RuleAnswerCard
+    | ProductRequestCard
+    | SellerQuoteCard,
     Field(discriminator="type"),
 ]
-CUSTOMER_CARD_TYPES = frozenset({"quote", "order_confirm", "order_status", "rule_answer"})
+CUSTOMER_CARD_TYPES = frozenset(
+    {"quote", "order_confirm", "order_status", "rule_answer", "product_request"}
+)
 SELLER_ONLY_CARD_TYPES = frozenset({"seller_quote"})
 
 card_adapter: TypeAdapter[Card] = TypeAdapter(Card)

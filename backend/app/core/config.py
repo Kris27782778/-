@@ -67,6 +67,25 @@ class Settings(BaseSettings):
     llm_audit_model: ModelSetting = ModelRef(provider="gemini", model="gemini-3.5-flash")
     llm_audit_fallback: ModelSetting = ModelRef(provider="groq", model="qwen/qwen3.8-27b")
 
+    # ── System 2：LLM Gateway（app/agents/system2/llm_gateway.py）──
+    # 兩家都走 OpenAI 相容介面，同一套程式處理工具呼叫
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    # 選填：Gemini 主要 key 失敗時改用這把
+    gemini_api_key_backup: str = ""
+    llm_timeout_seconds: float = 30.0
+    # 報價、規則這類回答要穩定，溫度比 System 1 低
+    llm_system2_temperature: float = 0.2
+    # 結構化輸出（JSON）格式不對時，最多呼叫幾次（含第一次）
+    llm_structured_max_attempts: int = 2
+    # 專責 Agent 最多帶幾則對話紀錄給 LLM；購物車另外存在 session_state，不靠對話紀錄
+    agent_history_messages: int = 8
+    # 專責 Agent 一輪對話最多呼叫幾輪工具，避免無限迴圈
+    agent_max_tool_rounds: int = 6
+    # Audit Agent 什麼時候叫 AI 檢查（程式檢查每次都做）：
+    # auto＝規則問答、查不到商品、有可疑指令時；always＝每次；never＝都不叫（Gemini 一次約 10 秒）
+    audit_llm_mode: Literal["auto", "always", "never"] = "auto"
+
     # ── System 2：資料庫。透過 DATABASE_URL 切換，Demo 用 SQLite，正式環境換 PostgreSQL ──
     # 與 System 1 的資料庫分開，System 1 的資料表與資料完全不受影響
     system2_database_url: str = f"sqlite:///{(BACKEND_DIR / 'data' / 'system2.db').as_posix()}"
@@ -88,6 +107,8 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 120
     # 登入另外依 IP 限制，防止猜密碼
     login_rate_limit_per_minute: int = 10
+    # 聊天會呼叫 LLM，另外依使用者限制，避免一個人把額度用完
+    chat_rate_limit_per_minute: int = 20
 
     cors_origins: list[str] = ["http://localhost:3000"]
 
