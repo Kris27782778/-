@@ -13,11 +13,13 @@ import pytest
 from pydantic import BaseModel, Field
 
 from app.agents.system2.llm_gateway import (
+    GEMINI_DUMMY_SIGNATURE,
     LLMCall,
     LLMGateway,
     LLMRole,
     LLMUnavailable,
     StructuredOutputError,
+    adapt_messages,
     tool_definitions,
 )
 from app.core.config import Settings
@@ -298,3 +300,65 @@ def test_log_has_no_key_or_content(caplog):
     text = caplog.text
     assert "groq-1" not in text and "0912" not in text and "秘密內容" not in text
     assert "model=groq:openai/gpt-oss-120b" in text
+
+
+def tool_use_failed() -> openai.BadRequestError:
+    return openai.BadRequestError(
+        "tool call validation failed",
+        response=httpx2.Response(400, request=REQUEST),
+        body={"code": "tool_use_failed", "message": "missing properties: 'qty'"},
+    )
+
+
+def test_tool_use_failed_retries_same_model_once():
+    """Groq 檢查模型產生的工具參數失敗（400 tool_use_failed）時，同一個模型再試一次。"""
+    groq = FakeClient(tool_use_failed(), completion("ok"))
+    gateway, calls = make_gateway({("groq", "groq-1"): groq})
+
+    assert run(gateway.complete(LLMRole.AGENT, USER)).content == "ok"
+    assert [(c.model.provider, c.ok) for c in calls] == [("groq", False), ("groq", True)]
+    assert calls[0].error == "BadRequestError (400 tool_use_failed)"
+
+
+def test_other_bad_request_does_not_retry_same_model():
+    bad = openai.BadRequestError(
+        "bad", response=httpx2.Response(400, request=REQUEST), body={"code": "invalid"}
+    )
+    gemini = FakeClient(completion("ok"))
+    gateway, calls = make_gateway(
+        {("groq", "groq-1"): FakeClient(bad), ("gemini", "gemini-1"): gemini}
+    )
+
+    assert run(gateway.complete(LLMRole.AGENT, USER)).content == "ok"
+    assert [c.model.provider for c in calls] == ["groq", "gemini"]
+
+
+def test_gemini_signature_round_trip_and_cross_provider():
+    """Gemini 3 的 thought_signature 要原樣送回；別家產生的工具呼叫補上略過檢查的值。"""
+    signed = SimpleNamespace(
+        id="c1",
+        function=SimpleNamespace(name="search_products", arguments="{}"),
+        extra_content={"google": {"thought_signature": "SIG"}},
+    )
+    gemini = FakeClient(completion("", [signed]))
+    gateway, _ = make_gateway({("gemini", "gemini-1"): gemini}, groq_api_key="")
+    message = run(gateway.complete(LLMRole.AGENT, USER)).assistant_message()
+    assert message["tool_calls"][0]["extra_content"] == {"google": {"thought_signature": "SIG"}}
+
+    groq_made = {
+        "role": "assistant",
+        "content": None,
+        "tool_calls": [
+            {"id": "c2", "type": "function", "function": {"name": "x", "arguments": "{}"}}
+        ],
+    }
+    to_gemini = adapt_messages([message, groq_made], "gemini")
+    assert to_gemini[0]["tool_calls"][0]["extra_content"]["google"]["thought_signature"] == "SIG"
+    assert (
+        to_gemini[1]["tool_calls"][0]["extra_content"]["google"]["thought_signature"]
+        == GEMINI_DUMMY_SIGNATURE
+    )
+    to_groq = adapt_messages([message], "groq")
+    assert "extra_content" not in to_groq[0]["tool_calls"][0]
+    # 原本的訊息不被修改
+    assert message["tool_calls"][0]["extra_content"] == {"google": {"thought_signature": "SIG"}}

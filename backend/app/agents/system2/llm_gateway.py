@@ -91,6 +91,8 @@ class ToolCall:
     arguments: dict[str, Any]  # 解析失敗時是空的 dict，看 arguments_valid
     raw_arguments: str
     arguments_valid: bool
+    # 供應商附帶的額外資料。Gemini 3 的 thought_signature 放在這裡，下一輪要原樣送回
+    extra_content: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -115,6 +117,7 @@ class LLMResponse:
                     "id": call.id,
                     "type": "function",
                     "function": {"name": call.name, "arguments": call.raw_arguments},
+                    **({"extra_content": call.extra_content} if call.extra_content else {}),
                 }
                 for call in self.tool_calls
             ]
@@ -157,9 +160,50 @@ def tool_definitions(specs: Iterable[Any]) -> list[dict[str, Any]]:
     ]
 
 
+def _error_code(exc: Exception) -> str:
+    body = getattr(exc, "body", None)
+    if isinstance(body, dict) and isinstance(body.get("code"), str):
+        return body["code"]
+    return ""
+
+
 def _describe_error(exc: Exception) -> str:
     status = getattr(exc, "status_code", None)
-    return f"{type(exc).__name__} ({status})" if status else type(exc).__name__
+    code = _error_code(exc)
+    detail = " ".join(str(x) for x in (status, code) if x)
+    return f"{type(exc).__name__} ({detail})" if detail else type(exc).__name__
+
+
+# Groq 在伺服器端檢查模型產生的工具參數與 JSON，不符合時回 400
+# （tool_use_failed／json_validate_failed）。
+# 這是模型這一次產生錯了，不是請求有問題，同一個模型重試一次通常就會好。
+RETRY_SAME_ROUTE_CODES = frozenset({"tool_use_failed", "json_validate_failed"})
+
+# Gemini 3 要求每個工具呼叫都帶 thought_signature。別家模型產生的工具呼叫（例如對話中途從
+# Groq 切到 Gemini）沒有簽章，依 Gemini 文件用這個值略過檢查。
+GEMINI_DUMMY_SIGNATURE = "skip_thought_signature_validator"
+
+
+def adapt_messages(messages: Sequence[Message], provider: LLMProvider) -> list[dict[str, Any]]:
+    """依供應商調整對話裡的工具呼叫：Gemini 補上簽章，Groq 拿掉它不認得的欄位。"""
+    out: list[dict[str, Any]] = []
+    for message in messages:
+        calls = message.get("tool_calls")
+        if message.get("role") != "assistant" or not calls:
+            out.append(dict(message))
+            continue
+        adapted = []
+        for call in calls:
+            call = dict(call)
+            if provider == "gemini":
+                google = dict((call.get("extra_content") or {}).get("google") or {})
+                google.setdefault("thought_signature", GEMINI_DUMMY_SIGNATURE)
+                call["extra_content"] = {**(call.get("extra_content") or {}), "google": google}
+            else:
+                call.pop("extra_content", None)
+            adapted.append(call)
+        out.append({**message, "tool_calls": adapted})
+    return out
 
 
 def _usage_of(response: Any) -> Usage:
@@ -180,6 +224,9 @@ def _parse_tool_call(raw: Any) -> ToolCall:
         valid = isinstance(arguments, dict)
     except json.JSONDecodeError:
         arguments, valid = {}, False
+    extra = getattr(raw, "extra_content", None)
+    if extra is None:
+        extra = (getattr(raw, "model_extra", None) or {}).get("extra_content")
     return ToolCall(
         # Gemini 的相容介面有時不給 id，自己補一個，下一輪才對得上工具結果
         id=raw.id or f"call_{uuid.uuid4().hex[:12]}",
@@ -187,6 +234,7 @@ def _parse_tool_call(raw: Any) -> ToolCall:
         arguments=arguments if valid else {},
         raw_arguments=raw_arguments,
         arguments_valid=valid,
+        extra_content=extra if isinstance(extra, dict) else None,
     )
 
 
@@ -274,10 +322,16 @@ class LLMGateway:
     ) -> LLMResponse:
         """呼叫一次 LLM；失敗時依序換 key、換備用模型。全部失敗丟出 LLMUnavailable。"""
         attempts: list[LLMCall] = []
-        for model, slot in self.routes(role):
+        routes = [r for route in self.routes(role) for r in (route, route)]
+        retry_next = False
+        for index, (model, slot) in enumerate(routes):
+            # 每條路線排了兩次：第二次只在 tool_use_failed 時才真的送出
+            if index % 2 == 1 and not retry_next:
+                continue
+            retry_next = False
             kwargs: dict[str, Any] = {
                 "model": model.model,
-                "messages": list(messages),
+                "messages": adapt_messages(messages, model.provider),
                 "temperature": (
                     self._settings.llm_system2_temperature if temperature is None else temperature
                 ),
@@ -300,6 +354,7 @@ class LLMGateway:
                 )
                 attempts.append(call)
                 self._record(call)
+                retry_next = _error_code(exc) in RETRY_SAME_ROUTE_CODES
                 continue
 
             usage = _usage_of(raw)

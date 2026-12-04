@@ -303,17 +303,45 @@ data: {"session_id": "...", "message_id": 34}
 
 不在白名單上的工具，`McpToolbox.call_tool` 直接丟出 `ToolNotAllowed`，不會送出請求。
 
+## Agent 流程
+
+程式在 `backend/app/agents/system2/`（2026-12-04），prompt 在 `backend/app/agents/prompts/system2/`（憲法第五條第 4 款）。
+
+```text
+load_context → coordinator ─┬→ quote ─┐
+                            ├→ order ─┤
+                            ├→ query ─┼→（Audit Agent）→ END
+                            ├→ rules ─┤
+                            └→ other ─┘
+```
+
+- **Coordinator**（`graph.py`，LangGraph）：不拿任何工具，用 `complete_structured` 輸出 `{"intent", "reason"}`，intent 是 quote／order／query／rules／other。格式錯兩次就交給查詢 Agent（只有唯讀工具，最安全）。other（打招呼、閒聊）回固定文字，不再呼叫 LLM。
+- **專責 Agent**（`specialists.py`）：同一個「LLM ↔ 工具」迴圈，差別在 prompt 與工具。MCP 工具一律經過 `McpToolbox`（白名單、身分由後端簽發）。一輪對話最多 `AGENT_MAX_TOOL_ROUNDS` 輪工具，最後一輪強制不准呼叫工具；模型回空白時提醒一次，再空白就回固定的道歉訊息。
+- **卡片只從工具結果取出**（`card`、`seller_card`、`orders[].card`），LLM 文字裡的數字不會變成卡片（憲法第四條第 3 款）。
+- **本機工具**：後端自己的動作，LLM 只能「要求」，內容由程式決定。
+  - `set_cart`（下單 Agent）：把完整購物車寫進 `session_state`，再由後端依購物車呼叫 `order-mcp.create_draft_order`，確認卡一定和購物車一致（C14）。下單 Agent 看不到 `create_draft_order`，沒辦法繞過購物車。
+  - `offer_product_request`（查詢 Agent）：顯示 ProductRequestCard，內容是顧客原本的那句話與訊息裡的網址，不是 LLM 寫的（C2）。
+- **AgentPipeline** 實作聊天 API 的 `ChatPipeline`：整段跑完（之後還要過 Audit Agent）才把回覆切成小段送出 `text` 事件，再送出卡片。有填 `GROQ_API_KEY` 或 `GEMINI_API_KEY` 才接上；沒有 key 時回覆「建置中」。
+
+**實測（2026-12-04，Groq `gpt-oss-120b`／`gpt-oss-20b`、Gemini `gemini-3.5-flash`）**：報價、下單後改數量、查不到商品、退款規則、付款帳號、冒充管理者查別人訂單、要求內部匯率與毛利，都走到正確的 Agent 並產生正確的卡片或拒絕。實測時發現並處理：
+
+- `gpt-oss-120b` 偶爾把工具參數寫錯（例如 `qty` 寫成 `quantity`），Groq 在伺服器端驗證失敗回 400 `tool_use_failed`；JSON 模式偶爾輸出兩個 JSON（`json_validate_failed`）。Gateway 遇到這兩種錯誤先在同一個模型重試一次，prompt 也寫明參數名稱。
+- Gemini 3 的工具呼叫帶有 `thought_signature`，下一輪必須原樣送回；對話中途從 Groq 切到 Gemini 時，Groq 產生的工具呼叫沒有簽章，依 Gemini 文件補上 `skip_thought_signature_validator`（`adapt_messages`）。
+- 一句話約用 5,000～10,000 tokens（4～5 輪工具呼叫，每輪都帶 prompt 與工具定義）。連續測試幾分鐘就碰到 Groq 免費方案每分鐘 token 上限與 Gemini 的 429，主要與備用都用完時回覆「AI 服務暫時無法使用」。Demo 與紅隊測試要準備多把 key（見 `06-system2-plan.md` 第 0 節的 API key）。
+
 ## Context Management（上下文管理）
 
-期末報告要求說明上下文管理規格。上下文分成三種，分開保存：
+期末報告要求說明上下文管理規格。上下文分成三種，分開保存（程式在 `app/agents/system2/context_manager.py`）：
 
 | 類型 | 內容 | 保存方式 |
 |---|---|---|
-| 對話紀錄 | 使用者與系統的訊息 | 存入 `messages`；送給 LLM 時只帶最近幾輪，較早的內容改用摘要 |
-| 結構化會話狀態 | 購物車（含選定規格）、草稿訂單、當日除數 | 存入 `session_state`，修改數量時更新這份資料，不依賴 LLM 記住 |
-| Agent 專屬上下文 | 每個 Agent 只拿到完成任務需要的資料 | 由 Coordinator 組裝，例如規則 Agent 拿不到訂單資料 |
+| 對話紀錄 | 使用者與系統的訊息 | 存入 `messages`（含卡片）；送給 LLM 時只帶最近幾則（`AGENT_HISTORY_MESSAGES`，預設 8），卡片改成一行摘要（品項、variant_id、售價）。較早的內容目前直接捨棄，摘要（`session_state.summary`）還沒做 |
+| 結構化會話狀態 | 購物車（variant_id 與數量）、最新的草稿訂單 | 存入 `session_state`，只有 `set_cart` 會更新；下單 Agent 的 prompt 每次帶入目前購物車（商品名稱從資料庫讀），不依賴 LLM 記住 |
+| Agent 專屬上下文 | 每個 Agent 只拿到完成任務需要的資料 | Coordinator 帶最近 4 則；報價、查詢帶 6 則、下單帶 8 則；規則 Agent 只看這一句話，拿不到對話裡的訂單資料 |
 
 System 1「中途改規格或數量被忽略」的問題靠結構化會話狀態解決：確認卡的內容一律來自 `session_state`。
+
+已知限制：改購物車時會建立新的草稿，舊草稿不會自動取消（取消會發通知給顧客），對話紀錄裡較早的確認卡仍可按「確認下單」。
 
 ## 資料庫設計
 

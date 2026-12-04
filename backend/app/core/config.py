@@ -78,6 +78,10 @@ class Settings(BaseSettings):
     llm_system2_temperature: float = 0.2
     # 結構化輸出（JSON）格式不對時，最多呼叫幾次（含第一次）
     llm_structured_max_attempts: int = 2
+    # 專責 Agent 最多帶幾則對話紀錄給 LLM；購物車另外存在 session_state，不靠對話紀錄
+    agent_history_messages: int = 8
+    # 專責 Agent 一輪對話最多呼叫幾輪工具，避免無限迴圈
+    agent_max_tool_rounds: int = 6
 
     # ── System 2：資料庫。透過 DATABASE_URL 切換，Demo 用 SQLite，正式環境換 PostgreSQL ──
     # 與 System 1 的資料庫分開，System 1 的資料表與資料完全不受影響
