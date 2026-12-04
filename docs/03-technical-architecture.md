@@ -65,6 +65,15 @@ MCP Servers（Python MCP SDK / FastMCP，各自獨立行程）
 - 檢索方式：依 `##`、`###` 切段；關鍵字用 BM25（中文兩字一組，加同義詞展開，例如「退錢」→「退款」）；向量用餘弦相似度；兩邊排名用 RRF 合併。關鍵字和向量分數都低於門檻時回傳「文件沒寫」。
 - 測試題在 `backend/tests/mcp/rules_eval.py`（19 題加 3 題文件沒寫、3 題顧客問內部數字），在 `backend/` 執行 `python scripts/eval_rules_rag.py` 計算。2026-12-03 小模型結果：前 1 名 18/19、前 3 名 19/19，文件沒寫 3/3 正確拒答，內部段落外洩 0/3。
 
+**LLM Gateway（2026-12-04）**：程式在 `backend/app/agents/system2/llm_gateway.py`，System 2 所有 LLM 呼叫都經過這裡。
+
+- Groq 與 Gemini 都走 OpenAI 相容介面（`openai` 套件，`GROQ_BASE_URL`、`GEMINI_BASE_URL`），工具呼叫與結構化輸出只要一套程式。System 1 照舊用 `groq` 套件，不修改。
+- 依角色（coordinator／agent／audit）讀設定的主要與備用模型。依序嘗試「主要模型的主要 key → 備用 key → 備用模型的主要 key → 備用 key」，遇到 429、逾時（`LLM_TIMEOUT_SECONDS`）、連線失敗、5xx、key 無效或空回覆都換下一個；沒填 key 的供應商直接略過；全部失敗丟出 `LLMUnavailable`，給使用者的訊息不含內部細節。
+- 要 JSON 的呼叫（例如 Coordinator 判斷意圖）用 `complete_structured`：要求模型只輸出符合 Pydantic schema 的 JSON，檢查不通過就把錯誤告訴模型重來，最多 `LLM_STRUCTURED_MAX_ATTEMPTS` 次，仍失敗丟出 `StructuredOutputError`。
+- 每次請求記錄角色、模型、key 位置（primary／backup）、成功與否、token 與花費時間（`LLMCall`，可用 `on_call` 收集做 KPI），不記錄對話內容與 key。
+- 不做 token 串流：回覆要先經過 Audit Agent 才能給顧客，所以 Agent 拿到完整回覆、驗證通過後，聊天 API 才分段送出 `text` 事件。
+- 2026-12-04 實測：三個角色的預設模型、Groq 與 Gemini 的工具呼叫與結構化輸出都能用。Gemini 一次約 8～13 秒，Groq 約 1 秒，Audit Agent 的程式檢查要盡量先做，能不叫 LLM 就不叫。
+
 ## 專案資料夾結構（規劃）
 
 ```text
