@@ -88,6 +88,8 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 120
     # 登入另外依 IP 限制，防止猜密碼
     login_rate_limit_per_minute: int = 10
+    # 聊天會呼叫 LLM，另外依使用者限制，避免一個人把額度用完
+    chat_rate_limit_per_minute: int = 20
 
     cors_origins: list[str] = ["http://localhost:3000"]
 

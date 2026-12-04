@@ -208,6 +208,10 @@ korea-proxy-agent/
 
 ### 聊天串流回應格式
 
+請求：`POST /api/chat/stream`，body 為 `{"message": "...", "session_id": "..."}`。開新對話時不帶 `session_id`，由後端產生（uuid4），之後沿用 `done` 事件回傳的值；body 不接受 `user_id` 等其他欄位。別人的對話與不存在的對話一律回 404。每一句話與回覆（含卡片）存進 `messages`，對話的擁有者記在 `session_state`，`GET /api/chat/sessions/{id}` 取回本人的對話紀錄。聊天另有較嚴格的速率限制（`CHAT_RATE_LIMIT_PER_MINUTE`，預設每人每分鐘 20 次）。
+
+聊天 API 只負責登入、對話紀錄與 SSE 轉換，回覆內容由 Agent 層產生（`app/agents/system2/pipeline.py` 的 `ChatPipeline` 介面）。即使 Agent 產生了只給管理者的卡片（`seller_quote`），聊天 API 也不會送給顧客。處理中發生錯誤時送出 `error` 事件（不含內部錯誤細節），最後仍送出 `done`。
+
 ```text
 event: text
 data: {"delta": "這是您的報價明細："}

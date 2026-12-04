@@ -76,7 +76,7 @@
 - [x] **必做** `POST /api/auth/login`、`GET /api/auth/me`，JWT 放 httpOnly cookie（模擬帳號）；另加 `POST /api/auth/logout`
 - [ ] **必做** 從 JWT 取 `user_id` 與角色，由後端注入 Agent 與工具參數，**LLM 不能填**（憲法第三條第 1 款）
 - [x] **必做** 管理者 API 加角色檢查
-- [x] **必做** 速率限制：依使用者與 IP 限制請求次數，聊天 API 更嚴格，避免 LLM 額度被一個人用完（聊天 API 的較嚴格上限等 `/api/chat/stream` 完成後再加）
+- [x] **必做** 速率限制：依使用者與 IP 限制請求次數，聊天 API 更嚴格（`CHAT_RATE_LIMIT_PER_MINUTE`，預設每人每分鐘 20 次），避免 LLM 額度被一個人用完
 - [x] **必做** 請求紀錄：每個請求記錄時間、使用者、路徑、狀態碼、耗時；不記錄密碼、token 與 API key
 - [ ] **應做** 前端 `middleware.ts` 依角色保護路由（只是顯示層，真正的檢查在後端）
 
@@ -114,8 +114,8 @@
 - [ ] **應做** 管理 Agent（僅管理者）：自然語言篩選訂單。後台按鈕已經能做的事，這個 Agent 可以簡化
 - [ ] **必做** Context Manager：送 LLM 只帶最近幾輪對話；購物車與草稿存在 `session_state`，不靠 LLM 記住
 - [ ] **必做** 每個 Agent 的 prompt 放在 `backend/app/agents/prompts/`（憲法第五條第 4 款）
-- [ ] **必做** `POST /api/chat/stream` 改成 SSE，事件類型有 `text`、`card`、`audit`、`done`
-- [ ] **必做** 新增 `product_request` 卡片（`cards.py` 與 `frontend/lib/system2-types.ts` 一起改，給顧客、不含內部數字）
+- [ ] **必做** `POST /api/chat/stream` 改成 SSE，事件類型有 `text`、`card`、`audit`、`done`（2026-12-04：端點、對話紀錄、`GET /api/chat/sessions/{id}` 與卡片過濾已完成，前端可以接；回覆內容等 Agent 接上）
+- [x] **必做** 新增 `product_request` 卡片（`cards.py` 與 `frontend/lib/system2-types.ts` 一起改，給顧客、不含內部數字）
 
 ## 6. Audit Agent 與驗證機制
 

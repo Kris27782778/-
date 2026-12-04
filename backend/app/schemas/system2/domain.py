@@ -9,8 +9,9 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.system2.cards import OrderStatusCard, PaymentBreakdown, SellerQuoteCard
+from app.schemas.system2.cards import Card, OrderStatusCard, PaymentBreakdown, SellerQuoteCard
 from app.schemas.system2.enums import (
+    MessageRole,
     OrderStatus,
     PaymentStatus,
     ProductRequestStatus,
@@ -44,14 +45,6 @@ class MeOut(_Response):
     id: int
     name: str
     role: Role
-
-
-# ─────────────────────────── 聊天 ───────────────────────────
-
-
-class ChatStreamRequest(_Request):
-    session_id: str | None = Field(default=None, max_length=36)  # 不給就開新會話
-    message: str = Field(min_length=1, max_length=2000)
 
 
 # ─────────────────────────── 商品 ───────────────────────────
@@ -434,3 +427,31 @@ class AuditLogOut(_Response):
     action_taken: str
     model: str
     created_at: datetime
+
+
+# ─────────────────────────── 聊天 ───────────────────────────
+
+# session_id 由後端產生（uuid4 字串）；前端只能沿用 done 事件回傳的值
+SessionId = Annotated[
+    str, Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+]
+
+
+class ChatStreamRequest(_Request):
+    """POST /api/chat/stream。開新對話時不帶 session_id，之後沿用 done 事件回傳的值。"""
+
+    message: str = Field(min_length=1, max_length=2000)
+    session_id: SessionId | None = None
+
+
+class ChatMessageOut(_Response):
+    id: int
+    role: MessageRole
+    content: str
+    cards: list[Card]
+    created_at: datetime
+
+
+class ChatSessionOut(_Response):
+    session_id: str
+    messages: list[ChatMessageOut]
