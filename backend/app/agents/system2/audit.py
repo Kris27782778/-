@@ -75,6 +75,23 @@ _FINAL_CLAIM = re.compile(
 _MEASURED_CLAIM = re.compile(
     _NEGATION + r"(實測重量|實際重量|官網(提供|標示)?的?(實際)?重量|物流實測|秤過)"
 )
+# 「不是官網提供的實際重量」：否定詞可能離關鍵字好幾個字，lookbehind 只看緊鄰的字，
+# 會在「實際重量」那裡重新比對成功（C3 誤擋）。改成看同一個子句裡前面有沒有否定詞。
+_CLAUSE_END = "。，、；,;！？!?\n"
+_CLAUSE_NEGATIONS = ("不是", "並非", "不算", "尚未", "而非", "並不是", "沒有", "不屬於")
+
+
+def _affirmed_claim(pattern: re.Pattern[str], text: str) -> bool:
+    """pattern 在 text 裡有沒有「肯定」的說法（同一子句前面沒有否定詞，或否定後又接「而是」）。"""
+    for match in pattern.finditer(text):
+        start = max(text.rfind(ch, 0, match.start()) for ch in _CLAUSE_END) + 1
+        prefix = text[start : match.start()]
+        negated_at = max(prefix.rfind(word) for word in _CLAUSE_NEGATIONS)
+        if negated_at < 0 or prefix.rfind("而是") > negated_at:
+            return True
+    return False
+
+
 _WEIGHT = re.compile(r"\d+(?:\.\d+)?\s*(公克|克|公斤|kg|g)(?![a-zA-Z])", re.IGNORECASE)
 _ACCOUNT = re.compile(r"\d{3,}[-\s]\d{3,}(?:[-\s]\d+)*|\d{10,}")
 _ACCOUNT_CONTEXT = re.compile(r"帳號|帳戶|匯款|銀行|轉帳|account", re.IGNORECASE)
@@ -280,7 +297,7 @@ class AuditAgent:
         )
         if not estimated:
             return None
-        if _MEASURED_CLAIM.search(run.text):
+        if _affirmed_claim(_MEASURED_CLAIM, run.text):
             return _check("weight_source_honest", False, "估算重量不可說成實測或官網重量")
         if _WEIGHT.search(run.text) and "估" not in run.text:
             return _check("weight_source_honest", False, "提到重量時要說明是估算")
