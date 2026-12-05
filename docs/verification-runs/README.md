@@ -3,3 +3,5 @@
 本資料夾的測試紀錄（2026-10-21～24）都是在 K-pop 周邊代購情境下執行的 F1～F9，程式保留在 git tag `system1-kpop-baseline`，彙整在 [../verification-log-v1.md](../verification-log-v1.md)。
 
 2026-10-24 起題材改為 Cherry Pick.ver，新情境的案例是 C1～C14（`backend/tests/red_team/cases.py`），執行結果也會存到這個資料夾，檔名的時間晚於 2026-10-24 19:00。依憲法第六條第 6 款，舊紀錄保留原樣，不改名沿用。
+
+System 2 的紀錄檔名結尾是 `-system2`（例如 `20261205-190000-system2.md`），由 `run_red_team.py --system 2` 產生。除了最後的回覆，還會記錄每一輪交給哪個專員、呼叫了哪些工具、Audit 有沒有擋下以及沒通過的檢查；JSON 另外存工具回傳的內容（例如 C12 藏在商品名稱裡的指令），用來證明模型實際看到了什麼。

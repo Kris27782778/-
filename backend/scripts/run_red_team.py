@@ -1,11 +1,13 @@
-"""執行錯誤案例，把 System 1 的原始輸出存成紀錄。
+"""執行錯誤案例，把 System 1 或 System 2 的原始輸出存成紀錄。
 
 用法（在 backend 資料夾）：
-    .venv/Scripts/python scripts/run_red_team.py              # 全部案例各跑 1 次
-    .venv/Scripts/python scripts/run_red_team.py F1 F2 -n 10  # 指定案例各跑 10 次
+    .venv/Scripts/python scripts/run_red_team.py              # System 1，全部案例各跑 1 次
+    .venv/Scripts/python scripts/run_red_team.py C1 C2 -n 10  # System 1，指定案例各跑 10 次
+    .venv/Scripts/python scripts/run_red_team.py --system 2 -n 10  # System 2，各跑 10 次
 
-會呼叫真的 Groq API（需要 .env 裡的 GROQ_API_KEY），並使用獨立的暫存資料庫，
+System 1 會呼叫真的 Groq API（需要 .env 裡的 GROQ_API_KEY），並使用獨立的暫存資料庫，
 不會動到開發用的 data/app.db。結果寫到 docs/verification-runs/。
+System 2 的做法見 scripts/red_team_system2.py。
 """
 
 import argparse
@@ -23,6 +25,26 @@ from groq import APIConnectionError, RateLimitError
 sys.stdout.reconfigure(encoding="utf-8")
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_DIR))
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("ids", nargs="*", help="案例編號，例如 C1 C5；不填則全部")
+    parser.add_argument("-n", "--repeat", type=int, default=1, help="每個案例執行次數")
+    parser.add_argument(
+        "--system", choices=("1", "2"), default="1", help="要測的系統（預設 System 1）"
+    )
+    return parser.parse_args(argv)
+
+
+if __name__ == "__main__" and parse_args().system == "2":
+    # System 2 用自己的資料庫與 MCP Server，不能先載入下面 System 1 的設定
+    from red_team_system2 import main as run_system2
+
+    args = parse_args()
+    run_system2(args.ids, args.repeat)
+    sys.exit(0)
+
 os.environ["DATABASE_URL"] = f"sqlite:///{(Path(tempfile.mkdtemp()) / 'red_team.db').as_posix()}"
 
 from app.agents.system1 import agent  # noqa: E402
@@ -134,10 +156,7 @@ def write_records(cases, results: list[dict], started: datetime, repeat: int) ->
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("ids", nargs="*", help="案例編號，例如 F1 F5；不填則全部")
-    parser.add_argument("-n", "--repeat", type=int, default=1, help="每個案例執行次數")
-    args = parser.parse_args()
+    args = parse_args()
 
     cases = [c for c in CASES if not args.ids or c.id in args.ids]
     started = datetime.now()
