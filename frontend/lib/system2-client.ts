@@ -1,0 +1,222 @@
+// System 2 畫面取得資料的唯一入口。畫面只呼叫這裡的 client，不直接 fetch。
+//
+// 開發方式：先用假資料把畫面做完，再一支一支換成真的 API。
+//   - realClient：照後端 REST API 寫好的真實呼叫（還沒接上的不保證正確，接的時候要測）。
+//   - mockClient：假資料（lib/mock/system2-mock-backend.ts），只為了讓畫面能操作。
+//   - client：畫面實際用的版本。預設全部用假資料；接好一支，就在 WIRED 加上它的名稱。
+//
+// 前端只負責顯示：金額、狀態流程、權限都以後端回傳為準（專案憲法第四條）。
+
+import type {
+  AuditLog,
+  CustomerOrder,
+  FxDivisor,
+  FxDivisorConfirm,
+  FxDivisorStatus,
+  Notification,
+  NotificationList,
+  OrderReview,
+  PaymentInfo,
+  PaymentProof,
+  Product,
+  ProductCreate,
+  ProductRequest,
+  ProductRequestCreate,
+  ProductRequestFulfill,
+  ReviewPreview,
+  SellerOrder,
+  SellerPaymentProof,
+  SellerProductRequest,
+  Variant,
+  VariantUpdate,
+  WeightEstimate,
+} from "@/lib/system2-domain";
+import { API_BASE, ApiError, post, request } from "@/lib/system2-api";
+import type { OrderStatus, StreamEvent } from "@/lib/system2-types";
+import { mockClient } from "@/lib/mock/system2-mock-backend";
+
+export type ProofUpload = { file: File; amount_twd: number; account_last5: string };
+
+export type System2Client = {
+  // ── 顧客 ──
+  streamChat: (
+    message: string,
+    sessionId: string | null,
+    signal?: AbortSignal,
+  ) => AsyncGenerator<StreamEvent>;
+  createProductRequest: (body: ProductRequestCreate) => Promise<ProductRequest>;
+  myProductRequests: () => Promise<ProductRequest[]>;
+  myOrders: () => Promise<CustomerOrder[]>;
+  confirmOrder: (orderId: number) => Promise<CustomerOrder>;
+  reconfirmOrder: (orderId: number) => Promise<CustomerOrder>;
+  cancelOrder: (orderId: number, reason?: string) => Promise<CustomerOrder>;
+  paymentInfo: () => Promise<PaymentInfo>;
+  uploadPaymentProof: (orderId: number, body: ProofUpload) => Promise<PaymentProof>;
+  proofImageUrl: (proofId: number) => string;
+  myNotifications: () => Promise<NotificationList>;
+  markNotificationRead: (id: number) => Promise<Notification>;
+
+  // ── 管理者 ──
+  sellerOrders: () => Promise<SellerOrder[]>;
+  reviewPreview: (orderId: number, marginOverride: string | null) => Promise<ReviewPreview>;
+  reviewOrder: (orderId: number, body: OrderReview) => Promise<SellerOrder>;
+  updateOrderStatus: (orderId: number, to: OrderStatus, note?: string) => Promise<SellerOrder>;
+  sellerCancelOrder: (orderId: number, reason: string) => Promise<SellerOrder>;
+  recordBalance: (orderId: number, note?: string) => Promise<SellerOrder>;
+  paymentProofs: () => Promise<SellerPaymentProof[]>;
+  approveProof: (proofId: number, note?: string) => Promise<SellerPaymentProof>;
+  rejectProof: (proofId: number, reason: string) => Promise<SellerPaymentProof>;
+  divisorStatus: () => Promise<FxDivisorStatus>;
+  confirmDivisor: (body: FxDivisorConfirm) => Promise<FxDivisor>;
+  products: (q?: string) => Promise<Product[]>;
+  createProduct: (body: ProductCreate) => Promise<Product>;
+  updateVariant: (variantId: number, body: VariantUpdate) => Promise<Variant>;
+  weightEstimates: () => Promise<WeightEstimate[]>;
+  productRequests: () => Promise<SellerProductRequest[]>;
+  fulfillProductRequest: (
+    requestId: number,
+    body: ProductRequestFulfill,
+  ) => Promise<SellerProductRequest>;
+  rejectProductRequest: (requestId: number, reason: string) => Promise<SellerProductRequest>;
+  auditLogs: () => Promise<AuditLog[]>;
+};
+
+const patch = <T>(path: string, body: unknown) =>
+  request<T>(path, { method: "PATCH", body: JSON.stringify(body) });
+
+// SSE：後端每個事件是「event: 名稱\ndata: JSON\n\n」（backend/app/schemas/system2/cards.py 的 to_sse）
+async function* streamChat(
+  message: string,
+  sessionId: string | null,
+  signal?: AbortSignal,
+): AsyncGenerator<StreamEvent> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/api/chat/stream`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      body: JSON.stringify(sessionId ? { message, session_id: sessionId } : { message }),
+      signal,
+    });
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    throw new ApiError(0, "network_error", `連不到後端（${API_BASE}），請確認 FastAPI 有啟動。`);
+  }
+  if (!res.ok || !res.body) {
+    const body = await res.json().catch(() => null);
+    const text = typeof body?.message === "string" ? body.message : `後端回傳錯誤（${res.status}）`;
+    throw new ApiError(res.status, body?.code ?? "http_error", text);
+  }
+
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value.replace(/\r\n/g, "\n");
+    let end: number;
+    while ((end = buffer.indexOf("\n\n")) !== -1) {
+      const block = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      let event = "";
+      const data: string[] = [];
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event:")) event = line.slice(6).trim();
+        else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
+      }
+      if (event && data.length > 0) {
+        yield { event, data: JSON.parse(data.join("\n")) } as StreamEvent;
+      }
+    }
+  }
+}
+
+export const realClient: System2Client = {
+  streamChat,
+  createProductRequest: (body) => post("/api/product-requests", body),
+  myProductRequests: () => request("/api/product-requests/me"),
+  myOrders: () => request("/api/orders/me"),
+  confirmOrder: (id) => post(`/api/orders/${id}/confirm`),
+  reconfirmOrder: (id) => post(`/api/orders/${id}/reconfirm`),
+  cancelOrder: (id, reason = "") => post(`/api/orders/${id}/cancel`, { reason }),
+  paymentInfo: () => request("/api/payment-info"),
+  uploadPaymentProof: (orderId, { file, amount_twd, account_last5 }) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("amount_twd", String(amount_twd));
+    form.append("account_last5", account_last5);
+    return request(`/api/orders/${orderId}/payment-proofs`, { method: "POST", body: form });
+  },
+  proofImageUrl: (proofId) => `${API_BASE}/api/payment-proofs/${proofId}/image`,
+  myNotifications: () => request("/api/notifications/me"),
+  markNotificationRead: (id) => post(`/api/notifications/${id}/read`),
+
+  sellerOrders: () => request("/api/orders"),
+  reviewPreview: (id, margin) =>
+    request(
+      `/api/orders/${id}/review-preview${margin ? `?margin_override=${encodeURIComponent(margin)}` : ""}`,
+    ),
+  reviewOrder: (id, body) => post(`/api/orders/${id}/review`, body),
+  updateOrderStatus: (id, to, note = "") => patch(`/api/orders/${id}/status`, { to_status: to, note }),
+  sellerCancelOrder: (id, reason) => post(`/api/orders/${id}/cancel`, { reason }),
+  recordBalance: (id, note = "") => post(`/api/orders/${id}/payments`, { note }),
+  paymentProofs: () => request("/api/payment-proofs"),
+  approveProof: (id, note = "") => post(`/api/payment-proofs/${id}/approve`, { note }),
+  rejectProof: (id, reason) => post(`/api/payment-proofs/${id}/reject`, { reason }),
+  divisorStatus: () => request("/api/fx/divisor"),
+  confirmDivisor: (body) => post("/api/fx/divisor", body),
+  products: (q) => request(`/api/products${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  createProduct: (body) => post("/api/products", body),
+  updateVariant: (id, body) => patch(`/api/products/variants/${id}`, body),
+  weightEstimates: () => request("/api/weight-estimates"),
+  productRequests: () => request("/api/product-requests"),
+  fulfillProductRequest: (id, body) => post(`/api/product-requests/${id}/fulfill`, body),
+  rejectProductRequest: (id, reason) => post(`/api/product-requests/${id}/reject`, { reason }),
+  // 後端還沒有查詢驗證日誌的 API（工作包 B「管理者的其他操作」），要等 B 補上再改成真的路徑
+  auditLogs: () => Promise.reject(new ApiError(404, "not_implemented", "後端還沒有驗證日誌 API")),
+};
+
+// ★ 已接上真的後端的 API。還沒接的（不在清單裡的）繼續用假資料。
+// auditLogs：後端還沒有查詢驗證日誌的 API，等工作包 B 補上再加進來。
+const WIRED: (keyof System2Client)[] = [
+  "streamChat",
+  "createProductRequest",
+  "myProductRequests",
+  "myOrders",
+  "confirmOrder",
+  "reconfirmOrder",
+  "cancelOrder",
+  "paymentInfo",
+  "uploadPaymentProof",
+  "proofImageUrl",
+  "myNotifications",
+  "markNotificationRead",
+  "sellerOrders",
+  "reviewPreview",
+  "reviewOrder",
+  "updateOrderStatus",
+  "sellerCancelOrder",
+  "recordBalance",
+  "paymentProofs",
+  "approveProof",
+  "rejectProof",
+  "divisorStatus",
+  "confirmDivisor",
+  "products",
+  "createProduct",
+  "updateVariant",
+  "weightEstimates",
+  "productRequests",
+  "fulfillProductRequest",
+  "rejectProductRequest",
+];
+
+export const client: System2Client = { ...mockClient };
+for (const key of WIRED) {
+  (client as Record<string, unknown>)[key] = realClient[key];
+}
+
+// 畫面用來顯示「這頁還在用假資料」的提示
+export const isMocked = (...keys: (keyof System2Client)[]) =>
+  keys.some((key) => !WIRED.includes(key));

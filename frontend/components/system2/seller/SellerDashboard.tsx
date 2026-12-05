@@ -1,86 +1,82 @@
 "use client";
 
 import { CircleCheck, Inbox } from "pulsoicon-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import DivisorBanner from "@/components/system2/seller/DivisorBanner";
 import {
   AcceptDialog,
-  ActionConfirmDialog,
-  RejectDialog,
+  CancelOrderDialog,
+  ProgressDialog,
+  ProofReviewDialog,
+  RejectOrderDialog,
 } from "@/components/system2/seller/SellerDialogs";
-import SellerOrderCard, { actionLabel } from "@/components/system2/seller/SellerOrderCard";
+import SellerOrderCard, {
+  actionLabel,
+  advanceTarget,
+  type SellerAction,
+} from "@/components/system2/seller/SellerOrderCard";
+import { Loading } from "@/components/system/Guards";
+import PageHeader, { ErrorBox } from "@/components/ui/PageHeader";
+import { client } from "@/lib/system2-client";
+import type { SellerOrder } from "@/lib/system2-domain";
 import type { OrderStatus } from "@/lib/system2-types";
-import type {
-  DivisorStatus,
-  NextAction,
-  PricePreview,
-  SellerAction,
-  SellerOrderRow,
-} from "@/lib/system2-seller-types";
+import { useLoad } from "@/lib/use-load";
 
-// 後台需要的 API。預覽頁傳入模擬版本，B 的 API 完成後換成真的呼叫即可，畫面不用改。
-export type SellerApi = {
-  applyAction: (
-    order: SellerOrderRow,
-    action: SellerAction,
-    extra?: { reason?: string; price_twd?: number },
-  ) => Promise<SellerOrderRow>;
-  previewPrice: (order: SellerOrderRow, price: number) => Promise<PricePreview>;
-  confirmDivisor: (value: string) => Promise<DivisorStatus>;
-};
+// 後台分頁：依「管理者下一步要做什麼」把訂單分組。只是分頁顯示，
+// 每筆訂單能按哪些按鈕仍由後端的 allowed_transitions 決定。
+type Tab = "review" | "deposit" | "purchase" | "transit" | "balance" | "customer" | "done";
 
-const TABS: { key: NextAction; label: string; empty: string }[] = [
+const TRANSIT: OrderStatus[] = ["ordered", "kr_received", "awaiting_consolidation", "shipped_tw"];
+
+function tabOf(o: SellerOrder): Tab {
+  if (o.status === "cancelled" || o.payment_status === "paid") return "done";
+  if (o.status === "pending_review") return "review";
+  if (o.status === "rejected") return "customer";
+  if (o.status === "accepted") return o.payment_status === "deposit_paid" ? "purchase" : "deposit";
+  if (TRANSIT.includes(o.status)) return "transit";
+  return "balance";
+}
+
+const TABS: { key: Tab; label: string; empty: string }[] = [
   { key: "review", label: "待審核", empty: "沒有待審核的訂單。" },
-  { key: "await_deposit", label: "待收訂金", empty: "沒有等待付訂金的訂單。" },
-  { key: "to_purchase", label: "待採購", empty: "沒有要去韓國下單的訂單。" },
-  { key: "in_transit", label: "運送中", empty: "沒有運送中的訂單。" },
-  { key: "await_balance", label: "待收尾款", empty: "沒有等待付尾款的訂單。" },
-  { key: "await_customer", label: "等顧客回覆", empty: "沒有等待顧客回覆的訂單。" },
+  { key: "deposit", label: "待收訂金", empty: "沒有等待付訂金的訂單。" },
+  { key: "purchase", label: "待採購", empty: "沒有要去韓國下單的訂單。" },
+  { key: "transit", label: "運送中", empty: "沒有運送中的訂單。" },
+  { key: "balance", label: "待收尾款", empty: "沒有等待付尾款的訂單。" },
+  { key: "customer", label: "等顧客回覆", empty: "沒有等待顧客回覆的訂單。" },
   { key: "done", label: "已完成", empty: "還沒有完成的訂單。" },
 ];
 
-type PendingAction = { action: SellerAction; orderIds: number[] } | null;
+type Dialog =
+  | { kind: "accept" | "reject" | "cancel" | "review_proof"; order: SellerOrder }
+  | { kind: "advance"; to: OrderStatus; orders: SellerOrder[] }
+  | { kind: "record_balance"; orders: SellerOrder[] }
+  | null;
 
-const advanceTarget = (o: SellerOrderRow): OrderStatus | null => {
-  const a = o.available_actions.find((x) => x.kind === "advance");
-  return a?.kind === "advance" ? a.to : null;
-};
+const loadOrders = () => client.sellerOrders();
+const loadDivisor = () => client.divisorStatus();
 
-export default function SellerDashboard({
-  initialOrders,
-  initialDivisor,
-  api,
-}: {
-  initialOrders: SellerOrderRow[];
-  initialDivisor: DivisorStatus;
-  api: SellerApi;
-}) {
-  const [orders, setOrders] = useState(initialOrders);
-  const [divisor, setDivisor] = useState(initialDivisor);
-  const [tab, setTab] = useState<NextAction>("review");
+export default function SellerDashboard() {
+  const orders = useLoad(loadOrders);
+  const divisor = useLoad(loadDivisor);
+  const [tab, setTab] = useState<Tab>("review");
   const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [accepting, setAccepting] = useState<SellerOrderRow | null>(null);
-  const [rejecting, setRejecting] = useState<SellerOrderRow | null>(null);
-  const [pending, setPending] = useState<PendingAction>(null);
+  const [dialog, setDialog] = useState<Dialog>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const counts = useMemo(() => {
-    const c = {} as Record<NextAction, number>;
-    for (const t of TABS) c[t.key] = 0;
-    for (const o of orders) c[o.next_action] += 1;
-    return c;
-  }, [orders]);
+  const all = orders.data ?? [];
+  const counts = Object.fromEntries(TABS.map((t) => [t.key, 0])) as Record<Tab, number>;
+  for (const o of all) counts[tabOf(o)] += 1;
 
-  const visible = orders.filter((o) => o.next_action === tab);
+  const visible = all.filter((o) => tabOf(o) === tab);
   const selectableIds = visible.filter((o) => advanceTarget(o) !== null).map((o) => o.id);
   const selectedOrders = visible.filter((o) => selected.has(o.id));
-
   // 多筆一起更新時，只能選「下一步相同」的訂單，例如都要更新為「已寄往臺灣」
   const bulkTargets = [...new Set(selectedOrders.map(advanceTarget))];
   const bulkTarget = bulkTargets.length === 1 ? bulkTargets[0] : null;
 
-  function switchTab(next: NextAction) {
+  function switchTab(next: Tab) {
     setTab(next);
     setSelected(new Set());
   }
@@ -94,27 +90,50 @@ export default function SellerDashboard({
     });
   }
 
-  function replace(updated: SellerOrderRow[]) {
+  function replace(updated: SellerOrder[], message: string) {
     const byId = new Map(updated.map((o) => [o.id, o]));
-    setOrders((prev) => prev.map((o) => byId.get(o.id) ?? o));
+    orders.setData((prev) => prev?.map((o) => byId.get(o.id) ?? o) ?? prev);
     setSelected(new Set());
+    setDialog(null);
+    setNotice(message);
   }
 
-  function handleAction(order: SellerOrderRow, action: SellerAction) {
+  function handleAction(order: SellerOrder, action: SellerAction) {
     setNotice(null);
-    if (action.kind === "accept") setAccepting(order);
-    else if (action.kind === "reject") setRejecting(order);
-    else setPending({ action, orderIds: [order.id] });
+    if (action.kind === "advance") setDialog({ kind: "advance", to: action.to, orders: [order] });
+    else if (action.kind === "record_balance") setDialog({ kind: "record_balance", orders: [order] });
+    else setDialog({ kind: action.kind, order });
   }
 
-  const pendingOrders = pending ? orders.filter((o) => pending.orderIds.includes(o.id)) : [];
+  const single = dialog && "order" in dialog ? dialog : null;
+  const multi = dialog && "orders" in dialog ? dialog : null;
 
   return (
-    <div className="flex flex-col gap-4">
-      <DivisorBanner
-        status={divisor}
-        onConfirm={async (value) => setDivisor(await api.confirmDivisor(value))}
+    <div className="flex flex-col gap-4 pb-10">
+      <PageHeader
+        title="訂單審核"
+        uses={[
+          "sellerOrders",
+          "divisorStatus",
+          "confirmDivisor",
+          "reviewPreview",
+          "reviewOrder",
+          "updateOrderStatus",
+          "recordBalance",
+          "approveProof",
+          "rejectProof",
+        ]}
       />
+
+      {divisor.data && (
+        <DivisorBanner
+          status={divisor.data}
+          onConfirm={async (body) => {
+            const latest = await client.confirmDivisor(body);
+            divisor.setData({ latest, confirmed_today: true });
+          }}
+        />
+      )}
 
       <div
         role="tablist"
@@ -182,10 +201,7 @@ export default function SellerDashboard({
                   type="button"
                   onClick={() => {
                     setNotice(null);
-                    setPending({
-                      action: { kind: "advance", to: bulkTarget },
-                      orderIds: selectedOrders.map((o) => o.id),
-                    });
+                    setDialog({ kind: "advance", to: bulkTarget, orders: selectedOrders });
                   }}
                   className="press min-h-11 cursor-pointer rounded-md bg-primary px-4 font-medium whitespace-nowrap text-on-primary hover:bg-primary-hover"
                 >
@@ -199,64 +215,70 @@ export default function SellerDashboard({
         </div>
       )}
 
-      <div
-        role="tabpanel"
-        aria-label={TABS.find((t) => t.key === tab)?.label}
-        className="flex flex-col gap-3"
-      >
-        {visible.length === 0 ? (
-          <p className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border-strong px-4 py-12 text-muted-foreground">
-            <Inbox size={28} strokeWidth={1.5} aria-hidden />
-            {TABS.find((t) => t.key === tab)?.empty}
-          </p>
-        ) : (
-          visible.map((order) => (
-            <SellerOrderCard
-              key={order.id}
-              order={order}
-              selectable={selectableIds.length > 1 && advanceTarget(order) !== null}
-              selected={selected.has(order.id)}
-              onToggleSelect={() => toggle(order.id)}
-              onAction={(action) => handleAction(order, action)}
-            />
-          ))
-        )}
-      </div>
+      {orders.error && <ErrorBox message={orders.error} onRetry={orders.reload} />}
+      {orders.loading && <Loading />}
+
+      {orders.data && (
+        <div role="tabpanel" aria-label={TABS.find((t) => t.key === tab)?.label} className="flex flex-col gap-3">
+          {visible.length === 0 ? (
+            <p className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border-strong px-4 py-12 text-muted-foreground">
+              <Inbox size={28} strokeWidth={1.5} aria-hidden />
+              {TABS.find((t) => t.key === tab)?.empty}
+            </p>
+          ) : (
+            visible.map((order) => (
+              <SellerOrderCard
+                key={order.id}
+                order={order}
+                selectable={selectableIds.length > 1 && advanceTarget(order) !== null}
+                selected={selected.has(order.id)}
+                onToggleSelect={() => toggle(order.id)}
+                onAction={(action) => handleAction(order, action)}
+              />
+            ))
+          )}
+        </div>
+      )}
 
       <AcceptDialog
-        order={accepting}
-        onClose={() => setAccepting(null)}
-        onPreview={api.previewPrice}
-        onConfirm={async (order, price) => {
-          replace([await api.applyAction(order, { kind: "accept" }, { price_twd: price })]);
-          setAccepting(null);
-          setNotice(`已接單 #${order.id}，成交價已鎖定，已通知顧客付訂金。`);
+        order={single?.kind === "accept" ? single.order : null}
+        onClose={() => setDialog(null)}
+        onDone={(o) => replace([o], `已接單 #${o.id}，成交價已鎖定，已通知顧客付訂金。`)}
+      />
+      <RejectOrderDialog
+        order={single?.kind === "reject" ? single.order : null}
+        onClose={() => setDialog(null)}
+        onDone={(o) => replace([o], `已退回 #${o.id}，已通知顧客。`)}
+      />
+      <CancelOrderDialog
+        order={single?.kind === "cancel" ? single.order : null}
+        onClose={() => setDialog(null)}
+        onDone={(o) => replace([o], `已取消 #${o.id}，已通知顧客。`)}
+      />
+      <ProofReviewDialog
+        key={single?.kind === "review_proof" ? single.order.id : "closed"}
+        order={single?.kind === "review_proof" ? single.order : null}
+        onClose={() => setDialog(null)}
+        onDone={() => {
+          // 核對後付款狀態與可用按鈕都會變，重新讀一次最準
+          setDialog(null);
+          setNotice("已處理匯款證明，已通知顧客。");
+          orders.reload();
         }}
       />
-
-      <RejectDialog
-        order={rejecting}
-        onClose={() => setRejecting(null)}
-        onConfirm={async (order, reason) => {
-          replace([await api.applyAction(order, { kind: "reject" }, { reason })]);
-          setRejecting(null);
-          setNotice(`已退回 #${order.id}，已通知顧客。`);
-        }}
-      />
-
-      <ActionConfirmDialog
-        orders={pendingOrders}
-        action={pending?.action ?? null}
-        onClose={() => setPending(null)}
-        onConfirm={async () => {
-          if (!pending) return;
-          const updated = await Promise.all(
-            pendingOrders.map((o) => api.applyAction(o, pending.action)),
-          );
-          replace(updated);
-          setPending(null);
-          setNotice(`已完成 ${updated.length} 筆：${actionLabel(pending.action)}，已通知顧客。`);
-        }}
+      <ProgressDialog
+        orders={multi?.orders ?? []}
+        kind={multi?.kind ?? null}
+        to={multi?.kind === "advance" ? multi.to : null}
+        onClose={() => setDialog(null)}
+        onDone={(updated) =>
+          replace(
+            updated,
+            multi?.kind === "record_balance"
+              ? `已登記尾款，訂單已付清，已通知顧客。`
+              : `已更新 ${updated.length} 筆訂單，已通知顧客。`,
+          )
+        }
       />
     </div>
   );

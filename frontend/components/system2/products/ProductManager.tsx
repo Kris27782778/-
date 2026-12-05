@@ -1,0 +1,300 @@
+"use client";
+
+import { BadgeCheck, CircleAlert, ExternalLink, PackagePlus, Pencil, Search, Store } from "pulsoicon-react";
+import { useCallback, useId, useState } from "react";
+
+import ProductForm, {
+  FormDialog,
+  SHIPPING_LABEL,
+  WEIGHT_TYPE_LABEL,
+} from "@/components/system2/products/ProductForm";
+import { INPUT } from "@/components/system2/seller/SellerDialogs";
+import { Loading } from "@/components/system/Guards";
+import Badge from "@/components/ui/Badge";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import PageHeader, { EmptyState, ErrorBox } from "@/components/ui/PageHeader";
+import { formatDateTime, formatKrw } from "@/lib/format";
+import { client } from "@/lib/system2-client";
+import type { Product, Variant, VariantUpdate, WeightEstimate } from "@/lib/system2-domain";
+import { useLoad } from "@/lib/use-load";
+
+const loadEstimates = () => client.weightEstimates();
+
+export default function ProductManager() {
+  const [query, setQuery] = useState("");
+  const [submittedQuery, setSubmittedQuery] = useState("");
+  const loadProducts = useCallback(() => client.products(submittedQuery || undefined), [submittedQuery]);
+  const products = useLoad(loadProducts);
+  const estimates = useLoad(loadEstimates);
+  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<{ product: Product; variant: Variant } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  function replaceVariant(productId: number, variant: Variant) {
+    products.setData(
+      (prev) =>
+        prev?.map((p) =>
+          p.id === productId ? { ...p, variants: p.variants.map((v) => (v.id === variant.id ? variant : v)) } : p,
+        ) ?? prev,
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-5 pb-10">
+      <PageHeader
+        title="商品管理"
+        description="新增商品與規格，確認價格後顧客才能拿到正式報價。每個商品都要記錄官網來源網址。"
+        uses={["products", "createProduct", "updateVariant", "weightEstimates"]}
+        actions={
+          <button
+            type="button"
+            onClick={() => {
+              setNotice(null);
+              setCreating(true);
+            }}
+            className="press flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md bg-primary px-4 text-sm font-medium text-on-primary hover:bg-primary-hover"
+          >
+            <PackagePlus size={18} strokeWidth={1.75} aria-hidden />
+            新增商品
+          </button>
+        }
+      />
+
+      <form
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setSubmittedQuery(query.trim());
+        }}
+        className="flex gap-2"
+      >
+        <label htmlFor="product-search" className="sr-only">
+          搜尋商品名稱或品牌
+        </label>
+        <input
+          id="product-search"
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="搜尋商品名稱或品牌"
+          className={`${INPUT} min-w-0 flex-1`}
+        />
+        <button type="submit" className="press flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-border-strong bg-card px-4 font-medium hover:bg-muted">
+          <Search size={18} strokeWidth={1.75} aria-hidden />
+          搜尋
+        </button>
+      </form>
+
+      {notice && (
+        <p role="status" className="animate-enter rounded-md bg-success-soft px-4 py-2.5 text-sm text-success">
+          {notice}
+        </p>
+      )}
+      {products.error && <ErrorBox message={products.error} onRetry={products.reload} />}
+      {products.loading && <Loading />}
+      {products.data && products.data.length === 0 && (
+        <EmptyState icon={<Store size={28} strokeWidth={1.5} aria-hidden />}>
+          <p>{submittedQuery ? `找不到「${submittedQuery}」。` : "還沒有商品。"}</p>
+        </EmptyState>
+      )}
+
+      <div className="flex flex-col gap-4">
+        {products.data?.map((p) => (
+          <ProductCard key={p.id} product={p} onEdit={(variant) => setEditing({ product: p, variant })} />
+        ))}
+      </div>
+
+      <FormDialog open={creating} title="新增商品" onClose={() => setCreating(false)}>
+        <ProductForm
+          estimates={estimates.data ?? []}
+          submitLabel="新增商品"
+          onCancel={() => setCreating(false)}
+          onSubmit={async (body) => {
+            const created = await client.createProduct(body);
+            products.setData((prev) => (prev ? [created, ...prev] : [created]));
+            setCreating(false);
+            setNotice(`已新增「${created.brand} ${created.name}」，共 ${created.variants.length} 個規格。`);
+          }}
+        />
+      </FormDialog>
+
+      <VariantEditDialog
+        key={editing?.variant.id ?? "closed"}
+        editing={editing}
+        estimates={estimates.data ?? []}
+        onClose={() => setEditing(null)}
+        onSaved={(productId, v) => {
+          replaceVariant(productId, v);
+          setEditing(null);
+        }}
+      />
+    </div>
+  );
+}
+
+function ProductCard({ product: p, onEdit }: { product: Product; onEdit: (v: Variant) => void }) {
+  const unverified = p.variants.filter((v) => !v.price_verified).length;
+  return (
+    <article aria-label={`${p.brand} ${p.name}`} className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-sm">
+      <header className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="text-sm text-secondary-text">{p.brand}</p>
+          <h2 className="font-medium">{p.name}</h2>
+          <p className="text-xs text-muted-foreground">
+            {p.platform} · {p.category} · 運費分類：{SHIPPING_LABEL[p.shipping_class]}
+          </p>
+        </div>
+        <span className="flex flex-wrap gap-1.5">
+          {p.high_risk && <Badge tone="warning">高風險</Badge>}
+          {unverified > 0 && (
+            <Badge tone="warning" withIcon>
+              {unverified} 個規格價格未確認
+            </Badge>
+          )}
+        </span>
+      </header>
+
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[34rem] text-sm">
+          <thead>
+            <tr className="border-b border-border text-left text-xs text-muted-foreground">
+              <th className="py-2 pr-3 font-medium">規格</th>
+              <th className="py-2 pr-3 text-right font-medium">韓幣價格</th>
+              <th className="py-2 pr-3 font-medium">價格</th>
+              <th className="py-2 pr-3 font-medium">重量</th>
+              <th className="py-2 font-medium">
+                <span className="sr-only">操作</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {p.variants.map((v) => (
+              <tr key={v.id} className="border-b border-border last:border-b-0">
+                <td className="py-2 pr-3">{v.spec}</td>
+                <td className="py-2 pr-3 text-right tabular-nums">{formatKrw(v.price_krw)}</td>
+                <td className="py-2 pr-3">
+                  {v.price_verified ? (
+                    <span className="inline-flex items-center gap-1 text-success">
+                      <BadgeCheck size={16} strokeWidth={1.75} aria-hidden />
+                      已確認
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-warning">
+                      <CircleAlert size={16} strokeWidth={1.75} aria-hidden />
+                      未確認
+                    </span>
+                  )}
+                </td>
+                <td className="py-2 pr-3">
+                  {v.weight_g === null ? (
+                    <span className="text-danger">未填，不能報價</span>
+                  ) : (
+                    <span className={v.weight_type === "estimated" ? "text-warning" : ""}>
+                      <span className="tabular-nums">{v.weight_g} g</span>（{WEIGHT_TYPE_LABEL[v.weight_type]}）
+                      {v.weight_source && <span className="block text-xs text-muted-foreground">{v.weight_source}</span>}
+                    </span>
+                  )}
+                </td>
+                <td className="py-2 text-right">
+                  <button
+                    type="button"
+                    onClick={() => onEdit(v)}
+                    aria-label={`修改規格 ${v.spec}`}
+                    className="press inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-md px-2.5 font-medium text-secondary-text hover:bg-muted"
+                  >
+                    <Pencil size={16} strokeWidth={1.75} aria-hidden />
+                    {v.price_verified ? "修改" : "確認"}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <footer className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+        <a href={p.source_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-secondary-text underline">
+          官網來源
+          <ExternalLink size={12} strokeWidth={1.75} aria-hidden />
+        </a>
+        <span className="tabular-nums">查詢時間 {formatDateTime(p.checked_at)}</span>
+        {p.note && <p className="w-full">備註：{p.note}</p>}
+      </footer>
+    </article>
+  );
+}
+
+// 修改或確認單一規格。改了價格但沒勾「已確認」，價格會變回未確認（後端規則）。
+function VariantEditDialog({
+  editing,
+  estimates,
+  onClose,
+  onSaved,
+}: {
+  editing: { product: Product; variant: Variant } | null;
+  estimates: WeightEstimate[];
+  onClose: () => void;
+  onSaved: (productId: number, v: Variant) => void;
+}) {
+  const id = useId();
+  const v = editing?.variant;
+  const [price, setPrice] = useState(v ? String(v.price_krw) : "");
+  const [verified, setVerified] = useState(true);
+  const [weight, setWeight] = useState(v?.weight_g ? String(v.weight_g) : "");
+  const [estimateId, setEstimateId] = useState("");
+  const validPrice = /^\d+$/.test(price) && Number(price) > 0;
+  const validWeight = weight === "" || (/^\d+$/.test(weight) && Number(weight) > 0);
+
+  return (
+    <ConfirmDialog
+      open={editing !== null}
+      title={editing ? `${editing.variant.spec}` : ""}
+      confirmLabel="儲存"
+      confirmDisabled={!validPrice || !validWeight}
+      onClose={onClose}
+      onConfirm={async () => {
+        if (!editing || !v) return;
+        const body: VariantUpdate = { price_verified: verified };
+        if (Number(price) !== v.price_krw) body.price_krw = Number(price);
+        if (estimateId) body.weight_estimate_id = Number(estimateId);
+        else if (weight && Number(weight) !== v.weight_g) {
+          body.weight_g = Number(weight);
+          body.weight_type = "measured";
+          body.weight_source = "管理者實際秤重";
+        }
+        onSaved(editing.product.id, await client.updateVariant(v.id, body));
+      }}
+    >
+      {editing && (
+        <>
+          <p className="text-muted-foreground">
+            {editing.product.brand} {editing.product.name}
+          </p>
+          <label htmlFor={`${id}-price`} className="font-medium">
+            韓幣價格（₩）
+          </label>
+          <input id={`${id}-price`} inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.trim())} className={`${INPUT} tabular-nums`} />
+          <label htmlFor={`${id}-weight`} className="font-medium">
+            實際秤重（公克，選填）
+          </label>
+          <input id={`${id}-weight`} inputMode="numeric" value={weight} onChange={(e) => setWeight(e.target.value.trim())} disabled={estimateId !== ""} className={`${INPUT} tabular-nums disabled:bg-muted`} />
+          <label htmlFor={`${id}-est`} className="font-medium">
+            或改用備用重量表
+          </label>
+          <select id={`${id}-est`} value={estimateId} onChange={(e) => setEstimateId(e.target.value)} className={`${INPUT} cursor-pointer`}>
+            <option value="">不使用</option>
+            {estimates.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.category}：{e.item_type}（{e.weight_g} g）
+              </option>
+            ))}
+          </select>
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 font-medium">
+            <input type="checkbox" checked={verified} onChange={(e) => setVerified(e.target.checked)} className="size-5 cursor-pointer accent-primary" />
+            已確認價格（勾選後才能正式報價）
+          </label>
+        </>
+      )}
+    </ConfirmDialog>
+  );
+}

@@ -60,7 +60,7 @@ export default function LoginForm() {
         aria-describedby={error ? errorId : undefined}
       >
         <div className="flex flex-col items-center gap-1 text-center">
-          <Cherry size={32} strokeWidth={1.5} aria-hidden className="text-primary" />
+          <Cherry size={32} strokeWidth={1.5} aria-hidden className="text-cherry" />
           <h1 className="font-serif text-2xl font-bold">登入</h1>
           <p className="text-sm text-muted-foreground">顧客與管理者使用同一個登入頁</p>
         </div>

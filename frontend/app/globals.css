@@ -15,23 +15,32 @@
   --color-cream: #f5f0e7;
   --color-ink: #354e57;
 
-  /* 語意色 */
-  --color-background: #f5f0e7;
-  --color-foreground: #354e57;
+  /*
+   * 語意色：2026-12-05 試用「簡報配色」（尚未經主發想人確認）。
+   * 取自期末簡報封面：深藍綠主色、淺藍灰格紋底色、深灰藍文字，櫻桃紅只留給 Logo 與品牌名點綴。
+   * 都在主發想人「品牌視覺建議」（docs/主發想人的概念.txt）的色系內。
+   * 要改回原本的奶油底＋櫻桃紅：background #f5f0e7、foreground #354e57、primary #8c2527、
+   * primary-hover #6e1c1e、primary-soft #f3e3e1、muted #ede6da、muted-foreground #566a70、
+   * border #ddd3c3、border-strong #b9ae9c、ring #4f7381。
+   * 對比度（WCAG AA 需 4.5:1）：文字在底色上 10.3、白字在主色上 8.3、主色在 primary-soft 上 6.7、
+   * muted-foreground 在底色上 5.5、secondary-text 在底色上 4.6。
+   */
+  --color-background: #eef3f5;
+  --color-foreground: #2d3b42;
   --color-card: #ffffff;
-  --color-card-foreground: #354e57;
-  --color-primary: #8c2527;
+  --color-card-foreground: #2d3b42;
+  --color-primary: #2b5361;
   --color-on-primary: #ffffff;
-  --color-primary-hover: #6e1c1e;
-  --color-primary-soft: #f3e3e1;
+  --color-primary-hover: #1f3e49;
+  --color-primary-soft: #dce8ec;
   --color-secondary: #89a9b5; /* 只做裝飾，不放文字 */
   --color-secondary-soft: #e3ecef;
   --color-secondary-text: #4f7381;
-  --color-muted: #ede6da;
-  --color-muted-foreground: #566a70;
-  --color-border: #ddd3c3;
-  --color-border-strong: #b9ae9c;
-  --color-ring: #4f7381;
+  --color-muted: #e2eaed;
+  --color-muted-foreground: #51656d;
+  --color-border: #cfdbe0;
+  --color-border-strong: #9fb3bb;
+  --color-ring: #2b5361;
   --color-destructive: #b3261e;
   --color-on-destructive: #ffffff;
 
@@ -139,3 +148,4 @@ body {
     transform: none;
   }
 }
+

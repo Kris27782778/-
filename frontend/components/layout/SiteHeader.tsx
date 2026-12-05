@@ -4,9 +4,19 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Cherry, ClipboardList, LogOut, MessageCircle, Package } from "pulsoicon-react";
+import {
+  Cherry,
+  ClipboardList,
+  LogOut,
+  MessageCircle,
+  Package,
+  PackageSearch,
+  ShieldCheck,
+  Store,
+} from "pulsoicon-react";
 import { useState } from "react";
 
+import { NotificationBell } from "@/components/system2/notifications/Notifications";
 import { useSession } from "@/components/system/SessionProvider";
 import type { SystemMode } from "@/components/system/SessionProvider";
 import type { Role } from "@/lib/system2-api";
@@ -23,7 +33,12 @@ const SYSTEM2_LINKS: Record<Role, NavLink[]> = {
     { href: "/chat", label: "聊天詢價", Icon: MessageCircle },
     { href: "/orders", label: "我的訂單", Icon: Package },
   ],
-  seller: [{ href: "/seller/orders", label: "訂單審核", Icon: ClipboardList }],
+  seller: [
+    { href: "/seller/orders", label: "訂單審核", Icon: ClipboardList },
+    { href: "/seller/products", label: "商品管理", Icon: Store },
+    { href: "/seller/requests", label: "詢價請求", Icon: PackageSearch },
+    { href: "/seller/audit-logs", label: "驗證日誌", Icon: ShieldCheck },
+  ],
 };
 
 const SYSTEM_TAG: Record<SystemMode, { text: string; className: string }> = {
@@ -57,7 +72,7 @@ export default function SiteHeader() {
         aria-label="主要導覽"
         className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2"
       >
-        <span className="flex items-center gap-2 font-serif text-lg font-bold text-primary">
+        <span className="flex items-center gap-2 font-serif text-lg font-bold text-cherry">
           <Cherry size={22} strokeWidth={1.75} aria-hidden />
           Cherry Pick.ver AI
         </span>
@@ -66,7 +81,7 @@ export default function SiteHeader() {
             {tag.text}
           </span>
         )}
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           {links.map(({ href, label, Icon }) => {
             const active = pathname.startsWith(href);
             return (
@@ -89,6 +104,7 @@ export default function SiteHeader() {
           <div className="ml-auto flex items-center gap-2 text-sm">
             {user ? (
               <>
+                {user.role === "customer" && <NotificationBell />}
                 <span className="text-muted-foreground">
                   {user.name}
                   <span className="ml-1.5 rounded-sm bg-muted px-1.5 py-0.5 text-xs">

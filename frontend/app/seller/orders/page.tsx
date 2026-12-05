@@ -1,5 +1,6 @@
 import OrderTable from "@/components/seller/OrderTable";
-import { BySystem, Notice, RequireRole } from "@/components/system/Guards";
+import SellerDashboard from "@/components/system2/seller/SellerDashboard";
+import { BySystem, RequireRole } from "@/components/system/Guards";
 
 export default function SellerOrdersPage() {
   return (
@@ -12,10 +13,7 @@ export default function SellerOrdersPage() {
       }
       system2={
         <RequireRole role="seller">
-          {/* 下一步：換成 SellerDashboard，接上 GET /api/orders 等 API */}
-          <Notice title="訂單審核後台串接中">
-            新版後台（/dev/seller 的設計）接上真的 API 後會顯示在這裡。
-          </Notice>
+          <SellerDashboard />
         </RequireRole>
       }
     />

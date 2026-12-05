@@ -47,3 +47,20 @@ const PAYMENT_TONES: Record<string, BadgeTone> = {
 
 export const statusTone = (s: string): BadgeTone => STATUS_TONES[s] ?? "neutral";
 export const paymentTone = (s: string): BadgeTone => PAYMENT_TONES[s] ?? "neutral";
+
+// 稽核 AI 的檢查項目，對照後端 backend/app/agents/system2/audit.py。沒有對應的直接顯示代碼。
+const AUDIT_CHECK_LABELS: Record<string, string> = {
+  amounts_grounded: "金額出處",
+  quote_verified: "報價重算",
+  no_internal_numbers: "內部數字外洩",
+  estimate_not_final: "預估價用語",
+  weight_source_honest: "重量照實標示",
+  payment_info_grounded: "付款帳號出處",
+  order_owner: "訂單擁有者",
+  confirm_matches_cart: "確認卡等於購物車",
+  no_state_change_claim: "沒有聲稱改了狀態",
+  llm_review: "AI 審查",
+  llm_review_unavailable: "AI 審查無法執行",
+};
+
+export const auditCheckLabel = (name: string) => AUDIT_CHECK_LABELS[name] ?? name;

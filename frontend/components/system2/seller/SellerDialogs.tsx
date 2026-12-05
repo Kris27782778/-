@@ -1,18 +1,20 @@
 "use client";
 
-import { Calculator } from "pulsoicon-react";
-import { useId, useState } from "react";
+import { TriangleAlert } from "pulsoicon-react";
+import { useEffect, useId, useState } from "react";
 
 import { formatMargin } from "@/components/system2/seller/SellerOrderCard";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
-import { formatTwd } from "@/lib/format";
+import { formatDateTime, formatTwd } from "@/lib/format";
 import { statusLabel } from "@/lib/labels";
-import type { PricePreview, SellerAction, SellerOrderRow } from "@/lib/system2-seller-types";
+import { client } from "@/lib/system2-client";
+import type { ReviewPreview, SellerOrder } from "@/lib/system2-domain";
+import type { OrderStatus } from "@/lib/system2-types";
 
-const INPUT =
+export const INPUT =
   "min-h-11 rounded-md border border-border-strong bg-card px-3.5 text-base focus:border-ring focus:shadow-[0_0_0_3px_rgba(79,115,129,0.2)] focus:outline-none";
 
-function OrderSummary({ order }: { order: SellerOrderRow }) {
+function OrderSummary({ order }: { order: SellerOrder }) {
   return (
     <p className="rounded-md bg-background px-3 py-2">
       <span className="text-muted-foreground tabular-nums">#{order.id}</span>{" "}
@@ -25,199 +27,382 @@ function OrderSummary({ order }: { order: SellerOrderRow }) {
   );
 }
 
-// 確認報價並接單：接單與鎖定成交價合成一步。
-// 可以把售價調成整數或 NT$10 單位，但改了就必須先試算、看過新的毛利率才能接單（商業規則五）。
-type AcceptDialogProps = {
-  order: SellerOrderRow | null;
+// ─────────────────────────── 接單 ───────────────────────────
+
+// 確認報價並接單：接單就是鎖價。毛利率拉桿（10%～30%）每動一次就向後端試算，
+// 金額全部來自 GET /api/orders/{id}/review-preview，前端不計算。
+// 金額和顧客確認時不同、或今天的除數還沒確認時，後端會說不能接單（can_accept）。
+type AcceptProps = {
+  order: SellerOrder | null;
   onClose: () => void;
-  onPreview: (order: SellerOrderRow, price: number) => Promise<PricePreview>;
-  onConfirm: (order: SellerOrderRow, price: number) => Promise<void>;
+  onDone: (order: SellerOrder) => void;
 };
 
-// 每次打開不同訂單都重新建立內容，輸入框自動回到該訂單的預估售價
-export function AcceptDialog(props: AcceptDialogProps) {
+export function AcceptDialog(props: AcceptProps) {
   return <AcceptDialogContent key={props.order?.id ?? "closed"} {...props} />;
 }
 
-function AcceptDialogContent({ order, onClose, onPreview, onConfirm }: AcceptDialogProps) {
-  const inputId = useId();
-  const helpId = useId();
-  const original = order?.quote.payment.price_twd ?? 0;
-  const [price, setPrice] = useState(String(original));
-  const [preview, setPreview] = useState<PricePreview | null>(null);
-  const [previewing, setPreviewing] = useState(false);
+const MARGIN_STEPS = [10, 12, 15, 18, 20, 25, 30];
 
-  const parsed = Number(price);
-  const validPrice = /^\d+$/.test(price) && parsed > 0;
-  const changed = validPrice && parsed !== original;
-  const previewIsCurrent = preview?.price_twd === parsed;
+function AcceptDialogContent({ order, onClose, onDone }: AcceptProps) {
+  const sliderId = useId();
+  const defaultMargin = order ? Math.round(Number(order.quote.target_margin) * 100) : 15;
+  const [margin, setMargin] = useState(defaultMargin);
+  // 記下這份試算是哪個毛利率算的，拉桿移動後舊的試算就不能拿來接單
+  const [preview, setPreview] = useState<{ for: string | null; data: ReviewPreview } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const override = margin === defaultMargin ? null : (margin / 100).toFixed(2);
 
-  async function runPreview() {
-    if (!order || !validPrice) return;
-    setPreviewing(true);
-    try {
-      setPreview(await onPreview(order, parsed));
-    } finally {
-      setPreviewing(false);
-    }
-  }
+  // 拉桿停下來 300ms 後才試算，避免每移動一格就打一次 API
+  useEffect(() => {
+    if (!order) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      client
+        .reviewPreview(order.id, override)
+        .then((p) => {
+          if (cancelled) return;
+          setPreview({ for: override, data: p });
+          setError(null);
+        })
+        .catch((e: Error) => !cancelled && setError(e.message));
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [order, override]);
+
+  const current = preview && preview.for === override ? preview.data : null;
 
   return (
     <ConfirmDialog
       open={order !== null}
       title="確認報價並接單"
       confirmLabel="確認並接單"
-      confirmDisabled={!validPrice || (changed && !previewIsCurrent)}
+      confirmDisabled={!current?.can_accept}
       onClose={onClose}
       onConfirm={async () => {
-        if (order) await onConfirm(order, parsed);
+        if (!order) return;
+        onDone(await client.reviewOrder(order.id, { decision: "accept", margin_override: override }));
       }}
     >
       {order && (
         <>
           <OrderSummary order={order} />
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5">
-            <dt className="text-muted-foreground">預估售價</dt>
-            <dd className="text-right tabular-nums">{formatTwd(original)}</dd>
+
+          <div className="flex flex-col gap-2">
+            <div className="flex items-baseline justify-between">
+              <label htmlFor={sliderId} className="font-medium">
+                這筆訂單的毛利率
+              </label>
+              <span className="font-bold tabular-nums">
+                {margin}%
+                {margin !== defaultMargin && (
+                  <span className="ml-1 text-xs font-normal text-muted-foreground">（預設 {defaultMargin}%）</span>
+                )}
+              </span>
+            </div>
+            <input
+              id={sliderId}
+              type="range"
+              min={10}
+              max={30}
+              step={1}
+              list={`${sliderId}-marks`}
+              value={margin}
+              onChange={(e) => setMargin(Number(e.target.value))}
+              className="w-full cursor-pointer accent-primary"
+            />
+            <datalist id={`${sliderId}-marks`}>
+              {MARGIN_STEPS.map((m) => (
+                <option key={m} value={m} />
+              ))}
+            </datalist>
+          </div>
+
+          {error && <p className="rounded-md bg-danger-soft px-3 py-2 text-danger">試算失敗：{error}</p>}
+
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5" aria-live="polite" aria-busy={!current}>
+            <dt className="text-muted-foreground">顧客確認的金額</dt>
+            <dd className="text-right tabular-nums">{formatTwd(order.payment.price_twd)}</dd>
+            <dt className="text-muted-foreground">接單成交價</dt>
+            <dd className="text-right font-bold tabular-nums">{current ? formatTwd(current.price_twd) : "試算中…"}</dd>
             <dt className="text-muted-foreground">成本</dt>
-            <dd className="text-right tabular-nums">{formatTwd(order.quote.cost_twd)}</dd>
-            <dt className="text-muted-foreground">目標毛利</dt>
-            <dd className="text-right tabular-nums">{formatMargin(order.quote.target_margin)}</dd>
+            <dd className="text-right tabular-nums">{current ? formatTwd(current.cost_twd) : "—"}</dd>
             <dt className="text-muted-foreground">實際毛利</dt>
-            <dd className="text-right font-medium tabular-nums">
-              {formatMargin(order.quote.actual_margin)}
-            </dd>
+            <dd className="text-right tabular-nums">{current ? formatMargin(current.actual_margin) : "—"}</dd>
+            <dt className="text-muted-foreground">採購除數</dt>
+            <dd className="text-right tabular-nums">{current?.divisor ?? "—"}</dd>
+            <dt className="text-muted-foreground">訂金</dt>
+            <dd className="text-right tabular-nums">{current ? formatTwd(current.payment.deposit_twd) : "—"}</dd>
           </dl>
 
-          <label htmlFor={inputId} className="font-medium">
-            成交價（NT$，可調整）
-          </label>
-          <div className="flex gap-2">
-            <input
-              id={inputId}
-              inputMode="numeric"
-              aria-describedby={helpId}
-              value={price}
-              onChange={(e) => setPrice(e.target.value.trim())}
-              className={`${INPUT} min-w-0 flex-1 tabular-nums`}
-            />
-            <button
-              type="button"
-              onClick={runPreview}
-              disabled={!changed || previewing || previewIsCurrent}
-              className="press flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border-strong bg-card px-3.5 font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Calculator size={18} strokeWidth={1.75} aria-hidden />
-              {previewing ? "試算中…" : "試算毛利"}
-            </button>
-          </div>
-          <p id={helpId} className="text-muted-foreground" aria-live="polite">
-            {!validPrice
-              ? "請輸入正整數金額。"
-              : !changed
-                ? "沿用預估售價。可以調成整數或 NT$10 單位，改了要先試算毛利。"
-                : previewIsCurrent && preview
-                  ? `調整後實際毛利 ${formatMargin(preview.actual_margin)}。`
-                  : "售價已調整，請先按「試算毛利」確認新的毛利率。"}
-          </p>
-          <p className="text-muted-foreground">
-            接單後成交價會鎖定，不會因匯率小幅變動而改變；系統會通知顧客付訂金。
-          </p>
+          {current && !current.divisor_is_today && (
+            <Warning>今日採購除數還沒確認，不能接單。請先在後台上方確認今日除數。</Warning>
+          )}
+          {current?.price_changed && (
+            <Warning>
+              照今日除數重算後金額和顧客確認時不同（{formatTwd(current.confirmed_price_twd)} →{" "}
+              {formatTwd(current.price_twd)}），只能退回，讓顧客看過後重新確認。
+            </Warning>
+          )}
+          <p className="text-muted-foreground">接單後成交價會鎖定，系統會通知顧客付訂金。</p>
         </>
       )}
     </ConfirmDialog>
   );
 }
 
-// 退回：一定要寫原因，顧客會在「我的訂單」看到並決定重新確認或取消。
-type RejectDialogProps = {
-  order: SellerOrderRow | null;
-  onClose: () => void;
-  onConfirm: (order: SellerOrderRow, reason: string) => Promise<void>;
-};
-
-export function RejectDialog(props: RejectDialogProps) {
-  return <RejectDialogContent key={props.order?.id ?? "closed"} {...props} />;
+function Warning({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="flex items-start gap-2 rounded-md bg-warning-soft px-3 py-2 text-warning">
+      <TriangleAlert size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0" />
+      <span>{children}</span>
+    </p>
+  );
 }
 
-function RejectDialogContent({ order, onClose, onConfirm }: RejectDialogProps) {
+// ─────────────────────────── 需要填原因的動作 ───────────────────────────
+
+// 退回訂單、取消訂單、退回匯款證明都要寫原因，顧客會看到
+type ReasonProps = {
+  open: boolean;
+  title: string;
+  confirmLabel: string;
+  required: boolean;
+  placeholder: string;
+  help: string;
+  summary?: React.ReactNode;
+  onClose: () => void;
+  onConfirm: (reason: string) => Promise<void>;
+};
+
+export function ReasonDialog(props: ReasonProps) {
+  return <ReasonDialogContent key={props.open ? props.title : "closed"} {...props} />;
+}
+
+function ReasonDialogContent({
+  open,
+  title,
+  confirmLabel,
+  required,
+  placeholder,
+  help,
+  summary,
+  onClose,
+  onConfirm,
+}: ReasonProps) {
   const inputId = useId();
   const helpId = useId();
   const [reason, setReason] = useState("");
-
   return (
     <ConfirmDialog
-      open={order !== null}
-      title="退回訂單"
-      confirmLabel="退回訂單"
+      open={open}
+      title={title}
+      confirmLabel={confirmLabel}
       tone="danger"
-      confirmDisabled={reason.trim().length === 0}
+      confirmDisabled={required && reason.trim().length === 0}
       onClose={onClose}
-      onConfirm={async () => {
-        if (order) await onConfirm(order, reason.trim());
-      }}
+      onConfirm={() => onConfirm(reason.trim())}
     >
-      {order && (
-        <>
-          <OrderSummary order={order} />
-          <label htmlFor={inputId} className="font-medium">
-            退回原因（必填）
-          </label>
-          <textarea
-            id={inputId}
-            rows={3}
-            aria-describedby={helpId}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="例如：這個色號目前缺貨，可改 05 Jujube（₩13,000）。"
-            className={`${INPUT} resize-y py-2.5`}
-          />
-          <p id={helpId} className="text-muted-foreground">
-            顧客會看到這段原因，可以重新確認修正後的內容或取消訂單。
-          </p>
-        </>
-      )}
+      {summary}
+      <label htmlFor={inputId} className="font-medium">
+        原因{required ? "（必填）" : "（選填）"}
+      </label>
+      <textarea
+        id={inputId}
+        rows={3}
+        maxLength={500}
+        aria-describedby={helpId}
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        placeholder={placeholder}
+        className={`${INPUT} resize-y py-2.5`}
+      />
+      <p id={helpId} className="text-muted-foreground">
+        {help}
+      </p>
     </ConfirmDialog>
   );
 }
 
-// 登記付款、更新物流狀態（可多筆一起）。狀態不能倒退，所以一定先確認。
-export function ActionConfirmDialog({
-  orders,
-  action,
+export function RejectOrderDialog({
+  order,
   onClose,
-  onConfirm,
+  onDone,
 }: {
-  orders: SellerOrderRow[];
-  action: SellerAction | null;
+  order: SellerOrder | null;
   onClose: () => void;
-  onConfirm: () => Promise<void>;
+  onDone: (order: SellerOrder) => void;
 }) {
-  const open = action !== null && orders.length > 0;
-  const count = orders.length;
+  return (
+    <ReasonDialog
+      open={order !== null}
+      title="退回訂單"
+      confirmLabel="退回訂單"
+      required
+      placeholder="例如：這個色號目前缺貨，可改 05 Jujube（₩13,000）。"
+      help="顧客會在「我的訂單」看到這段原因，可以重新確認或取消。"
+      summary={order && <OrderSummary order={order} />}
+      onClose={onClose}
+      onConfirm={async (reason) => {
+        if (order) onDone(await client.reviewOrder(order.id, { decision: "reject", reason }));
+      }}
+    />
+  );
+}
 
-  let title = "";
-  let description = "";
-  if (action?.kind === "advance") {
-    title = `更新為「${statusLabel(action.to)}」`;
-    description = `將 ${count} 筆訂單更新為「${statusLabel(action.to)}」。`;
-  } else if (action?.kind === "register_deposit") {
-    title = "登記訂金";
-    description = `確認已收到訂金 ${formatTwd(action.amount_twd)}。登記後才能開始採購。`;
-  } else if (action?.kind === "register_balance") {
-    title = "登記尾款";
-    description = `確認已收到尾款與運費 ${formatTwd(action.amount_twd)}。登記後訂單即付清。`;
-  }
+export function CancelOrderDialog({
+  order,
+  onClose,
+  onDone,
+}: {
+  order: SellerOrder | null;
+  onClose: () => void;
+  onDone: (order: SellerOrder) => void;
+}) {
+  return (
+    <ReasonDialog
+      open={order !== null}
+      title="取消訂單"
+      confirmLabel="取消訂單"
+      required={false}
+      placeholder="例如：顧客來訊表示不需要了。"
+      help="取消後無法復原，系統會通知顧客。"
+      summary={order && <OrderSummary order={order} />}
+      onClose={onClose}
+      onConfirm={async (reason) => {
+        if (order) onDone(await client.sellerCancelOrder(order.id, reason));
+      }}
+    />
+  );
+}
 
+// ─────────────────────────── 核對匯款證明 ───────────────────────────
+
+export function ProofReviewDialog({
+  order,
+  onClose,
+  onDone,
+}: {
+  order: SellerOrder | null;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const proof = order?.latest_proof?.status === "pending" ? order.latest_proof : null;
+  const [rejecting, setRejecting] = useState(false);
+  const matches = proof && order ? proof.amount_twd === order.payment.deposit_twd : false;
+
+  return (
+    <>
+      <ConfirmDialog
+        open={order !== null && !rejecting}
+        title="核對匯款證明"
+        confirmLabel="確認收款"
+        onClose={onClose}
+        onConfirm={async () => {
+          if (!proof) return;
+          await client.approveProof(proof.id);
+          onDone();
+        }}
+      >
+        {order && proof && (
+          <>
+            <OrderSummary order={order} />
+            {/* eslint-disable-next-line @next/next/no-img-element -- 截圖要經後端權限檢查，不能用 next/image 代理 */}
+            <img
+              src={client.proofImageUrl(proof.id)}
+              alt={`訂單 ${order.id} 的匯款截圖`}
+              className="max-h-72 w-full rounded-md border border-border bg-background object-contain"
+            />
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5">
+              <dt className="text-muted-foreground">應付訂金</dt>
+              <dd className="text-right tabular-nums">{formatTwd(order.payment.deposit_twd)}</dd>
+              <dt className="text-muted-foreground">顧客填的金額</dt>
+              <dd className={`text-right font-bold tabular-nums ${matches ? "" : "text-danger"}`}>
+                {formatTwd(proof.amount_twd)}
+              </dd>
+              <dt className="text-muted-foreground">帳號末五碼</dt>
+              <dd className="text-right tabular-nums">{proof.account_last5}</dd>
+              <dt className="text-muted-foreground">上傳時間</dt>
+              <dd className="text-right tabular-nums">{formatDateTime(proof.created_at)}</dd>
+            </dl>
+            {!matches && <Warning>金額和應付訂金不同，請對照截圖再決定。</Warning>}
+            <p className="text-muted-foreground">
+              這是模擬收款，不會動到真實金流。確認後付款狀態變成「已付訂金」，才能開始採購。
+            </p>
+            <button
+              type="button"
+              onClick={() => setRejecting(true)}
+              className="press min-h-11 cursor-pointer self-start rounded-md px-2 font-medium text-danger underline-offset-2 hover:underline"
+            >
+              對不上，退回這筆匯款證明
+            </button>
+          </>
+        )}
+      </ConfirmDialog>
+
+      <ReasonDialog
+        open={order !== null && rejecting}
+        title="退回匯款證明"
+        confirmLabel="退回"
+        required
+        placeholder={`例如：金額和應付訂金 ${order ? formatTwd(order.payment.deposit_twd) : ""} 不符。`}
+        help="顧客會看到原因並重新上傳。"
+        onClose={() => setRejecting(false)}
+        onConfirm={async (reason) => {
+          if (!proof) return;
+          await client.rejectProof(proof.id, reason);
+          setRejecting(false);
+          onDone();
+        }}
+      />
+    </>
+  );
+}
+
+// ─────────────────────────── 物流與尾款 ───────────────────────────
+
+// 更新物流狀態（可多筆一起）、登記尾款。不能倒退，所以一定先確認。
+export function ProgressDialog({
+  orders,
+  kind,
+  to,
+  onClose,
+  onDone,
+}: {
+  orders: SellerOrder[];
+  kind: "advance" | "record_balance" | null;
+  to: OrderStatus | null;
+  onClose: () => void;
+  onDone: (updated: SellerOrder[]) => void;
+}) {
+  const open = kind !== null && orders.length > 0;
+  const title = kind === "record_balance" ? "登記尾款" : `更新為「${to ? statusLabel(to) : ""}」`;
   return (
     <ConfirmDialog
       open={open}
       title={title}
       confirmLabel="確認"
       onClose={onClose}
-      onConfirm={onConfirm}
+      onConfirm={async () => {
+        const updated = await Promise.all(
+          orders.map((o) =>
+            kind === "record_balance" ? client.recordBalance(o.id) : client.updateOrderStatus(o.id, to!),
+          ),
+        );
+        onDone(updated);
+      }}
     >
-      <p>{description}</p>
+      {kind === "record_balance" && orders[0] && (
+        <p>
+          確認顧客已在賣貨便取貨並付款{" "}
+          <span className="font-bold tabular-nums">{formatTwd(orders[0].payment.cod_twd)}</span>
+          （尾款＋運費）。登記後訂單即付清。
+        </p>
+      )}
+      {kind === "advance" && <p>將 {orders.length} 筆訂單更新為「{to ? statusLabel(to) : ""}」。</p>}
       <ul className="flex max-h-48 flex-col gap-1.5 overflow-y-auto">
         {orders.map((o) => (
           <li key={o.id}>
@@ -225,9 +410,8 @@ export function ActionConfirmDialog({
           </li>
         ))}
       </ul>
-      <p className="font-medium text-warning">
-        這個動作無法復原，系統會自動通知這 {count} 筆訂單的顧客。
-      </p>
+      <p className="font-medium text-warning">這個動作無法復原，系統會自動通知顧客。</p>
     </ConfirmDialog>
   );
 }
+
