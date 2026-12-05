@@ -42,7 +42,7 @@ def build_chat_pipeline(settings: Settings) -> ChatPipeline:
 
     測試可以把 app.state.chat_pipeline 換成假的 pipeline。
     """
-    if not (settings.groq_api_key or settings.gemini_api_key):
+    if not (settings.atp_api_key or settings.groq_api_key or settings.gemini_api_key):
         return NotReadyPipeline()
     from app.agents.system2.graph import AgentPipeline
     from app.db_system2 import SessionLocal

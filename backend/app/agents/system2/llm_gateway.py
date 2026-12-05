@@ -6,7 +6,9 @@
 
 做四件事：
 1. 依角色選模型：模型寫在設定（LLM_*_MODEL、LLM_*_FALLBACK），換模型不用改程式
-   （憲法第五條第 5 款）。Groq 與 Gemini 都走 OpenAI 相容介面，工具呼叫只要一套程式。
+   （憲法第五條第 5 款）。Groq、Gemini、ATP Token（atp）都走 OpenAI 相容介面，工具呼叫
+   只要一套程式；ATP 上的 Gemini（atp-gemini）只有原生介面，由 gemini_native 轉接，只給
+   Audit Agent 這種不需要工具的角色用。
 2. 自動切換：依序嘗試「主要模型的每一把 key → 備用模型的每一把 key」。遇到額度用完（429）、
    逾時、連線失敗、服務錯誤、key 無效都換下一個；全部失敗才丟出 LLMUnavailable。
 3. 結構化輸出驗證：要 JSON 的呼叫一律用 Pydantic 檢查，格式不對就把錯誤告訴模型重來，
@@ -31,6 +33,7 @@ from typing import Any, Protocol, TypeVar
 import openai
 from pydantic import BaseModel, ValidationError
 
+from app.agents.system2.gemini_native import GeminiNativeClient
 from app.core.config import LLMProvider, ModelRef, Settings, get_settings
 
 logger = logging.getLogger("app.llm")
@@ -135,7 +138,17 @@ ClientFactory = Callable[[LLMProvider, str, Settings], ChatClient]
 
 
 def openai_client_factory(provider: LLMProvider, api_key: str, settings: Settings) -> ChatClient:
-    base_url = settings.groq_base_url if provider == "groq" else settings.gemini_base_url
+    if provider == "atp-gemini":
+        return GeminiNativeClient(
+            api_key=api_key,
+            base_url=settings.atp_gemini_base_url,
+            timeout=settings.llm_timeout_seconds,
+        )
+    base_url = {
+        "groq": settings.groq_base_url,
+        "gemini": settings.gemini_base_url,
+        "atp": settings.atp_base_url,
+    }[provider]
     # 重試與換供應商由 Gateway 自己處理，SDK 不要再重試，切換才會快
     return openai.AsyncOpenAI(
         api_key=api_key,
@@ -276,6 +289,9 @@ class LLMGateway:
         keys = {
             "groq": [("primary", s.groq_api_key), ("backup", s.groq_api_key_backup)],
             "gemini": [("primary", s.gemini_api_key), ("backup", s.gemini_api_key_backup)],
+            # ATP 的 OpenAI 相容與 Gemini 原生介面用同一把 key
+            "atp": [("primary", s.atp_api_key), ("backup", s.atp_api_key_backup)],
+            "atp-gemini": [("primary", s.atp_api_key), ("backup", s.atp_api_key_backup)],
         }[provider]
         return [(slot, key) for slot, key in keys if key]
 
@@ -332,6 +348,9 @@ class LLMGateway:
             kwargs: dict[str, Any] = {
                 "model": model.model,
                 "messages": adapt_messages(messages, model.provider),
+                # 一律寫明不串流：ATP Token 的 chat/completions 預設是串流（和 OpenAI 相反），
+                # 沒寫會拿到串流格式而解析失敗
+                "stream": False,
                 "temperature": (
                     self._settings.llm_system2_temperature if temperature is None else temperature
                 ),

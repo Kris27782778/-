@@ -308,10 +308,12 @@ def test_pipeline_needs_llm_key():
     from app.api.system2 import build_chat_pipeline
     from app.core.config import Settings
 
-    none = Settings(_env_file=None, groq_api_key="", gemini_api_key="")
+    none = Settings(_env_file=None, atp_api_key="", groq_api_key="", gemini_api_key="")
     assert isinstance(build_chat_pipeline(none), NotReadyPipeline)
     groq = Settings(_env_file=None, groq_api_key="k", gemini_api_key="", jwt_secret="s" * 32)
     assert isinstance(build_chat_pipeline(groq), AgentPipeline)
+    atp = Settings(_env_file=None, atp_api_key="k", jwt_secret="s" * 32)
+    assert isinstance(build_chat_pipeline(atp), AgentPipeline)
 
 
 # ─────────────────────────── 管理 Agent ───────────────────────────

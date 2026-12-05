@@ -65,7 +65,8 @@ class AgentEnv:
         self.llm = ScriptedLLM()
         settings = Settings(
             _env_file=None,
-            groq_api_key="test",
+            atp_api_key="test",
+            groq_api_key="",
             gemini_api_key="",
             mcp_internal_secret=mcp.settings.mcp_internal_secret,
         )

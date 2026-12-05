@@ -26,7 +26,7 @@
 
 ## 開發環境
 
-需要 Python 3.11 以上、Node.js 20 以上，以及一組 [Groq API key](https://console.groq.com/keys)。
+需要 Python 3.11 以上、Node.js 20 以上。System 2 需要老師提供的 ATP Token key（`ATP_API_KEY`），System 1 需要一組 [Groq API key](https://console.groq.com/keys)。
 
 ### 第一次安裝
 
@@ -121,7 +121,7 @@ frontend/
 |---|---|
 | 前端 | Next.js（App Router）、TypeScript、Tailwind CSS |
 | 後端 | Python、FastAPI |
-| LLM | Groq（模型在 `backend/.env` 設定） |
+| LLM | System 2：ATP Token（GPT 與 Gemini）；System 1：Groq（模型都在 `backend/.env` 設定） |
 | Agent | LangGraph（暫定） |
 | MCP | 官方 Python MCP SDK（FastMCP） |
 | 資料庫 | PostgreSQL（開發可先用 SQLite）、Chroma（RAG） |

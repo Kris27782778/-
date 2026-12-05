@@ -13,12 +13,12 @@
 - [x] **必做** 資料表欄位與 Pydantic schema：`app/models/system2.py`、`app/schemas/system2/`（見 1）
 - [x] **必做** SSE 卡片 JSON 格式：`app/schemas/system2/cards.py`，前端型別 `frontend/lib/system2-types.ts`。給顧客的卡片不含除數、成本、毛利；另加只給管理者的 `seller_quote`
 - [x] **必做** Agent 框架（已採用）：**LangGraph**（免費開源）。完成品需要的會話狀態保存（checkpoint）、在人工確認處暫停再繼續（interrupt）、每個節點的執行紀錄，框架都已內建，不必自己重做
-- [x] **必做** LLM 供應商與模型：Groq 與 Google Gemini 兩家，一家失敗時切換到另一家。各角色的主要與備用模型已寫進設定（`LLM_*_MODEL`、`LLM_*_FALLBACK`）：
-  - Coordinator：Groq `openai/gpt-oss-20b`，備用 Gemini `gemini-3.5-flash`
-  - 專責 Agent：Groq `openai/gpt-oss-120b`，備用 Gemini `gemini-3.5-flash`
-  - Audit Agent：Gemini `gemini-3.5-flash`（與專責 Agent 不同家，才是獨立驗證），備用 Groq `qwen/qwen3.8-27b`
+- [x] **必做** LLM 供應商與模型：2026-12-05 起改用老師提供的 ATP Token（一把 key 呼叫多家模型，不用中國廠商的模型；原本是 Groq 與 Gemini 兩家互為備用，程式保留）。各角色的主要與備用模型寫在設定（`LLM_*_MODEL`、`LLM_*_FALLBACK`）：
+  - Coordinator：`atp:gpt-5.6-luna`，備用 `atp:gpt-6.1-terra`
+  - 專責 Agent：`atp:gpt-5.6-luna`，備用 `atp:gpt-6.1-terra`
+  - Audit Agent：`atp-gemini:gemini-3-5-flash-lite`（Gemini 與專責 Agent 的 GPT 不同家，才是獨立驗證），備用 `atp-gemini:gemini-3-5-flash`
   - 自動切換的程式在 LLM Gateway（見 5）
-- [ ] **必做** API key：System 1 測試時曾經把 Groq 每日額度用完（免費方案每個模型每天 200K tokens）。二選一：
+- [ ] **必做** API key：System 2 用老師提供的 ATP Token key（`ATP_API_KEY`，用多少付多少）。System 1 仍用 Groq，測試時曾經把 Groq 每日額度用完（免費方案每個模型每天 200K tokens）。Groq 二選一：
   - **每人各建一組**：五位組員各用自己的帳號建立 Groq 與 Gemini API key，填在自己的 `backend/.env`
   - **付費**：由一個帳號開 Groq Developer plan 或 Gemini Tier 1（用多少付多少）
   - key 不在群組裡用明文傳，也不進 git（憲法第三條第 4 款）

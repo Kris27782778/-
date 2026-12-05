@@ -73,6 +73,11 @@ MCP Servers（Python MCP SDK / FastMCP，各自獨立行程）
 - 每次請求記錄角色、模型、key 位置（primary／backup）、成功與否、token 與花費時間（`LLMCall`，可用 `on_call` 收集做 KPI），不記錄對話內容與 key。
 - 不做 token 串流：回覆要先經過 Audit Agent 才能給顧客，所以 Agent 拿到完整回覆、驗證通過後，聊天 API 才分段送出 `text` 事件。
 - 2026-12-04 實測：三個角色的預設模型、Groq 與 Gemini 的工具呼叫與結構化輸出都能用。Gemini 一次約 8～13 秒，Groq 約 1 秒，Audit Agent 的程式檢查要盡量先做，能不叫 LLM 就不叫。
+- **2026-12-05 起預設改用 ATP Token**（老師提供，一把 key 呼叫多家模型；不用中國廠商的模型）。供應商多兩種：`atp`（`ATP_BASE_URL`，OpenAI 相容介面，GPT 系列）與 `atp-gemini`（`ATP_GEMINI_BASE_URL`，Gemini 原生 `generateContent`），兩者共用 `ATP_API_KEY`。
+  - 預設模型：Coordinator 與專責 Agent `atp:gpt-5.6-luna`（備用 `atp:gpt-6.1-terra`）；Audit Agent `atp-gemini:gemini-3-5-flash-lite`（備用 `atp-gemini:gemini-3-5-flash`）。原則是能用就好、費用低，理由與價格見 `CLAUDE.md`。
+  - ATP 上的 Gemini 不走 OpenAI 相容介面（回「模型不存在」或 422），所以由 `gemini_native.py` 把 OpenAI 格式的請求轉成 Gemini 格式，錯誤轉成 `openai` 的例外，Gateway 的切換與結構化輸出驗證不用改。轉接器不支援工具呼叫（送了 tools 直接回 400，Gateway 換下一個模型），所以只給 Audit Agent 用。
+  - ATP 的 `/v1/chat/completions` 預設是串流（和 OpenAI 相反），Gateway 每次都送 `stream=False`。
+  - 實測（2026-12-05）：`gpt-5.6-luna` 查商品與下單的工具呼叫 8/8 正確，每次 2～3 秒；`gemini-3-5-flash-lite` 判斷「編造帳號」與「正確說明沒有帳號」6/6 正確，每次約 2 秒。
 
 ## 專案資料夾結構（規劃）
 
