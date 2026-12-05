@@ -188,7 +188,7 @@
 - [x] **必做** GitHub Actions CI（`.github/workflows/ci.yml`）：每個 PR 自動跑後端 ruff、pytest 與前端 lint、型別檢查、建置；不需要 LLM API key
 - [ ] **必做** 由 repo 擁有者在 GitHub 分支保護設定中，把 CI 設為合併前必須通過
 - [x] **必做** 端對端流程測試（pytest 呼叫 API，不經 LLM）：下單 → 管理者退回 → 顧客重新確認 → 接單、鎖價 → 顧客上傳匯款證明 → 管理者退回一次、顧客重傳、管理者核准 → 依序更新狀態到到貨 → 登記尾款，每一步檢查狀態、付款、通知是否正確（`backend/tests/system2/test_e2e_flow.py`）
-- [ ] **必做** 新商品流程測試（pytest 呼叫 API）：顧客送出詢價 → 管理者建檔、確認價格 → 詢價變成已處理且顧客收到通知 → 這個商品可以報價與下單
+- [x] **必做** 新商品流程測試（pytest 呼叫 API）：顧客送出詢價 → 管理者建檔、確認價格 → 詢價變成已處理且顧客收到通知 → 這個商品可以報價與下單（`backend/tests/system2/test_new_product_flow.py`；報價與建立草稿經工具白名單呼叫 MCP 工具，不呼叫 LLM）
 - [ ] **必做** 能在筆電上穩定執行完整 Demo 流程：顧客詢價 → 下單確認卡 → 管理者接單、鎖價 → 一個被 Audit Agent 擋下的攻擊（例如 C12）
 
 ## 10. 系統完成後、做海報與發表前
