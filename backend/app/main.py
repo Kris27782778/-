@@ -70,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "coordinator_model": str(settings.llm_coordinator_model),
                 "agent_model": str(settings.llm_agent_model),
                 "audit_model": str(settings.llm_audit_model),
+                "atp_configured": "yes" if settings.atp_api_key else "no",
                 "groq_configured": "yes" if settings.groq_api_key else "no",
                 "gemini_configured": "yes" if settings.gemini_api_key else "no",
             }

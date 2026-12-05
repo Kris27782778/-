@@ -194,12 +194,15 @@ def test_no_keys_at_all_raises():
 
 
 def test_audit_uses_different_provider_from_agents():
-    """Audit Agent 預設用 Gemini、專責 Agent 用 Groq：獨立驗證。"""
-    s = Settings(_env_file=None, groq_api_key="g", gemini_api_key="m")
+    """Audit Agent 預設用 Gemini、專責 Agent 用 GPT（都經 ATP）：不同廠商才是獨立驗證。"""
+    s = Settings(_env_file=None, atp_api_key="a")
     gateway = LLMGateway(s)
-    assert (
-        gateway.routes(LLMRole.AUDIT)[0][0].provider != gateway.routes(LLMRole.AGENT)[0][0].provider
-    )
+    audit = [model for model, _ in gateway.routes(LLMRole.AUDIT)]
+    agent = [model for model, _ in gateway.routes(LLMRole.AGENT)]
+    assert audit and agent
+    # 主要與備用都要分開，切到備用時也不能變成同一家
+    assert all(m.provider == "atp-gemini" and m.model.startswith("gemini") for m in audit)
+    assert all(m.provider == "atp" and m.model.startswith("gpt") for m in agent)
 
 
 def test_same_fallback_as_primary_is_not_tried_twice():
