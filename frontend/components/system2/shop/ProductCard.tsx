@@ -142,7 +142,7 @@ export default function ProductCard({
                 className="press flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-on-primary hover:bg-primary-hover disabled:opacity-60"
               >
                 {adding ? (
-                  <LoaderCircle size={16} strokeWidth={2} aria-hidden className="animate-spin" />
+                  <LoaderCircle animated={false} size={16} strokeWidth={2} aria-hidden className="animate-spin" />
                 ) : (
                   <ShoppingCart size={16} strokeWidth={2} aria-hidden />
                 )}

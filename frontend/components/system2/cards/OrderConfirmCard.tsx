@@ -100,7 +100,7 @@ export default function OrderConfirmCard({
             >
               {state === "submitting" ? (
                 <>
-                  <LoaderCircle
+                  <LoaderCircle animated={false}
                     size={18}
                     strokeWidth={1.75}
                     aria-hidden

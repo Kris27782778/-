@@ -246,7 +246,12 @@ function ProductCard({
             onClick={onToggleListing}
             className={`press inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-md px-2.5 text-sm font-medium ${p.listed ? "text-danger hover:bg-danger-soft" : "text-primary hover:bg-primary-soft"}`}
           >
-            {p.listed ? <Archive size={16} strokeWidth={1.75} aria-hidden /> : <ArchiveRestore size={16} strokeWidth={1.75} aria-hidden />}
+            {/* 按下後圖示會換成另一個；滑鼠還停在按鈕上時新圖示會播放動畫而報錯，所以不播動畫 */}
+            {p.listed ? (
+              <Archive size={16} strokeWidth={1.75} aria-hidden animated={false} />
+            ) : (
+              <ArchiveRestore size={16} strokeWidth={1.75} aria-hidden animated={false} />
+            )}
             {p.listed ? "下架" : "重新上架"}
           </button>
         </span>

@@ -97,7 +97,7 @@ export default function ConfirmDialog({
             className={`press flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-4 font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50 ${confirmClass}`}
           >
             {submitting && (
-              <LoaderCircle
+              <LoaderCircle animated={false}
                 size={18}
                 strokeWidth={1.75}
                 aria-hidden

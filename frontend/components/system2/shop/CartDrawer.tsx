@@ -191,7 +191,7 @@ export default function CartDrawer({
               onClick={() => run(async () => setConfirmCard(await client.checkout()))}
               className="press flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md bg-primary px-4 font-medium text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {busy && <LoaderCircle size={18} strokeWidth={2} aria-hidden className="animate-spin" />}
+              {busy && <LoaderCircle animated={false} size={18} strokeWidth={2} aria-hidden className="animate-spin" />}
               結帳：產生確認單
             </button>
           </footer>

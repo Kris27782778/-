@@ -91,7 +91,7 @@ export default function ProductRequestCard({
             >
               {state === "submitting" ? (
                 <>
-                  <LoaderCircle size={18} strokeWidth={1.75} aria-hidden className="animate-spin motion-reduce:animate-none" />
+                  <LoaderCircle animated={false} size={18} strokeWidth={1.75} aria-hidden className="animate-spin motion-reduce:animate-none" />
                   送出中…
                 </>
               ) : (
