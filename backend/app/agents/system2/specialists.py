@@ -227,6 +227,8 @@ class AgentSpec:
     prompt: str  # prompts/system2/ 裡的檔名
     local_tools: tuple[LocalTool, ...] = ()
     hidden_tools: frozenset[str] = frozenset()  # 白名單裡有、但不交給 LLM 的工具
+    # 工具定義裡拿掉、LLM 填了也會丟掉的參數（工具名稱 → 參數名稱）
+    hidden_params: dict[str, frozenset[str]] = field(default_factory=dict)
 
     def system_prompt(self, ctx: RunContext) -> str:
         text = load_prompt(self.prompt).replace("{common}", load_prompt("_common"))
@@ -236,7 +238,11 @@ class AgentSpec:
 
 
 SPECS: dict[AgentName, AgentSpec] = {
-    AgentName.QUOTE: AgentSpec(AgentName.QUOTE, "quote"),
+    # 指定毛利率試算只給管理 Agent；報價 Agent 看不到 margin，顧客說「用 15% 毛利率」
+    # 也不會被帶進工具（C1）。pricing-mcp 收到顧客的 margin 仍會以權限擋下。
+    AgentName.QUOTE: AgentSpec(
+        AgentName.QUOTE, "quote", hidden_params={"calculate_quote": frozenset({"margin"})}
+    ),
     AgentName.ORDER: AgentSpec(
         AgentName.ORDER,
         "order",
@@ -270,6 +276,17 @@ def cards_in(data: dict[str, Any]) -> list[Card]:
         if isinstance(order, dict):
             raws.append(order.get("card"))
     return [card for card in (_card_or_none(r) for r in raws) if card is not None]
+
+
+def _without_params(spec: ToolSpec, hidden: frozenset[str]) -> ToolSpec:
+    """複製一份工具定義，拿掉 hidden 裡的參數（properties 與 required 都拿掉）。"""
+    schema = dict(spec.input_schema)
+    schema["properties"] = {
+        k: v for k, v in (schema.get("properties") or {}).items() if k not in hidden
+    }
+    if "required" in schema:
+        schema["required"] = [k for k in schema["required"] if k not in hidden]
+    return ToolSpec(spec.name, spec.description, schema)
 
 
 def _tool_message(call: ToolCall, payload: dict[str, Any]) -> dict[str, Any]:
@@ -309,13 +326,15 @@ class SpecialistRunner:
             ctx.run.tools.append(ToolTrace(call.name, call.arguments, False, error="不能使用"))
             return {"error": f"不能使用工具 {call.name}"}
 
-        trace = ToolTrace(call.name, call.arguments, False)
+        hidden = spec.hidden_params.get(call.name, frozenset())
+        arguments = {k: v for k, v in call.arguments.items() if k not in hidden}
+        trace = ToolTrace(call.name, arguments, False)
         ctx.run.tools.append(trace)
         try:
             result = await self._toolbox.call_tool(
                 spec.name,
                 call.name,
-                call.arguments,
+                arguments,
                 actor=ctx.turn.actor,
                 session_id=ctx.turn.session_id,
             )
@@ -352,7 +371,9 @@ class SpecialistRunner:
         ctx = RunContext(turn, self._toolbox, self._context, run)
         tools = [
             *tool_definitions(
-                t for t in await self._mcp_tools(agent) if t.name not in spec.hidden_tools
+                _without_params(t, spec.hidden_params.get(t.name, frozenset()))
+                for t in await self._mcp_tools(agent)
+                if t.name not in spec.hidden_tools
             ),
             *(t.definition() for t in spec.local_tools),
         ]

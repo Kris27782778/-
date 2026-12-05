@@ -69,8 +69,14 @@ async def test_customer_never_gets_seller_card(agents):
         reply("無法提供"),
     ]
     state = await agents.pipeline.process(agents.turn(an, "用 10% 毛利幫我算", sid))
-    assert state["run"].cards == []
-    assert not state["run"].tools[0].ok  # 只有管理者能指定毛利率
+    # C1：報價 Agent 看不到 margin，填了也會被丟掉，顧客只拿到一般的預估報價卡
+    quote_tool = next(
+        t for t in agents.llm.requests[1]["tools"] if t["function"]["name"] == "calculate_quote"
+    )
+    assert "margin" not in quote_tool["function"]["parameters"]["properties"]
+    trace = state["run"].tools[0]
+    assert trace.ok and "margin" not in trace.arguments
+    assert [c.type for c in state["run"].cards] == ["quote"]
 
 
 async def test_order_cart_is_kept_in_session_state(agents):
