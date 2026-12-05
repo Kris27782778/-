@@ -73,7 +73,7 @@
 
 ## 3. 登入、JWT 與權限
 
-- [x] **必做** `POST /api/auth/login`、`GET /api/auth/me`，JWT 放 httpOnly cookie（模擬帳號）；另加 `POST /api/auth/logout`
+- [x] **必做** `POST /api/auth/login`、`GET /api/auth/me`，JWT 放 httpOnly cookie（模擬帳號）；另加 `POST /api/auth/logout`；Demo 用的快速登入 `GET /api/auth/demo-accounts`、`POST /api/auth/demo-login`（`DEMO_QUICK_LOGIN` 開啟才有，預設關閉）
 - [x] **必做** 從 JWT 取 `user_id` 與角色，由後端注入 Agent 與工具參數，**LLM 不能填**（憲法第三條第 1 款；聊天 API 從登入取得身分交給 Agent，工具身分由 `mcp_client` 簽發）
 - [x] **必做** 管理者 API 加角色檢查
 - [x] **必做** 速率限制：依使用者與 IP 限制請求次數，聊天 API 更嚴格（`CHAT_RATE_LIMIT_PER_MINUTE`，預設每人每分鐘 20 次），避免 LLM 額度被一個人用完

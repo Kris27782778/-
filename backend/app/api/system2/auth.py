@@ -1,13 +1,15 @@
-"""登入、取得目前使用者、登出。"""
+"""登入、取得目前使用者、登出，以及 Demo 用的快速登入（DEMO_QUICK_LOGIN 開啟才有）。"""
 
 from fastapi import APIRouter, Request, Response, status
 from sqlalchemy import select
 
 from app.api.system2.deps import AppSettings, CurrentUser, DbSession, NotAuthenticated
+from app.core.config import Settings
 from app.core.passwords import hash_password, verify_password
 from app.core.security import COOKIE_NAME, create_token
 from app.models.system2 import User
-from app.schemas.system2.domain import LoginRequest, MeOut
+from app.schemas.system2.domain import DemoAccountOut, DemoLoginRequest, LoginRequest, MeOut
+from app.services.system2.errors import NotFound
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -28,6 +30,12 @@ def login(
         # 不告訴對方是帳號錯還是密碼錯
         raise NotAuthenticated("帳號或密碼錯誤")
 
+    _start_session(user, request, response, settings)
+    return user
+
+
+def _start_session(user: User, request: Request, response: Response, settings: Settings) -> None:
+    """簽發 JWT 放進 httpOnly cookie。一般登入與快速登入共用。"""
     token = create_token(user.id, settings.jwt_secret, settings.jwt_expire_minutes)
     response.set_cookie(
         COOKIE_NAME,
@@ -39,6 +47,39 @@ def login(
         path="/",
     )
     request.state.user_id = user.id
+
+
+# ─────────────── Demo 快速登入 ───────────────
+# 發表會換帳號用。沒有開 DEMO_QUICK_LOGIN 時兩個路由都回 404，看起來就像不存在；
+# 前端也是靠 demo-accounts 有沒有回應來決定要不要顯示快速登入按鈕。
+
+
+def _require_demo(settings: Settings) -> None:
+    if not settings.demo_quick_login:
+        raise NotFound("找不到這個路徑")
+
+
+@router.get("/demo-accounts", response_model=list[DemoAccountOut])
+def demo_accounts(db: DbSession, settings: AppSettings) -> list[User]:
+    _require_demo(settings)
+    # 管理者排前面，其餘依建立順序
+    return list(db.scalars(select(User).order_by(User.role.desc(), User.id).limit(20)))
+
+
+@router.post("/demo-login", response_model=MeOut)
+def demo_login(
+    body: DemoLoginRequest,
+    request: Request,
+    response: Response,
+    db: DbSession,
+    settings: AppSettings,
+) -> User:
+    _require_demo(settings)
+    request.app.state.rate_limiter.check_login(request)
+    user = db.scalar(select(User).where(User.username == body.username))
+    if user is None:
+        raise NotFound("沒有這個帳號")
+    _start_session(user, request, response, settings)
     return user
 
 

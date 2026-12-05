@@ -98,6 +98,8 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 480
     # 正式環境走 HTTPS 時改成 true，cookie 才只會經由 HTTPS 傳送
     cookie_secure: bool = False
+    # Demo 用快速登入：登入頁列出帳號，點一下就登入、不用密碼。正式環境必須是 false
+    demo_quick_login: bool = False
 
     # ── System 2：上傳檔案（匯款截圖）。資料夾不進 git，只有本人與管理者看得到 ──
     system2_upload_dir: Path = BACKEND_DIR / "data" / "uploads"
