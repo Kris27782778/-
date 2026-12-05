@@ -123,6 +123,108 @@ def _resolve_dial(dial_name: str, value) -> dict:
     return None
 
 
+# ============ DENSE / INTERNAL APP-SHELL COHERENCE ============
+_HIGH_DENSITY_THRESHOLD = 7
+
+_INTERNAL_TOOL_QUERY_MARKERS = (
+    "admin", "back-office", "back office", "backoffice", "operations",
+    "dispatch", "erp", "internal tool", "console", "workbench",
+    "control panel",
+)
+
+_LANDING_QUERY_MARKERS = (
+    "landing", "landing page", "marketing", "homepage", "home page",
+    "waitlist", "coming soon",
+)
+
+_BLUR_HEAVY_STYLE_MARKERS = (
+    "glassmorphism", "liquid glass", "spatial ui", "frosted glass",
+    "backdrop blur", "backdrop-blur", "optical glass",
+)
+
+_DENSE_APP_STYLE_PRIORITY = [
+    "Data-Dense Dashboard",
+    "Flat Design",
+    "Minimalism & Swiss Style",
+    "Real-Time Monitoring",
+]
+
+_LANDING_PATTERN_MARKERS = (
+    "landing", "hero", "cta", "conversion", "funnel", "waitlist",
+    "lead magnet", "webinar", "pricing",
+)
+
+_APP_SHELL_PATTERN = {
+    "Pattern Name": "App Shell (Sidebar + Filterable Data Table + Detail Panel)",
+    "Section Order": (
+        "Sidebar / Top Navigation > Filter & Search Bar > KPI / Status Strip > "
+        "Primary Data Table > Detail Panel"
+    ),
+    "Primary CTA Placement": "Toolbar action buttons (no marketing hero or trial CTA)",
+    "Color Strategy": "High-contrast neutral surfaces, crisp 1px borders, semantic status badges",
+    "Conversion Optimization": (
+        "Internal application workflow — optimize for scan speed, keyboard navigation, "
+        "and data density rather than marketing conversion."
+    ),
+}
+
+
+def _matches_phrase(text: str, markers: tuple) -> bool:
+    if not text:
+        return False
+    lower = text.lower()
+    return any(re.search(r"\b" + re.escape(m) + r"\b", lower) for m in markers)
+
+
+def _query_wants_app_shell(query: str, density=None) -> bool:
+    """Return True when the density dial (>=7) or internal-tool query terms signal a dense internal app."""
+    if density is not None and density >= _HIGH_DENSITY_THRESHOLD:
+        return True
+    if _matches_phrase(query, _LANDING_QUERY_MARKERS):
+        return False
+    return _matches_phrase(query, _INTERNAL_TOOL_QUERY_MARKERS)
+
+
+def _query_wants_dense_style(query: str, density=None) -> bool:
+    """Return True when high density (>=7) or internal-tool query terms should exclude blur-heavy styles."""
+    return _query_wants_app_shell(query, density=density)
+
+
+def _style_is_blur_heavy(style: dict) -> bool:
+    """Return True when a style relies on glass/blur translucency unsuitable for dense tables."""
+    if not style:
+        return False
+    haystack = " ".join(
+        str(style.get(field, "") or "")
+        for field in ("Style Category", "Style ID", "Keywords", "Effects & Animation")
+    ).lower()
+    return any(marker in haystack for marker in _BLUR_HEAVY_STYLE_MARKERS)
+
+
+def _pattern_is_landing(pattern_row: dict, fallback_name: str = "") -> bool:
+    """Return True when a pattern row describes a marketing/landing structure."""
+    haystack = " ".join(
+        str(v or "")
+        for v in (
+            (pattern_row or {}).get("Pattern Name", fallback_name),
+            (pattern_row or {}).get("Section Order", ""),
+        )
+    ).lower()
+    return any(marker in haystack for marker in _LANDING_PATTERN_MARKERS)
+
+
+def _collect_dial_conflicts(density_info, style: dict) -> list:
+    """Report any remaining tension between requested dials and the resolved style."""
+    conflicts = []
+    if density_info and density_info["value"] >= _HIGH_DENSITY_THRESHOLD and _style_is_blur_heavy(style):
+        style_name = (style or {}).get("Style Category", "selected style")
+        conflicts.append(
+            f"Density {density_info['value']}/10 ({density_info['label']}) conflicts with "
+            f"blur-heavy style '{style_name}'; prefer opaque surfaces and crisp 1px borders on dense tables."
+        )
+    return conflicts
+
+
 # ============ COLOR MODE RESOLUTION ============
 # Style, palette and anti-patterns are resolved from separate CSVs. Without a
 # shared notion of "which mode did we land on", a dark-primary style can be
@@ -457,13 +559,19 @@ class DesignSystemGenerator:
             "severity": rule.get("Severity", "MEDIUM")
         }
 
-    def _select_best_match(self, results: list, priority_keywords: list) -> dict:
+    def _select_best_match(self, results: list, priority_keywords: list,
+                           exclude_blur: bool = False) -> dict:
         """Select best matching result based on priority keywords."""
         if not results:
             return {}
 
+        candidate_results = (
+            [r for r in results if not _style_is_blur_heavy(r)]
+            if exclude_blur else results
+        ) or results
+
         if not priority_keywords:
-            return results[0]
+            return candidate_results[0]
 
         # Canonical reasoning has authority over lexical candidates. Returning
         # the resolved row directly prevents a platform variant in BM25 top-3
@@ -471,11 +579,13 @@ class DesignSystemGenerator:
         for priority in priority_keywords:
             resolved = self._resolve_style(priority)
             if resolved and resolved.get("Status", "active") != "deprecated":
+                if exclude_blur and _style_is_blur_heavy(resolved):
+                    continue
                 return dict(resolved)
 
         # Second: score by keyword match in all fields
         scored = []
-        for result in results:
+        for result in candidate_results:
             result_str = str(result).lower()
             score = 0
             for kw in priority_keywords:
@@ -492,7 +602,7 @@ class DesignSystemGenerator:
             scored.append((score, result))
 
         scored.sort(key=lambda x: x[0], reverse=True)
-        return scored[0][1] if scored and scored[0][0] > 0 else results[0]
+        return scored[0][1] if scored and scored[0][0] > 0 else candidate_results[0]
 
     def _extract_results(self, search_result: dict) -> list:
         """Extract results list from search result dict."""
@@ -500,7 +610,8 @@ class DesignSystemGenerator:
 
     def generate(self, query: str, project_name: str = None,
                  variance: int = None, motion: int = None, density: int = None,
-                 lang: str = None, direction: str = None) -> dict:
+                 lang: str = None, direction: str = None,
+                 ui_direction: str = None) -> dict:
         """Generate complete design system recommendation.
 
         variance/motion/density are optional 1-10 dials (see DIAL_TIERS) that bias
@@ -524,9 +635,21 @@ class DesignSystemGenerator:
 
         # DESIGN_VARIANCE dial: bias style retrieval/selection toward
         # centered-minimal (low) or bold-asymmetric (high) keywords.
-        effective_style_priority = style_priority
+        effective_style_priority = list(style_priority)
         if variance_info:
-            effective_style_priority = variance_info["style_keywords"] + style_priority
+            effective_style_priority = variance_info["style_keywords"] + effective_style_priority
+
+        density_value = density_info["value"] if density_info else None
+        dense_app_mode = _query_wants_app_shell(query, density=density_value)
+        exclude_blur_styles = _query_wants_dense_style(query, density=density_value)
+        if exclude_blur_styles:
+            # Exclude blur-heavy priorities while keeping existing non-blur
+            # product priorities ahead of dense/flat/minimal fallbacks.
+            filtered_priority = [
+                kw for kw in effective_style_priority
+                if not _style_is_blur_heavy(self._resolve_style(kw) or {"Style Category": kw})
+            ]
+            effective_style_priority = filtered_priority + _DENSE_APP_STYLE_PRIORITY
 
         # Step 3: Multi-domain search with style priority hints
         search_results = self._multi_domain_search(
@@ -539,7 +662,9 @@ class DesignSystemGenerator:
         typography_results = self._extract_results(search_results.get("typography", {}))
         landing_results = self._extract_results(search_results.get("landing", {}))
 
-        best_style = self._select_best_match(style_results, effective_style_priority)
+        best_style = self._select_best_match(
+            style_results, effective_style_priority, exclude_blur=exclude_blur_styles
+        )
         # Resolve the mode from the style + query first, then pick a palette that
         # agrees with it. Ranking colors independently is what let a dark-primary
         # style ship with a light background.
@@ -551,6 +676,12 @@ class DesignSystemGenerator:
              if row.get("Pattern Name") == reasoning.get("pattern")),
             landing_results[0] if landing_results else {},
         )
+        pattern_derivation = None
+        resolved_pattern = best_landing
+        if dense_app_mode and _pattern_is_landing(best_landing, reasoning.get("pattern", "")):
+            resolved_pattern = _APP_SHELL_PATTERN
+            pattern_derivation = "app_shell"
+        dial_conflicts = _collect_dial_conflicts(density_info, best_style)
 
         # MOTION_INTENSITY dial: pull a matching GSAP skeleton from motion.csv
         # (domain key is "gsap", not "motion" - PR #296 already owns the "motion"
@@ -572,20 +703,23 @@ class DesignSystemGenerator:
         combined_effects = style_effects if style_effects else reasoning_effects
 
         preview_lang, preview_direction = resolve_preview_locale(query, lang=lang)
-        if not lang and preview_direction == "ltr" and project_name:
+        if not lang and not ui_direction and preview_direction == "ltr" and project_name:
             preview_lang, preview_direction = resolve_preview_locale(project_name)
+        effective_direction = direction or preview_direction
+        effective_ui_direction = ui_direction or effective_direction
 
         return {
             "project_name": project_name or query.upper(),
             "lang": preview_lang,
-            "direction": direction or preview_direction,
+            "direction": effective_direction,
+            "ui_direction": effective_ui_direction,
             "category": category,
             "pattern": {
-                "name": best_landing.get("Pattern Name", reasoning.get("pattern", "Hero + Features + CTA")),
-                "sections": best_landing.get("Section Order", "Hero > Features > CTA"),
-                "cta_placement": best_landing.get("Primary CTA Placement", "Above fold"),
-                "color_strategy": best_landing.get("Color Strategy", ""),
-                "conversion": best_landing.get("Conversion Optimization", "")
+                "name": resolved_pattern.get("Pattern Name", reasoning.get("pattern", "Hero + Features + CTA")),
+                "sections": resolved_pattern.get("Section Order", "Hero > Features > CTA"),
+                "cta_placement": resolved_pattern.get("Primary CTA Placement", "Above fold"),
+                "color_strategy": resolved_pattern.get("Color Strategy", ""),
+                "conversion": resolved_pattern.get("Conversion Optimization", "")
             },
             "style": {
                 "id": best_style.get("Style ID", "minimalism-and-swiss-style"),
@@ -651,6 +785,7 @@ class DesignSystemGenerator:
             "color_mode": color_mode,
             "source_derivations": {
                 "color_mode": best_color.get("_mode_derivation"),
+                "pattern": pattern_derivation,
             },
             "severity": reasoning.get("severity", "MEDIUM"),
             "dials": {
@@ -661,6 +796,7 @@ class DesignSystemGenerator:
                 "density": density_info["value"] if density_info else None,
                 "density_label": density_info["label"] if density_info else None,
             },
+            "dial_conflicts": dial_conflicts,
             "motion_snippet": motion_snippet,
             "spacing_scale": density_info["spacing"] if density_info else None,
         }
@@ -680,23 +816,62 @@ def hex_to_ansi(hex_color: str) -> str:
     hex_color = hex_color.lstrip('#')
     if len(hex_color) != 6:
         return ""
-    r, g, b = int(hex_color[0:2], 16), int(hex_color[2:4], 16), int(hex_color[4:6], 16)
+    try:
+        r, g, b = int(hex_color[0:2], 16), int(hex_color[2:4], 16), int(hex_color[4:6], 16)
+    except ValueError:
+        return ""
     return f"\033[38;2;{r};{g};{b}m██\033[0m "
 
 
+_ANSI_ESCAPE_RE = re.compile(r"\033\[[0-9;]*[A-Za-z]")
+
+
+def _char_display_width(ch: str) -> int:
+    """Return terminal display column width for a single Unicode character."""
+    if unicodedata.category(ch) in ("Mn", "Me", "Cf", "Cc"):
+        return 0
+    if unicodedata.east_asian_width(ch) in ("W", "F"):
+        return 2
+    return 1
+
+
+def display_width(text: str) -> int:
+    """Measure terminal display columns, ignoring ANSI escapes and combining marks."""
+    return sum(_char_display_width(ch) for ch in _ANSI_ESCAPE_RE.sub("", text))
+
+
 def ansi_ljust(s: str, width: int) -> str:
-    """Like str.ljust but accounts for zero-width ANSI escape sequences."""
-    import re
-    visible_len = len(re.sub(r'\033\[[0-9;]*m', '', s))
-    pad = width - visible_len
+    """Pad string with spaces to terminal display width, ignoring ANSI escapes."""
+    pad = width - display_width(s)
     return s + (" " * max(0, pad))
 
 
 def section_header(name: str, width: int) -> str:
     """Create a Unicode section separator: ├─── NAME ───...┤"""
     label = f"─── {name} "
-    fill = "─" * (width - len(label) - 1)
+    fill = "─" * max(0, width - display_width(label) - 1)
     return f"├{label}{fill}┤"
+
+
+def _split_word_to_width(word: str, max_width: int) -> list:
+    """Split a long word into display-width-bounded chunks without breaking combining marks."""
+    if max_width <= 0:
+        return [word]
+    chunks = []
+    chunk = []
+    chunk_width = 0
+    for ch in word:
+        ch_width = _char_display_width(ch)
+        if chunk and chunk_width + ch_width > max_width:
+            chunks.append("".join(chunk))
+            chunk = [ch]
+            chunk_width = ch_width
+        else:
+            chunk.append(ch)
+            chunk_width += ch_width
+    if chunk:
+        chunks.append("".join(chunk))
+    return chunks
 
 
 def format_ascii_box(design_system: dict) -> str:
@@ -712,29 +887,39 @@ def format_ascii_box(design_system: dict) -> str:
     motion_snippet = design_system.get("motion_snippet", {})
 
     def wrap_text(text: str, prefix: str, width: int) -> list:
-        """Wrap long text into multiple lines, splitting tokens (URLs) wider than a line."""
+        """Wrap long text into multiple lines, splitting tokens wider than a line by display width."""
         if not text:
             return []
-        room = width - 2 - len(prefix)
+        prefix_width = display_width(prefix)
+        room = width - 2 - prefix_width
         words = []
         for word in text.split():
-            words.extend(word[i:i + room] for i in range(0, len(word), room))
+            if room > 0 and display_width(word) > room:
+                words.extend(_split_word_to_width(word, room))
+            else:
+                words.append(word)
         lines = []
         current_line = prefix
+        current_width = prefix_width
         for word in words:
-            if len(current_line) + len(word) + 1 <= width - 2:
-                current_line += (" " if current_line != prefix else "") + word
+            word_width = display_width(word)
+            sep = " " if current_line != prefix else ""
+            sep_width = 1 if sep else 0
+            if current_width + sep_width + word_width <= width - 2:
+                current_line += sep + word
+                current_width += sep_width + word_width
             else:
                 if current_line != prefix:
                     lines.append(current_line)
                 current_line = prefix + word
+                current_width = prefix_width + word_width
         if current_line != prefix:
             lines.append(current_line)
         return lines
 
     def add_wrapped(text: str, prefix: str = "│     ") -> None:
         for line in wrap_text(text, prefix, BOX_WIDTH):
-            lines.append(line.ljust(BOX_WIDTH) + "│")
+            lines.append(ansi_ljust(line, BOX_WIDTH) + "│")
 
     # Build sections from pattern
     sections = pattern.get("sections", "").split(" > ")
@@ -754,11 +939,13 @@ def format_ascii_box(design_system: dict) -> str:
     if any(dials.get(k) is not None for k in ("variance", "motion", "density")):
         lines.append(section_header("DESIGN DIALS", BOX_WIDTH))
         if dials.get("variance") is not None:
-            lines.append(f"│  Variance: {dials['variance']}/10 — {dials['variance_label']}".ljust(BOX_WIDTH) + "│")
+            lines.append(ansi_ljust(f"│  Variance: {dials['variance']}/10 — {dials['variance_label']}", BOX_WIDTH) + "│")
         if dials.get("motion") is not None:
-            lines.append(f"│  Motion:   {dials['motion']}/10 — {dials['motion_label']}".ljust(BOX_WIDTH) + "│")
+            lines.append(ansi_ljust(f"│  Motion:   {dials['motion']}/10 — {dials['motion_label']}", BOX_WIDTH) + "│")
         if dials.get("density") is not None:
-            lines.append(f"│  Density:  {dials['density']}/10 — {dials['density_label']}".ljust(BOX_WIDTH) + "│")
+            lines.append(ansi_ljust(f"│  Density:  {dials['density']}/10 — {dials['density_label']}", BOX_WIDTH) + "│")
+        for conflict in design_system.get("dial_conflicts") or []:
+            add_wrapped(f"Dial Note: {conflict}", "│  ")
 
     # Pattern section
     lines.append(section_header("PATTERN", BOX_WIDTH))
@@ -767,7 +954,7 @@ def format_ascii_box(design_system: dict) -> str:
         add_wrapped(f"Conversion: {pattern.get('conversion', '')}")
     if pattern.get('cta_placement'):
         add_wrapped(f"CTA: {pattern.get('cta_placement', '')}")
-    lines.append("│     Sections:".ljust(BOX_WIDTH) + "│")
+    lines.append(ansi_ljust("│     Sections:", BOX_WIDTH) + "│")
     for i, section in enumerate(sections, 1):
         add_wrapped(f"{i}. {section}", "│       ")
 
@@ -794,8 +981,7 @@ def format_ascii_box(design_system: dict) -> str:
         content = f"│     {swatch}{label + ':':18s} {hex_val:10s} ({css_var})"
         lines.append(ansi_ljust(content, BOX_WIDTH) + "│")
     if colors.get("notes"):
-        for line in wrap_text(f"Notes: {colors.get('notes', '')}", "│     ", BOX_WIDTH):
-            lines.append(line.ljust(BOX_WIDTH) + "│")
+        add_wrapped(f"Notes: {colors.get('notes', '')}")
 
     # Typography section
     lines.append(section_header("TYPOGRAPHY", BOX_WIDTH))
@@ -807,30 +993,26 @@ def format_ascii_box(design_system: dict) -> str:
     if typography.get("google_fonts_url"):
         add_wrapped(f"Google Fonts: {typography.get('google_fonts_url', '')}")
     if typography.get("css_import"):
-        lines.append(f"│     CSS Import: {typography.get('css_import', '')[:67]}...".ljust(BOX_WIDTH) + "│")
+        lines.append(ansi_ljust(f"│     CSS Import: {typography.get('css_import', '')[:67]}...", BOX_WIDTH) + "│")
 
     # Key Effects section
     if effects:
         lines.append(section_header("KEY EFFECTS", BOX_WIDTH))
-        for line in wrap_text(effects, "│     ", BOX_WIDTH):
-            lines.append(line.ljust(BOX_WIDTH) + "│")
+        add_wrapped(effects)
 
     # Motion section (GSAP skeleton, only if --motion dial was set)
     if motion_snippet:
         lines.append(section_header("MOTION", BOX_WIDTH))
         add_wrapped(f"{motion_snippet.get('Category', '')} ({motion_snippet.get('Intensity Tier', '')})", "│  ")
         add_wrapped(f"Trigger: {motion_snippet.get('Trigger', '')} | Duration: {motion_snippet.get('Duration', '')} | Easing: {motion_snippet.get('Easing', '')}")
-        for line in wrap_text(f"GSAP: {motion_snippet.get('GSAP Snippet', '')}", "│     ", BOX_WIDTH):
-            lines.append(line.ljust(BOX_WIDTH) + "│")
+        add_wrapped(f"GSAP: {motion_snippet.get('GSAP Snippet', '')}")
         if motion_snippet.get("Framework Notes"):
-            for line in wrap_text(f"Framework: {motion_snippet.get('Framework Notes', '')}", "│     ", BOX_WIDTH):
-                lines.append(line.ljust(BOX_WIDTH) + "│")
+            add_wrapped(f"Framework: {motion_snippet.get('Framework Notes', '')}")
 
     # Anti-patterns section
     if anti_patterns:
         lines.append(section_header("AVOID", BOX_WIDTH))
-        for line in wrap_text(anti_patterns, "│     ", BOX_WIDTH):
-            lines.append(line.ljust(BOX_WIDTH) + "│")
+        add_wrapped(anti_patterns)
 
     # Pre-Delivery Checklist section
     lines.append(section_header("PRE-DELIVERY CHECKLIST", BOX_WIDTH))
@@ -844,7 +1026,7 @@ def format_ascii_box(design_system: dict) -> str:
         "[ ] Responsive: 375px, 768px, 1024px, 1440px"
     ]
     for item in checklist_items:
-        lines.append(f"│     {item}".ljust(BOX_WIDTH) + "│")
+        lines.append(ansi_ljust(f"│     {item}", BOX_WIDTH) + "│")
 
     lines.append("└" + "─" * w + "┘")
 
@@ -876,6 +1058,8 @@ def format_markdown(design_system: dict) -> str:
             lines.append(f"- **Motion:** {dials['motion']}/10 — {dials['motion_label']}")
         if dials.get("density") is not None:
             lines.append(f"- **Density:** {dials['density']}/10 — {dials['density_label']}")
+        for conflict in design_system.get("dial_conflicts") or []:
+            lines.append(f"- **Dial Note:** {conflict}")
         lines.append("")
 
     # Pattern section
@@ -1143,7 +1327,7 @@ def generate_design_system(query: str, project_name: str = None, output_format: 
                            variance: int = None, motion: int = None, density: int = None,
                            force: bool = False, preview: bool = False,
                            token_format: str = None, lang: str = None,
-                           direction: str = None) -> dict:
+                           direction: str = None, ui_direction: str = None) -> dict:
     """
     Main entry point for design system generation.
 
@@ -1162,6 +1346,8 @@ def generate_design_system(query: str, project_name: str = None, output_format: 
         preview: If True, write a self-contained preview.html of this system
         lang: Optional preview language tag (for example, "ar" or "he")
         direction: Optional preview text direction ("ltr" or "rtl")
+        ui_direction: Optional preview UI chrome direction ("ltr" or "rtl"),
+               independent of mixed-script project titles
         token_format: Optional "dtcg" or "css". When set, "text" is the token
                document and persist writes tokens.json (and tokens.css for css)
                next to MASTER.md. Tokens are master-level only; --page does not
@@ -1177,7 +1363,7 @@ def generate_design_system(query: str, project_name: str = None, output_format: 
     generator = DesignSystemGenerator()
     design_system = generator.generate(
         query, project_name, variance=variance, motion=motion, density=density,
-        lang=lang, direction=direction,
+        lang=lang, direction=direction, ui_direction=ui_direction,
     )
 
     tokens = build_design_tokens(design_system) if token_format else None
@@ -1891,7 +2077,8 @@ def _detect_page_type(context: str, style_results: list) -> str:
     ]
     
     for keywords, page_type in page_patterns:
-        if any(kw in context_lower for kw in keywords):
+        if any(re.search(r"(?<!\w)" + re.escape(kw) + r"s?(?!\w)", context_lower)
+               for kw in keywords):
             return page_type
     
     # Fallback: try to infer from style results
