@@ -120,11 +120,11 @@ D 聊天串流 ───────▶ E 的聊天頁要接收 AI 的文字與�
 <table>
   <tr><th style="width:7%">順序</th><th style="width:30%">做什麼</th><th style="width:30%">為什麼排在這裡</th><th>做完交給下一步的東西</th></tr>
   <tr><td style="text-align:center"><b>1</b></td><td><b>A</b> 商業規則與模擬資料（報價、狀態流程、退回重新確認、付款、通知、權限、除數、付款資訊、商品建檔、新商品詢價、備用重量表、seed）</td><td>不需要任何人的東西，資料表已經建好。</td><td>所有規則函式、一樣的模擬資料</td></tr>
-  <tr><td style="text-align:center"><b>2</b></td><td><b>B</b> 登入、權限、速率限制、請求紀錄、所有 API、完整流程測試（<b>先不做 Docker Compose</b>）</td><td>API 要呼叫 A 的規則；登入不需要別人。</td><td>登入與「目前是誰」、所有按鈕 API</td></tr>
+  <tr><td style="text-align:center"><b>2</b></td><td><b>B</b> 登入、權限、速率限制、請求紀錄、所有 API、完整流程測試</td><td>API 要呼叫 A 的規則；登入不需要別人。</td><td>登入與「目前是誰」、所有按鈕 API</td></tr>
   <tr><td style="text-align:center"><b>3</b></td><td><b>C</b> 6 個 MCP Server、工具白名單、工具測試</td><td>工具要呼叫 A 的規則，並用 B 的身分綁定。</td><td>AI 可以呼叫的所有工具</td></tr>
   <tr><td style="text-align:center"><b>4</b></td><td><b>D</b> LLM 統一入口、總管、專責 AI、購物車記憶、聊天串流、稽核 AI、驗證日誌</td><td>AI 要用 C 的工具，並用 B 的登入身分。</td><td>聊天串流、驗證日誌</td></tr>
   <tr><td style="text-align:center"><b>5</b></td><td><b>E</b> 全部前端畫面</td><td>按鈕要呼叫 B 的 API，聊天頁要接 D 的串流。</td><td>完整可操作的系統</td></tr>
-  <tr><td style="text-align:center"><b>6</b></td><td><b>B</b> Docker Compose 一行指令啟動</td><td>要等 C 的 Server 和 E 的前端都完成才能全部放進去。</td><td>一行指令啟動的完整系統</td></tr>
+  <tr><td style="text-align:center"><b>6</b></td><td><s><b>B</b> Docker Compose 一行指令啟動</s>（2026-12-05 決定不做）</td><td>課程沒有要求，評審照 README 的啟動步驟即可執行。</td><td>－</td></tr>
   <tr><td style="text-align:center"><b>7</b></td><td><b>A</b> 對比測試（C1～C14）與 KPI；全組 Demo 彩排</td><td>要等整個 System 2 能運作才能測。</td><td>海報與報告要用的數字</td></tr>
 </table>
 <div class="box blue"><b>已經定好、大家都不用等的東西</b>：資料表（新商品詢價的 <code>product_requests</code> 表由 A 新增）、卡片格式（後端 <code>backend/app/schemas/system2/cards.py</code>、前端 <code>frontend/lib/system2-types.ts</code>）、REST API 清單與 MCP 工具清單（<code>docs/03-technical-architecture.md</code>）。介面有任何變動，修改的人要在群組通知受影響的組員，並在同一個 PR 更新文件。</div>
@@ -216,7 +216,7 @@ D 聊天串流 ───────▶ E 的聊天頁要接收 AI 的文字與�
 <!-- ───────────────────────── B ───────────────────────── -->
 <section>
 <h2>B　登入、API 與執行環境</h2>
-<div class="owner"><b>負責人：</b><span class="blank"></span><span class="muted small">主要檔案：<code>backend/app/api/</code>、<code>backend/app/core/</code>、<code>docker-compose.yml</code>、<code>backend/tests/</code></span></div>
+<div class="owner"><b>負責人：</b><span class="blank"></span><span class="muted small">主要檔案：<code>backend/app/api/</code>、<code>backend/app/core/</code>、<code>backend/tests/</code></span></div>
 <p>使用者在畫面上按的每個按鈕，背後都是這裡的 API。重點是「身分由登入決定，不讓 AI 填」，以及「確認下單、接單、改狀態這些寫入動作不經過 AI」。</p>
 
 <table class="tasks">
@@ -261,10 +261,10 @@ D 聊天串流 ───────▶ E 的聊天頁要接收 AI 的文字與�
       <td>用程式自動走一遍完整訂單：下單 → 管理者退回 → 顧客重新確認 → 接單、鎖價 → 顧客上傳匯款證明 → 管理者退回一次、顧客重傳、管理者核准 → 一路更新到到貨 → 登記尾款。另外走一遍新商品：顧客送出詢價 → 管理者建檔、確認價格 → 顧客收到通知 → 這個商品可以報價下單。</td>
       <td>每一步都檢查狀態、付款、通知是否正確，測試全部通過。</td>
       <td><span class="tag must">必做</span></td></tr>
-  <tr><td>一行指令啟動<span class="sub muted small">Docker Compose</span></td>
-      <td>後端、前端、6 個工具伺服器、規則檢索資料庫用一個指令全部啟動。評審照 README 也能在自己電腦上跑起來。</td>
-      <td>在乾淨的電腦上照 README 操作，可以啟動完整系統。</td>
-      <td><span class="tag must">必做</span></td></tr>
+  <tr><td><s>一行指令啟動</s><span class="sub muted small">Docker Compose</span></td>
+      <td><s>後端、前端、6 個工具伺服器、規則檢索資料庫用一個指令全部啟動。</s>2026-12-05 決定不做：課程沒有要求，評審照 README 的啟動步驟即可執行。</td>
+      <td>－</td>
+      <td>不做</td></tr>
 </table>
 </section>
 

@@ -128,7 +128,6 @@ frontend/
 | Agent | LangGraph（暫定） |
 | MCP | 官方 Python MCP SDK（FastMCP） |
 | 資料庫 | PostgreSQL（開發可先用 SQLite）、Chroma（RAG） |
-| 部署 | Docker Compose |
 
 ## 時程
 

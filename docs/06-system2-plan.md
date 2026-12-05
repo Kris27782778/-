@@ -31,7 +31,7 @@
 - [x] **必做** MCP 傳輸（已採用）：照架構文件用 **streamable HTTP**，6 個 Server 各自是獨立行程（port 8101～8106），可以單獨啟動、單獨重啟。stdio 只用在單元測試
 - [x] **必做** RAG（已採用）：照架構文件用 **Chroma 向量檢索**，embedding 用可在本機執行的免費多語言小模型（預設 `intfloat/multilingual-e5-small`），用 ONNX Runtime 執行、不裝 PyTorch，不必付費呼叫 embedding API。加上關鍵字比對做混合檢索，條文編號這類精確字詞才查得準。原本舉例的 `bge-m3` 加 PyTorch 要下載好幾 GB，規則文件只有幾十段用不到（2026-12-03 改，理由見架構文件「技術選型」）
   - [ ] 寫檢索測試題（15～20 題，每題標好應找到的條文），比較小模型與 `bge-m3` 的前 3 名命中率；結果放進期末報告的 RAG 評估（2026-12-03：19 題已寫在 `backend/tests/mcp/rules_eval.py`，小模型前 3 名 19/19；還沒跑 `bge-m3` 比較）
-- [ ] **必做** Docker Compose：後端、前端、6 個 MCP Server、Chroma 一行指令啟動，評審照 README 也能直接跑起來（免費）
+- ~~**必做** Docker Compose：後端、前端、6 個 MCP Server、Chroma 一行指令啟動，評審照 README 也能直接跑起來（免費）~~ **2026-12-05 決定不做**：課程沒有要求，評審照 README 的啟動步驟即可執行（見架構文件「部署」）
 
 以上建議的前提是把系統當成完成品來做；只有在沒有付費資源就做不到時才降規。要偏離 [03-technical-architecture.md](03-technical-architecture.md) 時，先更新該文件（憲法第二條第 4 款）。
 

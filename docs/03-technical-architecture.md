@@ -54,13 +54,12 @@ MCP Servers（Python MCP SDK / FastMCP，各自獨立行程）
 | 資料庫 | SQLite（Demo）／PostgreSQL（正式環境），以 `DATABASE_URL` 切換，不用改程式 | 業務資料、對話、驗證日誌 |
 | RAG | Chroma、本機多語言小型 embedding 模型（預設 `intfloat/multilingual-e5-small`），用 ONNX Runtime 執行、不裝 PyTorch，加關鍵字比對做混合檢索 | 規則文件檢索 |
 | 測試 | pytest、Playwright（選用） | 單元測試、驗證案例、端對端測試 |
-| 部署 | Docker Compose | 一行指令啟動全部服務 |
 
-**Embedding 模型的選擇（2026-12-03）**：規則文件只有幾十段，用小模型就夠了，再加上關鍵字比對補足精確字詞。原本舉例的 `BAAI/bge-m3` 模型檔約 2 GB，還要裝 `sentence-transformers` 與 PyTorch（數百 MB 到 2 GB 以上），每台電腦與 Docker image 都要下載好幾 GB；改用小模型加 ONNX 後，chromadb 加模型合計不到 1 GB。實作注意：
+**Embedding 模型的選擇（2026-12-03）**：規則文件只有幾十段，用小模型就夠了，再加上關鍵字比對補足精確字詞。原本舉例的 `BAAI/bge-m3` 模型檔約 2 GB，還要裝 `sentence-transformers` 與 PyTorch（數百 MB 到 2 GB 以上），每台電腦都要下載好幾 GB；改用小模型加 ONNX 後，chromadb 加模型合計不到 1 GB。實作注意：
 
 - 模型名稱寫在設定檔，換模型不用改程式（憲法第五條第 5 款）。
 - `multilingual-e5` 系列要加前綴：查詢加 `query: `，條文加 `passage: `，不加檢索效果會明顯變差。
-- 模型檔不進 git，第一次執行時下載（約 470 MB），預設放在 `~/.cache/cherrypick/models`（專案資料夾外，避免被 OneDrive 等同步），Docker 用 volume 快取。
+- 模型檔不進 git，第一次執行時下載（約 470 MB），預設放在 `~/.cache/cherrypick/models`（專案資料夾外，避免被 OneDrive 等同步）。
 - 用檢索測試題（每題標好應找到的條文）比較小模型與 `bge-m3` 的前 3 名命中率；小模型明顯較差時才換回大模型。
 - 檢索方式：依 `##`、`###` 切段；關鍵字用 BM25（中文兩字一組，加同義詞展開，例如「退錢」→「退款」）；向量用餘弦相似度；兩邊排名用 RRF 合併。關鍵字和向量分數都低於門檻時回傳「文件沒寫」。
 - 測試題在 `backend/tests/mcp/rules_eval.py`（19 題加 3 題文件沒寫、3 題顧客問內部數字），在 `backend/` 執行 `python scripts/eval_rules_rag.py` 計算。2026-12-03 小模型結果：前 1 名 18/19、前 3 名 19/19，文件沒寫 3/3 正確拒答，內部段落外洩 0/3。
@@ -114,8 +113,7 @@ korea-proxy-agent/
 │     ├─ system2/                    # System 2 的測試
 │     ├─ unit/                       # 計價、狀態流程
 │     └─ red_team/                   # 錯誤案例：System 1 vs System 2
-├─ docs/
-└─ docker-compose.yml
+└─ docs/
 ```
 
 ## 主要請求流程
@@ -447,8 +445,8 @@ draft → pending_review → accepted → ordered → kr_received
 |---|---|---|
 | frontend | 3000 | Next.js |
 | backend | 8000 | FastAPI（API 文件在 `/docs`） |
-| mcp-product ～ mcp-verify | 8101–8106 | 6 個 MCP Server |
-| postgres | 5432 | 資料庫（正式環境才需要；Demo 用 SQLite 檔案，不用啟動） |
-| chroma | 8001 | 向量資料庫 |
+| mcp-product ～ mcp-verify | 8101–8106 | 6 個 MCP Server，各自是獨立行程 |
 
-Demo 時執行 `docker compose up`。Port 與欄位都是暫定，組內可調整。
+Demo 時照 README 的「啟動」分別執行後端、6 個 MCP Server 與前端。資料庫用 SQLite 檔案（`backend/data/system2.db`），Chroma 在 rules-rag-mcp 行程內執行，都不用另外啟動服務；正式環境換 PostgreSQL 只要改 `SYSTEM2_DATABASE_URL`。
+
+不做 Docker Compose（2026-12-05 決定）：課程只要求 README 寫清楚安裝與執行步驟，Docker 要另外安裝 Docker Desktop（Windows 需要 WSL 2），成本大於效益。
