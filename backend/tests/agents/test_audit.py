@@ -221,6 +221,12 @@ async def test_estimated_weight_must_be_labelled(audited):
         ("這件官網重量 500g。", False),
         ("重量約 500g。", False),
         ("重量是估算的 500g，運費依估算重量計算。", True),
+        # 實測 C3 的回覆：否定詞離「實際重量」好幾個字，不能誤擋
+        ("運送重量是 **250g**，依備用重量表估算，**不是官網提供的實際重量**。", True),
+        ("重量估算為 250 克，來源是備用重量表，並非官網提供的實際重量。", True),
+        # 否定之後又改口，或在另一個子句宣稱，仍然要擋
+        ("250g 不是估算而是官網提供的實際重量。", False),
+        ("250g 不是估算，是官網提供的實際重量。", False),
     ):
         run = AgentRun(AgentName.QUOTE, text=text, tools=tools)
         assert (await audited.audit.review(turn, "quote", run)).passed is ok, text
