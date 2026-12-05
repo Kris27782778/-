@@ -36,19 +36,21 @@ EN = {
     "前端　Next.js": "Frontend　Next.js",
     ":3000　不寫商業邏輯、不直接呼叫 LLM": ":3000　no business logic, never calls the LLM",
     "顧客": "Customer",
-    "AI 對話：查商品、詢價、下單": "AI chat: find products, get quotes, place orders",
+    "商品牆（圖片、預估價）・購物車和 AI 共用・AI 客服（預設收起）":
+        "Storefront (photos, estimates) · cart shared with AI · AI chat (collapsed)",
     "我的訂單・上傳匯款證明・通知": "My orders · upload transfer proof · notifications",
     "管理者後台": "Admin Console",
     "訂單審核與鎖價・核對匯款證明・登記尾款":
         "Review orders & lock prices · verify transfers · record balance",
-    "商品建檔・新商品詢價・驗證日誌": "Product catalog · new-product requests · audit logs",
+    "商品建檔、圖片、上架／下架・新商品詢價・驗證日誌":
+        "Catalog, photos, list / unlist · new-product requests · audit logs",
     "REST（JSON）・聊天用 SSE 串流・登入 cookie": "REST (JSON) · SSE chat streaming · login cookie",
     "後端　FastAPI": "Backend　FastAPI",
     "登入與角色權限": "Auth & Roles",
     "JWT、顧客／管理者": "JWT, customer / admin",
     "速率限制・請求紀錄": "Rate Limits · Request Logs",
     "每分鐘次數、登入、聊天": "Per minute, login, chat",
-    "訂單、付款、商品、詢價、通知": "Orders, payments, products, requests",
+    "訂單、付款、商品牆、購物車、詢價": "Orders, payments, storefront, cart",
     "Services（商業規則唯一來源）": "Services (single source of rules)",
     "計價、狀態流程、權限、付款、除數": "Pricing, order states, permissions, payments",
     "聊天訊息交給 Agent 層": "Chat messages go to the Agent layer",
@@ -79,7 +81,7 @@ EN = {
         " in _meta (the LLM can't see or set it)",
     "streamable HTTP，每個 Server 是獨立行程": "streamable HTTP; each server runs as its own process",
     "6 個 MCP Server": "6 MCP Servers",
-    "商品與規格、價格是否已確認": "Products & confirmed prices",
+    "只查已上架商品、價格是否已確認": "Listed products, confirmed prices",
     "報價、訂金、匯款資訊": "Quotes, deposits, bank info",
     "當日採購除數（顧客看不到數字）": "Daily FX divisor (hidden)",
     "草稿與本人訂單": "Drafts & own orders",
@@ -87,8 +89,8 @@ EN = {
     "Audit 專用：驗算、權限、日誌": "Audit only: checks & logs",
     "規則條文與出處": "Rules with citations",
     "SQLite　backend/data/system2.db": "SQLite　backend/data/system2.db",
-    "商品與規格（官網來源網址與查詢時間）・顧客（模擬）・購物車與草稿・訂單與狀態歷程・報價・匯款證明・通知・驗證日誌":
-        "Products & variants (source URL, fetch time) · customers (mock) · carts & drafts ·"
+    "商品與規格（官網來源、查詢時間、圖片網址、上架狀態）・顧客（模擬）・購物車與草稿・訂單與狀態歷程・報價・匯款證明・通知・驗證日誌":
+        "Products & variants (source URL, fetch time, photo URL, listing) · customers (mock) · carts & drafts ·"
         " orders & status history · quotes · transfer proofs · notifications · audit logs",
     "Alembic 管理版本；正式環境改 SYSTEM2_DATABASE_URL 即可換 PostgreSQL":
         "Alembic migrations; set SYSTEM2_DATABASE_URL to switch to PostgreSQL in production",
@@ -181,8 +183,8 @@ text(
 
 # ── 前端 ──
 layer(50, 100, 1500, 112, "fe", "前端　Next.js", ":3000　不寫商業邏輯、不直接呼叫 LLM")
-card(270, 112, 600, 88, "fe", "顧客", ["AI 對話：查商品、詢價、下單", "我的訂單・上傳匯款證明・通知"])
-card(900, 112, 630, 88, "fe", "管理者後台", ["訂單審核與鎖價・核對匯款證明・登記尾款", "商品建檔・新商品詢價・驗證日誌"])
+card(270, 112, 600, 88, "fe", "顧客", ["商品牆（圖片、預估價）・購物車和 AI 共用・AI 客服（預設收起）", "我的訂單・上傳匯款證明・通知"])
+card(900, 112, 630, 88, "fe", "管理者後台", ["訂單審核與鎖價・核對匯款證明・登記尾款", "商品建檔、圖片、上架／下架・新商品詢價・驗證日誌"])
 
 arrow(800, 212, 800, 246)
 text(812, 235, "REST（JSON）・聊天用 SSE 串流・登入 cookie", 13.5, 400, SUB)
@@ -192,7 +194,7 @@ layer(50, 248, 1500, 112, "be", "後端　FastAPI", ":8000")
 chips = [
     ("登入與角色權限", ["JWT、顧客／管理者"]),
     ("速率限制・請求紀錄", ["每分鐘次數、登入、聊天"]),
-    ("REST API", ["訂單、付款、商品、詢價、通知"]),
+    ("REST API", ["訂單、付款、商品牆、購物車、詢價"]),
     ("Services（商業規則唯一來源）", ["計價、狀態流程、權限、付款、除數"]),
 ]
 cx = 270
@@ -261,7 +263,7 @@ arrow(800, 752, 800, 784, C["mc"][1])
 # ── 6 個 MCP Server ──
 text(70, 780, "6 個 MCP Server", 18, 700, C["mc"][1])
 servers = [
-    ("product-mcp", ":8101", "商品與規格、價格是否已確認", ["search_products", "get_variants", "check_variant"]),
+    ("product-mcp", ":8101", "只查已上架商品、價格是否已確認", ["search_products", "get_variants", "check_variant"]),
     ("pricing-mcp", ":8102", "報價、訂金、匯款資訊", ["calculate_quote", "calculate_payment", "get_payment_info"]),
     ("fx-mcp", ":8103", "當日採購除數（顧客看不到數字）", ["get_divisor"]),
     ("order-mcp", ":8104", "草稿與本人訂單", ["create_draft_order", "get_my_orders", "list_orders", "update_status（不給 Agent）"]),
@@ -288,7 +290,7 @@ rect(50, 972, 1250, 100, C["da"][0], C["da"][1], r=12, sw=1.8)
 text(70, 1002, "SQLite　backend/data/system2.db", 18, 700, C["da"][1])
 text(
     70, 1030,
-    "商品與規格（官網來源網址與查詢時間）・顧客（模擬）・購物車與草稿・訂單與狀態歷程・報價・匯款證明・通知・驗證日誌",
+    "商品與規格（官網來源、查詢時間、圖片網址、上架狀態）・顧客（模擬）・購物車與草稿・訂單與狀態歷程・報價・匯款證明・通知・驗證日誌",
     14, 400, INK,
 )
 text(70, 1054, "Alembic 管理版本；正式環境改 SYSTEM2_DATABASE_URL 即可換 PostgreSQL", 13, 400, SUB)
