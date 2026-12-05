@@ -39,7 +39,12 @@ from app.schemas.system2.cards import (
     StatusHistoryEntry,
 )
 from app.schemas.system2.enums import OrderStatus, PaymentKind, PaymentStatus, ProofStatus
-from app.services.system2 import fx_service, notification_service, pricing_service
+from app.services.system2 import (
+    fx_service,
+    notification_service,
+    pricing_service,
+    product_service,
+)
 from app.services.system2.errors import (
     InvalidTransition,
     NotFound,
@@ -297,6 +302,8 @@ def build_order_status_card(db: Session, actor: Actor, order: Order) -> OrderSta
 def create_draft_order(db: Session, actor: Actor, items: Iterable[LineInput]) -> Order:
     """建立草稿訂單（order-mcp.create_draft_order）。AI 只能建草稿，成立訂單要顧客按確認。"""
     require(actor, Action.CREATE_DRAFT_ORDER, owner_id=actor.id)
+    items = list(items)
+    product_service.require_listed(db, [line.variant_id for line in items])
     calc = pricing_service.calculate_quote(db, items, divisor=fx_service.require_latest_divisor(db))
     quote = pricing_service.save_quote(db, actor.id, calc)
     order = Order(user_id=actor.id, status=S.DRAFT, payment_status=PaymentStatus.UNPAID)
@@ -314,6 +321,8 @@ def update_draft_items(
     require(actor, Action.CREATE_DRAFT_ORDER, owner_id=order.user_id)
     if order.status != S.DRAFT:
         raise InvalidTransition("只有草稿可以修改品項", order_id=order_id)
+    items = list(items)
+    product_service.require_listed(db, [line.variant_id for line in items])
     calc = pricing_service.calculate_quote(db, items, divisor=fx_service.require_latest_divisor(db))
     quote = pricing_service.save_quote(db, order.user_id, calc)
     _apply_quote(db, order, quote, calc)
@@ -327,6 +336,8 @@ def confirm_order(db: Session, actor: Actor, order_id: int) -> Order:
     require(actor, Action.CONFIRM_ORDER, owner_id=order.user_id)
     if order.status != S.DRAFT:
         raise InvalidTransition("這筆訂單已經確認過了", order_id=order_id)
+    # 建草稿後商品才被下架，確認時再擋一次
+    product_service.require_listed(db, [line.variant_id for line in _lines_of(order)])
     _change_status(db, order, S.PENDING_REVIEW, actor, notify_kind="order_confirmed")
     db.commit()
     return order
@@ -338,6 +349,7 @@ def reconfirm_order(db: Session, actor: Actor, order_id: int) -> Order:
     require(actor, Action.RECONFIRM_ORDER, owner_id=order.user_id)
     if order.status != S.REJECTED:
         raise InvalidTransition("只有被退回的訂單需要重新確認", order_id=order_id)
+    product_service.require_listed(db, [line.variant_id for line in _lines_of(order)])
     _change_status(db, order, S.PENDING_REVIEW, actor, notify_kind="order_reconfirmed")
     order.reject_reason = None
     db.commit()

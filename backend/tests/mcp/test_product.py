@@ -44,7 +44,7 @@ async def test_search_finds_product(
 
 
 async def test_search_not_found_returns_no_made_up_product(env: McpEnv) -> None:
-    result = await search(env, "Olive Young 防曬乳")
+    result = await search(env, "Olive Young 洗面乳")
     assert result["found"] is False
     assert "products" not in result
     assert "詢價" in result["message"]
@@ -140,3 +140,38 @@ async def test_check_variant_ambiguous(env: McpEnv) -> None:
     assert result["exists"] is False
     assert result["ambiguous"] is True
     assert len(result["candidates"]) == 2
+
+
+# ── 下架（2026-12-06）：AI 查不到、不能報價 ──
+
+
+def _delist(env: McpEnv, product_index: int) -> int:
+    product_id = env.db.get(ProductVariant, env.v[product_index][0]).product_id
+    product_service.update_product(env.db, env.seller, product_id, listed=False)
+    return product_id
+
+
+async def test_delisted_product_not_searchable(env: McpEnv) -> None:
+    _delist(env, 2)
+    result = await search(env, "rom&nd 唇釉")
+    assert all(p["brand"] != "rom&nd" for p in result.get("products", []))
+    assert all(p["brand"] != "rom&nd" for p in result.get("candidates", []))
+
+
+async def test_delisted_product_variants_not_found(env: McpEnv) -> None:
+    product_id = _delist(env, 2)
+    for tool, args in (
+        ("get_variants", {"product_id": product_id}),
+        ("check_variant", {"product_id": product_id, "variant": "05"}),
+    ):
+        message = error(await env.call("product", tool, args, as_user=env.an))
+        assert "找不到這個商品" in message
+
+
+async def test_customer_cannot_quote_delisted_product(env: McpEnv) -> None:
+    _delist(env, 2)
+    items = [{"variant_id": env.v[2][0], "qty": 1}]
+    message = error(await env.call("pricing", "calculate_quote", {"items": items}, as_user=env.an))
+    assert "下架" in message
+    # 管理者處理既有訂單時仍可以試算
+    data(await env.call("pricing", "calculate_quote", {"items": items}, as_user=env.seller))

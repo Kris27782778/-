@@ -20,6 +20,7 @@ from sqlalchemy import (
     Text,
     TypeDecorator,
     UniqueConstraint,
+    true,
 )
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.engine import Dialect
@@ -116,10 +117,28 @@ class Product(Base):
     source_url: Mapped[str] = mapped_column(String(500))
     checked_at: Mapped[datetime] = mapped_column(Timestamp)
     note: Mapped[str] = mapped_column(Text, default="")
+    # 商品圖片：官網圖片網址（只存網址，不下載進 repo）或管理者上傳的檔案（上傳的優先顯示）
+    image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    image_path: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # 是否開放代購：下架的商品不出現在商品牆、AI 查不到、不能建新草稿或確認下單
+    listed: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    listed_changed_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
 
     variants: Mapped[list["ProductVariant"]] = relationship(
         back_populates="product", cascade="all, delete-orphan"
     )
+
+    @property
+    def has_uploaded_image(self) -> bool:
+        return bool(self.image_path)
+
+    @property
+    def image_src(self) -> str | None:
+        """前端要顯示的圖片：上傳的檔案（後端網址，帶版本避免快取舊圖）優先，否則是官網圖片網址。"""
+        if self.image_path:
+            version = self.image_path.rsplit("/", 1)[-1].split(".", 1)[0][:8]
+            return f"/api/products/{self.id}/image?v={version}"
+        return self.image_url
 
 
 class ProductVariant(Base):

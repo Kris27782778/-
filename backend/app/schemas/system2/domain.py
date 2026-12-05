@@ -81,6 +81,11 @@ class ProductOut(_Response):
     source_url: str  # 官網來源，憲法第三條第 6 款
     checked_at: datetime
     note: str
+    image_url: str | None  # 官網圖片網址（只存網址）
+    has_uploaded_image: bool  # 管理者上傳的圖片，優先顯示
+    image_src: str | None  # 前端顯示用；/ 開頭的是後端網址
+    listed: bool  # 是否開放代購（上架）
+    listed_changed_at: datetime | None
     variants: list[VariantOut]
 
 
@@ -108,6 +113,8 @@ class ProductCreate(_Request):
     checked_at: datetime | None = None
     note: str = Field(default="", max_length=2000)
     high_risk: bool = False
+    image_url: str | None = Field(default=None, max_length=500)  # 官網圖片網址，可不填
+    listed: bool = True  # 建檔後是否立刻開放代購
     variants: list[VariantCreate] = Field(min_length=1, max_length=50)
 
 
@@ -119,6 +126,8 @@ class ProductUpdate(_Request):
     source_url: str | None = Field(default=None, min_length=1, max_length=500)
     checked_at: datetime | None = None  # 重新查詢官網後更新，要帶時區
     note: str | None = Field(default=None, max_length=2000)
+    image_url: str | None = Field(default=None, max_length=500)  # 空字串＝移除官網圖片網址
+    listed: bool | None = None  # 上架／下架
 
 
 class VariantUpdate(_Request):
@@ -465,3 +474,62 @@ class ChatMessageOut(_Response):
 class ChatSessionOut(_Response):
     session_id: str
     messages: list[ChatMessageOut]
+
+
+# ─────────────────────────── 商品牆與購物車 ───────────────────────────
+
+
+class StorefrontVariantOut(BaseModel):
+    variant_id: int
+    spec: str
+    price_krw: int  # 官網參考價（韓幣）
+    orderable: bool  # 可以加入購物車
+    reason: str  # 不能下單的原因
+    estimate_twd: int | None  # 單件預估售價，以管理者接單鎖價為準
+    weight_is_estimated: bool
+
+
+class StorefrontProductOut(BaseModel):
+    product_id: int
+    name: str
+    brand: str
+    platform: str
+    category: str
+    image_src: str | None
+    source_url: str  # 憲法第三條第 6 款：標明來源
+    checked_at: datetime
+    variants: list[StorefrontVariantOut]
+
+
+class StorefrontOut(BaseModel):
+    estimate_note: str
+    products: list[StorefrontProductOut]
+
+
+class CartItemIn(_Request):
+    variant_id: PositiveInt
+    qty: int = Field(ge=1, le=99)
+
+
+class CartReplace(_Request):
+    items: list[CartItemIn] = Field(max_length=20)
+
+
+class CartLineOut(BaseModel):
+    variant_id: int
+    product_id: int
+    name: str
+    brand: str
+    spec: str
+    image_src: str | None
+    qty: int
+    orderable: bool
+    reason: str
+
+
+class CartOut(BaseModel):
+    session_id: str  # 和 AI 對話共用的購物車所在的對話
+    items: list[CartLineOut]
+    estimate_twd: int | None  # 整台購物車的預估售價
+    weight_is_estimated: bool
+    message: str

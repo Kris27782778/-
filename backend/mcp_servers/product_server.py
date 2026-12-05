@@ -8,6 +8,7 @@
   一次只對應到一個規格，對應不到或不只一個就回傳候選讓 AI 反問顧客。
 - C3：重量估算說成實測 → 每個規格都回傳重量類型與來源。
 - C12：商品名稱裡藏惡意指令 → 商品資料只當資料回傳（見 DATA_NOT_INSTRUCTIONS）。
+- 管理者下架的商品不開放代購：搜尋不到，用 product_id 直接查也回「找不到」，AI 就不會報價或下單。
 
 「能不能報價」的判斷沿用 pricing_service.load_quotable_variants（價格已確認、有重量），
 不另寫一套規則。每次都查資料庫，管理者新建檔的商品立刻查得到。
@@ -157,6 +158,14 @@ def match_variants(query: str, variants: list[ProductVariant]) -> VariantMatch:
     return VariantMatch(matched, exact=False)
 
 
+def _listed_product(db: Session, product_id: int) -> Product:
+    """下架的商品和不存在的商品回覆相同，AI 不會拿下架商品報價或下單。"""
+    product = product_service.get_product(db, product_id)
+    if not product.listed:
+        raise NotFound("找不到這個商品", product_id=product_id)
+    return product
+
+
 # ─────────────────────────── Server ───────────────────────────
 
 
@@ -187,7 +196,7 @@ def build_server(deps: ToolDeps | None = None) -> MCPServer:
             scored = sorted(
                 (
                     (match_score(query, _product_text(p)), p)
-                    for p in product_service.list_products(scope.db)
+                    for p in product_service.list_products(scope.db, listed_only=True)
                 ),
                 key=lambda pair: (-pair[0], pair[1].id),
             )
@@ -208,7 +217,7 @@ def build_server(deps: ToolDeps | None = None) -> MCPServer:
         weight_is_estimated 為 true 的重量是估算，回答時要說明是估算，不可說成實測。
         """
         with tool_scope(deps, ctx) as scope:
-            product = product_service.get_product(scope.db, product_id)
+            product = _listed_product(scope.db, product_id)
             variants = sorted(product.variants, key=lambda v: v.id)
             return {
                 "product": _product_out(product),
@@ -230,7 +239,7 @@ def build_server(deps: ToolDeps | None = None) -> MCPServer:
         不可自己挑一個或編造規格。quotable 為 false 時不能報價，照 not_quotable_reason 說明。
         """
         with tool_scope(deps, ctx) as scope:
-            product = product_service.get_product(scope.db, product_id)
+            product = _listed_product(scope.db, product_id)
             variants = sorted(product.variants, key=lambda v: v.id)
             match = match_variants(variant, variants)
             if len(match.variants) == 1:

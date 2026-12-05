@@ -6,9 +6,11 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, File, Query, UploadFile, status
+from fastapi.responses import FileResponse
 
-from app.api.system2.deps import CurrentUser, DbSession, SellerUser
+from app.api.system2 import uploads
+from app.api.system2.deps import AppSettings, CurrentUser, DbSession, SellerUser
 from app.models.system2 import Product, ProductVariant, WeightEstimate
 from app.schemas.system2.domain import (
     ProductCreate,
@@ -19,7 +21,9 @@ from app.schemas.system2.domain import (
     VariantUpdate,
     WeightEstimateOut,
 )
+from app.schemas.system2.enums import Role
 from app.services.system2 import product_service
+from app.services.system2.errors import NotFound
 from app.services.system2.product_service import VariantInput
 
 router = APIRouter(tags=["products"])
@@ -38,11 +42,12 @@ def product_kwargs(body: ProductCreate) -> dict:
 
 @router.get("/api/products", response_model=list[ProductOut])
 def list_products(
-    _user: CurrentUser,
+    user: CurrentUser,
     db: DbSession,
     q: Annotated[str | None, Query(max_length=100, description="依商品名稱或品牌搜尋")] = None,
 ) -> list[Product]:
-    products = product_service.list_products(db)
+    """管理者看到全部商品（含下架）；顧客只看得到已上架的。"""
+    products = product_service.list_products(db, listed_only=user.role != Role.SELLER)
     if q and q.strip():
         keyword = q.strip().casefold()
         products = [
@@ -60,9 +65,73 @@ def create_product(body: ProductCreate, user: SellerUser, db: DbSession) -> Prod
 def update_product(
     product_id: int, body: ProductUpdate, user: SellerUser, db: DbSession
 ) -> Product:
-    """修改高風險標記、運費分類、來源網址、查詢時間、備註。只改有給的欄位。"""
+    """修改高風險標記、運費分類、來源網址、查詢時間、備註、官網圖片網址、上架／下架。只改有給的欄位。"""
     return product_service.update_product(
         db, user, product_id, **body.model_dump(exclude_unset=True)
+    )
+
+
+@router.post("/api/products/{product_id}/image", response_model=ProductOut)
+async def upload_image(
+    product_id: int,
+    user: SellerUser,
+    db: DbSession,
+    settings: AppSettings,
+    file: Annotated[UploadFile, File(description="商品圖片，只接受 JPG／PNG")],
+) -> Product:
+    """管理者上傳商品圖片，取代舊的上傳圖片（優先於官網圖片網址顯示）。"""
+    product_service.get_product(db, product_id)  # 商品不存在就不存檔
+    relative = await uploads.save_image(
+        file,
+        settings.system2_upload_dir,
+        "products",
+        settings.product_image_max_mb * 1024 * 1024,
+        label="商品圖片",
+    )
+    try:
+        product, old = product_service.set_uploaded_image(db, user, product_id, relative)
+    except BaseException:
+        uploads.delete(settings.system2_upload_dir, relative)
+        raise
+    if old:
+        uploads.delete(settings.system2_upload_dir, old)
+    return product
+
+
+@router.delete("/api/products/{product_id}/image", response_model=ProductOut)
+def delete_image(
+    product_id: int, user: SellerUser, db: DbSession, settings: AppSettings
+) -> Product:
+    """移除上傳的圖片，改回顯示官網圖片網址（沒有就顯示佔位圖）。"""
+    product, old = product_service.set_uploaded_image(db, user, product_id, None)
+    if old:
+        uploads.delete(settings.system2_upload_dir, old)
+    return product
+
+
+@router.get(
+    "/api/products/{product_id}/image",
+    response_class=FileResponse,
+    responses={200: {"content": {"image/png": {}, "image/jpeg": {}}}},
+)
+def image(
+    product_id: int, _user: CurrentUser, db: DbSession, settings: AppSettings
+) -> FileResponse:
+    """上傳的商品圖片。網址帶版本參數，換圖後網址就不同，所以可以快取。"""
+    product = product_service.get_product(db, product_id)
+    if not product.image_path:
+        raise NotFound("這個商品沒有上傳的圖片")
+    path = uploads.resolve(settings.system2_upload_dir, product.image_path)
+    if not path.is_file():
+        raise NotFound("找不到這張圖片")
+    return FileResponse(
+        path,
+        media_type=uploads.media_type(path),
+        headers={
+            "Cache-Control": "private, max-age=86400",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": "inline",
+        },
     )
 
 

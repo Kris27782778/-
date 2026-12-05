@@ -216,7 +216,7 @@ def test_weight_estimates_are_seller_only(api):
 # ─────────────────────────── 新商品詢價：顧客 ───────────────────────────
 
 
-def _ask(client, text="Olive Young 的 Torriden 精華", url=None):
+def _ask(client, text="Olive Young 的 Anua 精華", url=None):
     return client.post("/api/product-requests", json={"query_text": text, "url": url})
 
 
@@ -283,17 +283,17 @@ def test_fulfill_with_new_product_notifies_customer(api):
 
     res = seller.post(
         f"/api/product-requests/{request_id}/fulfill",
-        json={"product": _product(name="Torriden 玻尿酸精華", brand="Torriden")},
+        json={"product": _product(name="Anua 玻尿酸精華", brand="Anua")},
     )
 
     assert res.status_code == 200
     assert res.json()["status"] == "fulfilled"
-    assert res.json()["product_name"] == "Torriden 玻尿酸精華"
+    assert res.json()["product_name"] == "Anua 玻尿酸精華"
     notice = customer.get("/api/notifications/me").json()["items"][0]["message"]
     assert "已建檔" in notice
     # 建好的商品所有顧客都查得到
-    found = api.client("customer2").get("/api/products", params={"q": "torriden"}).json()
-    assert [p["name"] for p in found] == ["Torriden 玻尿酸精華"]
+    found = api.client("customer2").get("/api/products", params={"q": "anua"}).json()
+    assert [p["name"] for p in found] == ["Anua 玻尿酸精華"]
 
 
 def test_fulfill_by_linking_existing_product(api):

@@ -10,7 +10,6 @@
 """
 
 import logging
-import uuid
 from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, Request
@@ -31,6 +30,7 @@ from app.schemas.system2.cards import (
 )
 from app.schemas.system2.domain import ChatMessageOut, ChatSessionOut, ChatStreamRequest
 from app.schemas.system2.enums import MessageRole, Role
+from app.services.system2 import cart_service
 from app.services.system2.errors import NotFound
 
 logger = logging.getLogger(__name__)
@@ -71,8 +71,8 @@ async def chat_stream(
         raise RateLimited("對話太頻繁，請稍後再試", retry_after=wait)
 
     if body.session_id is None:
-        session_id = str(uuid.uuid4())
-        db.add(SessionState(session_id=session_id, user_id=user.id, cart=[]))
+        # 新對話沿用顧客目前的購物車（和商品牆共用，cart_service）
+        session_id = cart_service.new_session(db, user.id).session_id
     else:
         session_id = _own_session(db, user.id, body.session_id).session_id
     db.add(

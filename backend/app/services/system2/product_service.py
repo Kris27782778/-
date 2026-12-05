@@ -5,6 +5,10 @@
 - 新規格預設「價格未確認」，管理者確認後才能正式報價。改了價格卻沒有重新確認，會變回未確認。
 - 官網沒有重量時，從備用重量表選品項帶入，重量類型標為估算並記下來源品項（C3）。
 - 商品可標為高風險（採購複雜、成本風險高），報價改用高風險毛利率。
+- 商品圖片：官網圖片網址（只存網址，來源與查詢時間沿用商品的）或管理者上傳的 JPG／PNG，上傳的優先。
+- 上架／下架（是否開放代購）：下架的商品不出現在商品牆、AI 查不到，也不能建新草稿或確認下單
+  （require_listed）。已送出待審核的訂單仍由管理者決定接單或退回，已接單的訂單不受影響
+  （2026-12-06 決定），所以這個檢查不放在 pricing_service.load_quotable_variants。
 """
 
 from dataclasses import dataclass
@@ -16,7 +20,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models.system2 import Product, ProductVariant, WeightEstimate
 from app.schemas.system2.enums import ShippingClass, WeightType
-from app.services.system2.errors import NotFound, ValidationFailed
+from app.services.system2.errors import CannotQuote, NotFound, ValidationFailed
 from app.services.system2.permission_service import Action, Actor, require
 
 # 伺服器與管理者電腦的時間可能差一點，容許 5 分鐘
@@ -50,6 +54,14 @@ def validate_source_url(url: str) -> str:
     if parsed.scheme not in {"http", "https"} or not parsed.netloc or len(url) > 500:
         raise ValidationFailed("來源網址必須是有效的 http(s) 網址")
     return url
+
+
+def validate_image_url(url: str | None) -> str | None:
+    """官網圖片網址：空白代表不設定；有填就要是 http(s) 網址。"""
+    url = (url or "").strip()
+    if not url:
+        return None
+    return validate_source_url(url)
 
 
 def _checked_at(value: datetime | None) -> datetime:
@@ -121,10 +133,28 @@ def get_product(db: Session, product_id: int) -> Product:
     return product
 
 
-def list_products(db: Session) -> list[Product]:
-    return list(
-        db.scalars(select(Product).options(selectinload(Product.variants)).order_by(Product.id))
+def list_products(db: Session, *, listed_only: bool = False) -> list[Product]:
+    query = select(Product).options(selectinload(Product.variants)).order_by(Product.id)
+    if listed_only:
+        query = query.where(Product.listed.is_(True))
+    return list(db.scalars(query))
+
+
+def require_listed(db: Session, variant_ids: list[int]) -> None:
+    """建立草稿、確認下單、加入購物車前檢查：規格存在，而且商品沒有下架。"""
+    variants = list(
+        db.scalars(
+            select(ProductVariant)
+            .options(selectinload(ProductVariant.product))
+            .where(ProductVariant.id.in_(variant_ids))
+        )
     )
+    missing = sorted(set(variant_ids) - {v.id for v in variants})
+    if missing:
+        raise NotFound("找不到這個商品規格", variant_ids=missing)
+    for variant in variants:
+        if not variant.product.listed:
+            raise CannotQuote(f"{variant.product.name} 已下架，暫不開放代購", variant_id=variant.id)
 
 
 def list_weight_estimates(db: Session) -> list[WeightEstimate]:
@@ -150,6 +180,8 @@ def create_product(
     checked_at: datetime | None = None,
     note: str = "",
     high_risk: bool = False,
+    image_url: str | None = None,
+    listed: bool = True,
 ) -> Product:
     """新增商品與規格（POST /api/products，也用在詢價建檔）。"""
     require(actor, Action.MANAGE_PRODUCTS)
@@ -168,6 +200,9 @@ def create_product(
         source_url=validate_source_url(source_url),
         checked_at=_checked_at(checked_at),
         note=(note or "").strip(),
+        image_url=validate_image_url(image_url),
+        listed=listed,
+        listed_changed_at=datetime.now(UTC),
     )
     product.variants = [_new_variant(db, actor, v) for v in variants]
     db.add(product)
@@ -185,7 +220,10 @@ def update_product(
     source_url: str | None = None,
     checked_at: datetime | None = None,
     note: str | None = None,
+    image_url: str | None = None,
+    listed: bool | None = None,
 ) -> Product:
+    """只改有給的欄位。image_url 給空字串代表移除官網圖片網址；listed 是上架／下架。"""
     require(actor, Action.MANAGE_PRODUCTS)
     product = get_product(db, product_id)
     if high_risk is not None:
@@ -198,8 +236,25 @@ def update_product(
         product.checked_at = _checked_at(checked_at)
     if note is not None:
         product.note = note.strip()
+    if image_url is not None:
+        product.image_url = validate_image_url(image_url)
+    if listed is not None and listed != product.listed:
+        product.listed = listed
+        product.listed_changed_at = datetime.now(UTC)
     db.commit()
     return product
+
+
+def set_uploaded_image(
+    db: Session, actor: Actor, product_id: int, relative_path: str | None
+) -> tuple[Product, str | None]:
+    """設定或移除管理者上傳的圖片，回傳商品與被換掉的舊檔路徑（由 API 層刪檔）。"""
+    require(actor, Action.MANAGE_PRODUCTS)
+    product = get_product(db, product_id)
+    old = product.image_path
+    product.image_path = relative_path
+    db.commit()
+    return product, old
 
 
 def add_variant(db: Session, actor: Actor, product_id: int, data: VariantInput) -> ProductVariant:
