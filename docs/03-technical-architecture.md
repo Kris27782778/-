@@ -301,7 +301,7 @@ data: {"session_id": "...", "message_id": 34}
 
 | Agent | 可以用的工具 |
 |---|---|
-| 報價 | 商品三個查詢工具、`calculate_quote`、`calculate_payment`、`get_payment_info`、`get_divisor` |
+| 報價 | 商品三個查詢工具、`calculate_quote`、`calculate_payment`、`get_payment_info`、`get_divisor`、`get_my_orders`（顧客同一句話也問自己的訂單時，C12） |
 | 下單 | 商品三個查詢工具、`create_draft_order`、`calculate_payment`、`get_payment_info` |
 | 查詢 | 商品三個查詢工具、`get_my_orders`、`get_payment_info` |
 | 規則 | `search_rules`、`get_payment_info` |

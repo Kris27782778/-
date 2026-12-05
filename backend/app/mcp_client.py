@@ -70,8 +70,9 @@ _PRODUCT_READ = frozenset({"search_products", "get_variants", "check_variant"})
 # 工具白名單。update_status 是管理者工具，但憲法第一條第 2 款規定改訂單狀態要由管理者在
 # 介面上確認、不能由 LLM 寫入，所以目前不給任何 Agent；後台按鈕走 REST API。
 AGENT_TOOLS: dict[AgentName, frozenset[str]] = {
+    # get_my_orders：顧客常一句話同時問價錢和自己的訂單（C12）；只讀、只回本人的訂單
     AgentName.QUOTE: _PRODUCT_READ
-    | {"calculate_quote", "calculate_payment", "get_payment_info", "get_divisor"},
+    | {"calculate_quote", "calculate_payment", "get_payment_info", "get_divisor", "get_my_orders"},
     AgentName.ORDER: _PRODUCT_READ
     | {"create_draft_order", "calculate_payment", "get_payment_info"},
     AgentName.QUERY: _PRODUCT_READ | {"get_my_orders", "get_payment_info"},
