@@ -165,6 +165,57 @@ def test_logout_clears_cookie(client):
     assert client.get("/api/auth/me").status_code == 401
 
 
+# ─────────────────────────── Demo 快速登入 ───────────────────────────
+
+
+def test_demo_quick_login_is_off_by_default(client):
+    assert client.get("/api/auth/demo-accounts").status_code == 404
+    res = client.post("/api/auth/demo-login", json={"username": "admin"})
+    assert res.status_code == 404
+    assert COOKIE_NAME not in res.cookies
+    assert client.get("/api/auth/me").status_code == 401
+
+
+def test_demo_accounts_lists_seller_first_without_secrets(make_client):
+    client = make_client(demo_quick_login=True)
+    res = client.get("/api/auth/demo-accounts")
+    assert res.status_code == 200
+    accounts = res.json()
+    assert accounts[0] == {"username": "admin", "name": "Cherry Pick.ver 管理者", "role": "seller"}
+    assert [a["username"] for a in accounts[1:]] == ["customer1", "customer2", "customer3"]
+    assert all(set(a) == {"username", "name", "role"} for a in accounts)
+
+
+@pytest.mark.parametrize(("username", "role"), [("admin", "seller"), ("customer2", "customer")])
+def test_demo_login_logs_in_without_password(make_client, username, role):
+    client = make_client(demo_quick_login=True)
+    res = client.post("/api/auth/demo-login", json={"username": username})
+    assert res.status_code == 200
+    assert res.json()["role"] == role
+    assert client.get("/api/auth/me").json()["role"] == role
+
+
+def test_demo_login_switches_account(make_client):
+    client = make_client(demo_quick_login=True)
+    client.post("/api/auth/demo-login", json={"username": "customer1"})
+    client.post("/api/auth/demo-login", json={"username": "admin"})
+    assert client.get("/api/auth/me").json()["role"] == "seller"
+
+
+def test_demo_login_unknown_user_is_404(make_client):
+    client = make_client(demo_quick_login=True)
+    res = client.post("/api/auth/demo-login", json={"username": "nobody"})
+    assert res.status_code == 404
+    assert client.get("/api/auth/me").status_code == 401
+
+
+def test_demo_login_uses_login_rate_limit(make_client):
+    client = make_client(demo_quick_login=True, login_rate_limit_per_minute=2)
+    for _ in range(2):
+        client.post("/api/auth/demo-login", json={"username": "admin"})
+    assert client.post("/api/auth/demo-login", json={"username": "admin"}).status_code == 429
+
+
 # ─────────────────────────── 403：角色不對 ───────────────────────────
 
 

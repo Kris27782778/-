@@ -70,17 +70,20 @@ export default function SiteHeader() {
     <header className="border-b border-border bg-card">
       <nav
         aria-label="主要導覽"
-        className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2"
+        className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2"
       >
-        <span className="flex items-center gap-2 font-serif text-lg font-bold text-cherry">
-          <Cherry size={22} strokeWidth={1.75} aria-hidden />
-          Cherry Pick.ver AI
-        </span>
-        {tag && (
-          <span className={`rounded-sm px-2 py-0.5 text-xs font-bold ${tag.className}`}>
-            {tag.text}
+        {/* 品牌與系統標籤疊成兩行：管理者有 4 個連結，排成一列才放得下使用者與登出 */}
+        <div className="flex flex-col items-start gap-0.5">
+          <span className="flex items-center gap-2 font-serif text-lg leading-tight font-bold text-cherry">
+            <Cherry size={22} strokeWidth={1.75} aria-hidden />
+            Cherry Pick.ver AI
           </span>
-        )}
+          {tag && (
+            <span className={`rounded-sm px-2 py-0.5 text-xs font-bold ${tag.className}`}>
+              {tag.text}
+            </span>
+          )}
+        </div>
         <div className="flex flex-wrap gap-1">
           {links.map(({ href, label, Icon }) => {
             const active = pathname.startsWith(href);
@@ -105,7 +108,7 @@ export default function SiteHeader() {
             {user ? (
               <>
                 {user.role === "customer" && <NotificationBell />}
-                <span className="text-muted-foreground">
+                <span className="whitespace-nowrap text-muted-foreground">
                   {user.name}
                   <span className="ml-1.5 rounded-sm bg-muted px-1.5 py-0.5 text-xs">
                     {user.role === "seller" ? "管理者" : "顧客"}

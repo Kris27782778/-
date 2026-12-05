@@ -176,6 +176,8 @@ korea-proxy-agent/
 | POST | `/api/auth/login` | 登入，回傳 JWT（httpOnly cookie） | 全部 |
 | GET | `/api/auth/me` | 目前使用者與角色 | 全部 |
 | POST | `/api/auth/logout` | 登出，清除登入 cookie | 全部 |
+| GET | `/api/auth/demo-accounts` | Demo 快速登入的帳號清單（帳號、名稱、角色）；`DEMO_QUICK_LOGIN=false` 時回 404 | 未登入 |
+| POST | `/api/auth/demo-login` | Demo 快速登入：只給帳號、不用密碼；`DEMO_QUICK_LOGIN=false` 時回 404，與登入共用速率限制 | 未登入 |
 | POST | `/api/chat/stream` | 聊天入口，SSE 回傳文字與卡片 | 全部 |
 | GET | `/api/chat/sessions/{id}` | 對話紀錄 | 本人 |
 | GET | `/api/products` | 商品與規格列表、搜尋 | 全部 |

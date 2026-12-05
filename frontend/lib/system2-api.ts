@@ -7,6 +7,7 @@ export const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhos
 
 export type Role = "customer" | "seller";
 export type Me = { id: number; name: string; role: Role };
+export type DemoAccount = { username: string; name: string; role: Role };
 export type Health = { status: string; system: "system1" | "system2" };
 
 // 後端錯誤格式 {code, message}：message 是給使用者看的中文說明，可以直接顯示
@@ -57,6 +58,9 @@ export const api2 = {
   health: () => request<Health>("/api/health", { credentials: "omit" }),
   login: (username: string, password: string) =>
     post<Me>("/api/auth/login", { username, password }),
+  // Demo 快速登入：後端沒開 DEMO_QUICK_LOGIN 時回 404，登入頁就不顯示快速登入
+  demoAccounts: () => request<DemoAccount[]>("/api/auth/demo-accounts"),
+  demoLogin: (username: string) => post<Me>("/api/auth/demo-login", { username }),
   me: () => request<Me>("/api/auth/me"),
   logout: () => post<void>("/api/auth/logout"),
 };

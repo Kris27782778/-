@@ -47,6 +47,16 @@ class MeOut(_Response):
     role: Role
 
 
+class DemoLoginRequest(_Request):
+    username: str = Field(min_length=1, max_length=50)
+
+
+class DemoAccountOut(_Response):
+    username: str
+    name: str
+    role: Role
+
+
 # ─────────────────────────── 商品 ───────────────────────────
 
 
