@@ -12,6 +12,7 @@ import {
   Package,
   PackageSearch,
   ShieldCheck,
+  ShoppingBag,
   Store,
 } from "pulsoicon-react";
 import { useState } from "react";
@@ -30,6 +31,7 @@ const SYSTEM1_LINKS: NavLink[] = [
 
 const SYSTEM2_LINKS: Record<Role, NavLink[]> = {
   customer: [
+    { href: "/shop", label: "商品", Icon: ShoppingBag },
     { href: "/chat", label: "聊天詢價", Icon: MessageCircle },
     { href: "/orders", label: "我的訂單", Icon: Package },
   ],

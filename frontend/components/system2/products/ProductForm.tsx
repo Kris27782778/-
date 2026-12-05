@@ -65,7 +65,8 @@ export default function ProductForm({
   estimates: WeightEstimate[];
   prefill?: ProductPrefill;
   submitLabel: string;
-  onSubmit: (body: ProductCreate) => Promise<void>;
+  // imageFile：選了要上傳的商品圖片時，建檔後由呼叫端上傳（POST /api/products/{id}/image）
+  onSubmit: (body: ProductCreate, imageFile: File | null) => Promise<void>;
   onCancel: () => void;
 }) {
   const id = useId();
@@ -78,6 +79,9 @@ export default function ProductForm({
   const [sourceUrl, setSourceUrl] = useState(prefill?.source_url ?? "");
   const [note, setNote] = useState(prefill?.note ?? "");
   const [highRisk, setHighRisk] = useState(false);
+  const [imageUrl, setImageUrl] = useState("");
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [listed, setListed] = useState(true);
   const [variants, setVariants] = useState<VariantDraft[]>(() => [emptyVariant()]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -96,6 +100,7 @@ export default function ProductForm({
     platformValue &&
     category.trim() &&
     /^https?:\/\/\S+$/.test(sourceUrl.trim()) &&
+    (imageUrl.trim() === "" || /^https?:\/\/\S+$/.test(imageUrl.trim())) &&
     variantProblems.every((p) => p === null);
 
   function updateVariant(key: number, patch: Partial<VariantDraft>) {
@@ -117,6 +122,8 @@ export default function ProductForm({
         source_url: sourceUrl.trim(),
         note: note.trim(),
         high_risk: highRisk,
+        image_url: imageUrl.trim() || null,
+        listed,
         variants: variants.map((v): VariantCreate => {
           const base = { spec: v.spec.trim(), price_krw: Number(v.price), price_verified: v.verified };
           if (v.weightMode === "manual") {
@@ -125,7 +132,7 @@ export default function ProductForm({
           if (v.weightMode === "estimate") return { ...base, weight_estimate_id: Number(v.estimateId) };
           return base;
         }),
-      });
+      }, imageFile);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -175,6 +182,16 @@ export default function ProductForm({
         <Field label="備註（選填）" htmlFor={`${id}-note`} wide>
           <textarea id={`${id}-note`} rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="例如：頁面顯示的最低價要套用優惠券" className={`${INPUT} resize-y py-2.5`} />
         </Field>
+        <Field label="官網圖片網址（選填）" htmlFor={`${id}-image-url`}>
+          <input id={`${id}-image-url`} type="url" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="商品頁的主圖網址，只存網址不下載" className={INPUT} />
+        </Field>
+        <Field label="或上傳圖片（JPG／PNG，優先顯示）" htmlFor={`${id}-image-file`}>
+          <input id={`${id}-image-file`} type="file" accept="image/png,image/jpeg" onChange={(e) => setImageFile(e.target.files?.[0] ?? null)} className={`${INPUT} py-2`} />
+        </Field>
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 sm:col-span-2">
+          <input type="checkbox" checked={listed} onChange={(e) => setListed(e.target.checked)} className="size-5 cursor-pointer accent-primary" />
+          建檔後立刻上架（顧客的商品牆與 AI 都查得到）
+        </label>
         <label className="flex min-h-11 cursor-pointer items-center gap-2 sm:col-span-2">
           <input type="checkbox" checked={highRisk} onChange={(e) => setHighRisk(e.target.checked)} className="size-5 cursor-pointer accent-primary" />
           高風險商品（容易缺貨或價格變動大，報價改用較高的毛利率）

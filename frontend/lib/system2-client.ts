@@ -9,6 +9,7 @@
 
 import type {
   AuditLog,
+  Cart,
   CustomerOrder,
   FxDivisor,
   FxDivisorConfirm,
@@ -23,16 +24,18 @@ import type {
   ProductRequest,
   ProductRequestCreate,
   ProductRequestFulfill,
+  ProductUpdate,
   ReviewPreview,
   SellerOrder,
   SellerPaymentProof,
   SellerProductRequest,
+  Storefront,
   Variant,
   VariantUpdate,
   WeightEstimate,
 } from "@/lib/system2-domain";
 import { API_BASE, ApiError, post, request } from "@/lib/system2-api";
-import type { OrderStatus, StreamEvent } from "@/lib/system2-types";
+import type { OrderConfirmCard, OrderStatus, StreamEvent } from "@/lib/system2-types";
 import { mockClient } from "@/lib/mock/system2-mock-backend";
 
 export type ProofUpload = { file: File; amount_twd: number; account_last5: string };
@@ -55,6 +58,11 @@ export type System2Client = {
   proofImageUrl: (proofId: number) => string;
   myNotifications: () => Promise<NotificationList>;
   markNotificationRead: (id: number) => Promise<Notification>;
+  storefront: () => Promise<Storefront>;
+  cart: () => Promise<Cart>;
+  addToCart: (variantId: number, qty: number) => Promise<Cart>;
+  replaceCart: (items: { variant_id: number; qty: number }[]) => Promise<Cart>;
+  checkout: () => Promise<OrderConfirmCard>;
 
   // ── 管理者 ──
   sellerOrders: () => Promise<SellerOrder[]>;
@@ -70,6 +78,9 @@ export type System2Client = {
   confirmDivisor: (body: FxDivisorConfirm) => Promise<FxDivisor>;
   products: (q?: string) => Promise<Product[]>;
   createProduct: (body: ProductCreate) => Promise<Product>;
+  updateProduct: (productId: number, body: ProductUpdate) => Promise<Product>;
+  uploadProductImage: (productId: number, file: File) => Promise<Product>;
+  deleteProductImage: (productId: number) => Promise<Product>;
   updateVariant: (variantId: number, body: VariantUpdate) => Promise<Variant>;
   weightEstimates: () => Promise<WeightEstimate[]>;
   productRequests: () => Promise<SellerProductRequest[]>;
@@ -151,6 +162,11 @@ export const realClient: System2Client = {
   proofImageUrl: (proofId) => `${API_BASE}/api/payment-proofs/${proofId}/image`,
   myNotifications: () => request("/api/notifications/me"),
   markNotificationRead: (id) => post(`/api/notifications/${id}/read`),
+  storefront: () => request("/api/storefront"),
+  cart: () => request("/api/cart"),
+  addToCart: (variantId, qty) => post("/api/cart/items", { variant_id: variantId, qty }),
+  replaceCart: (items) => request("/api/cart", { method: "PUT", body: JSON.stringify({ items }) }),
+  checkout: () => post("/api/cart/checkout"),
 
   sellerOrders: () => request("/api/orders"),
   reviewPreview: (id, margin) =>
@@ -168,6 +184,13 @@ export const realClient: System2Client = {
   confirmDivisor: (body) => post("/api/fx/divisor", body),
   products: (q) => request(`/api/products${q ? `?q=${encodeURIComponent(q)}` : ""}`),
   createProduct: (body) => post("/api/products", body),
+  updateProduct: (id, body) => patch(`/api/products/${id}`, body),
+  uploadProductImage: (id, file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request(`/api/products/${id}/image`, { method: "POST", body: form });
+  },
+  deleteProductImage: (id) => request(`/api/products/${id}/image`, { method: "DELETE" }),
   updateVariant: (id, body) => patch(`/api/products/variants/${id}`, body),
   weightEstimates: () => request("/api/weight-estimates"),
   productRequests: () => request("/api/product-requests"),
@@ -192,6 +215,11 @@ const WIRED: (keyof System2Client)[] = [
   "proofImageUrl",
   "myNotifications",
   "markNotificationRead",
+  "storefront",
+  "cart",
+  "addToCart",
+  "replaceCart",
+  "checkout",
   "sellerOrders",
   "reviewPreview",
   "reviewOrder",
@@ -205,6 +233,9 @@ const WIRED: (keyof System2Client)[] = [
   "confirmDivisor",
   "products",
   "createProduct",
+  "updateProduct",
+  "uploadProductImage",
+  "deleteProductImage",
   "updateVariant",
   "weightEstimates",
   "productRequests",
@@ -220,3 +251,7 @@ for (const key of WIRED) {
 // 畫面用來顯示「這頁還在用假資料」的提示
 export const isMocked = (...keys: (keyof System2Client)[]) =>
   keys.some((key) => !WIRED.includes(key));
+
+// 商品圖片：後端上傳的圖片是「/api/...」相對路徑，要接上後端網址；官網圖片網址原樣使用
+export const imageUrl = (src: string | null): string | null =>
+  src && src.startsWith("/") ? `${API_BASE}${src}` : src;

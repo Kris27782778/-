@@ -138,7 +138,7 @@ export default function NotificationsPage() {
         <ul className="flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm">
           {list.data.items.map((n) => {
             const unread = n.read_at === null;
-            const href = n.order_id ? "/orders" : n.product_request_id ? "/chat" : null;
+            const href = n.order_id ? "/orders" : n.product_request_id ? "/shop" : null; // 詢價建檔後商品會出現在商品牆
             const body = (
               <>
                 <span

@@ -1,6 +1,17 @@
 "use client";
 
-import { BadgeCheck, CircleAlert, ExternalLink, PackagePlus, Pencil, Search, Store } from "pulsoicon-react";
+import {
+  Archive,
+  ArchiveRestore,
+  BadgeCheck,
+  CircleAlert,
+  ExternalLink,
+  ImagePlus,
+  PackagePlus,
+  Pencil,
+  Search,
+  Store,
+} from "pulsoicon-react";
 import { useCallback, useId, useState } from "react";
 
 import ProductForm, {
@@ -9,6 +20,7 @@ import ProductForm, {
   WEIGHT_TYPE_LABEL,
 } from "@/components/system2/products/ProductForm";
 import { INPUT } from "@/components/system2/seller/SellerDialogs";
+import ProductImage from "@/components/system2/shop/ProductImage";
 import { Loading } from "@/components/system/Guards";
 import Badge from "@/components/ui/Badge";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
@@ -28,6 +40,12 @@ export default function ProductManager() {
   const estimates = useLoad(loadEstimates);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<{ product: Product; variant: Variant } | null>(null);
+  const [imageEditing, setImageEditing] = useState<Product | null>(null);
+  const [listingTarget, setListingTarget] = useState<Product | null>(null);
+
+  function replaceProduct(product: Product) {
+    products.setData((prev) => prev?.map((p) => (p.id === product.id ? product : p)) ?? prev);
+  }
   const [notice, setNotice] = useState<string | null>(null);
 
   function replaceVariant(productId: number, variant: Variant) {
@@ -43,8 +61,8 @@ export default function ProductManager() {
     <div className="flex flex-col gap-5 pb-10">
       <PageHeader
         title="商品管理"
-        description="新增商品與規格，確認價格後顧客才能拿到正式報價。每個商品都要記錄官網來源網址。"
-        uses={["products", "createProduct", "updateVariant", "weightEstimates"]}
+        description="新增商品與規格，確認價格後顧客才能拿到正式報價。每個商品都要記錄官網來源網址。下架的商品不會出現在顧客的商品牆，AI 也查不到；已送出的訂單不受影響。"
+        uses={["products", "createProduct", "updateProduct", "uploadProductImage", "updateVariant", "weightEstimates"]}
         actions={
           <button
             type="button"
@@ -100,7 +118,13 @@ export default function ProductManager() {
 
       <div className="flex flex-col gap-4">
         {products.data?.map((p) => (
-          <ProductCard key={p.id} product={p} onEdit={(variant) => setEditing({ product: p, variant })} />
+          <ProductCard
+            key={p.id}
+            product={p}
+            onEdit={(variant) => setEditing({ product: p, variant })}
+            onEditImage={() => setImageEditing(p)}
+            onToggleListing={() => setListingTarget(p)}
+          />
         ))}
       </div>
 
@@ -109,14 +133,54 @@ export default function ProductManager() {
           estimates={estimates.data ?? []}
           submitLabel="新增商品"
           onCancel={() => setCreating(false)}
-          onSubmit={async (body) => {
-            const created = await client.createProduct(body);
+          onSubmit={async (body, imageFile) => {
+            let created = await client.createProduct(body);
+            if (imageFile) created = await client.uploadProductImage(created.id, imageFile);
             products.setData((prev) => (prev ? [created, ...prev] : [created]));
             setCreating(false);
             setNotice(`已新增「${created.brand} ${created.name}」，共 ${created.variants.length} 個規格。`);
           }}
         />
       </FormDialog>
+
+      <ConfirmDialog
+        open={listingTarget !== null}
+        title={listingTarget?.listed ? "下架這個商品？" : "重新上架這個商品？"}
+        confirmLabel={listingTarget?.listed ? "下架" : "上架"}
+        tone={listingTarget?.listed ? "danger" : "primary"}
+        onClose={() => setListingTarget(null)}
+        onConfirm={async () => {
+          if (!listingTarget) return;
+          const updated = await client.updateProduct(listingTarget.id, { listed: !listingTarget.listed });
+          replaceProduct(updated);
+          setListingTarget(null);
+          setNotice(`「${updated.brand} ${updated.name}」已${updated.listed ? "上架" : "下架"}。`);
+        }}
+      >
+        {listingTarget && (
+          <>
+            <p className="font-medium">
+              {listingTarget.brand} {listingTarget.name}
+            </p>
+            <p className="text-muted-foreground">
+              {listingTarget.listed
+                ? "下架後顧客的商品牆看不到這個商品，AI 也查不到、不能報價或下單。已送出、待審核的訂單仍由你決定接單或退回；已接單的訂單不受影響。"
+                : "上架後顧客的商品牆與 AI 都查得到這個商品。價格未確認的規格仍不能下單。"}
+            </p>
+          </>
+        )}
+      </ConfirmDialog>
+
+      <ImageEditDialog
+        key={imageEditing ? `img-${imageEditing.id}` : "img-closed"}
+        product={imageEditing}
+        onClose={() => setImageEditing(null)}
+        onSaved={(p) => {
+          replaceProduct(p);
+          setImageEditing(null);
+          setNotice(`已更新「${p.brand} ${p.name}」的圖片。`);
+        }}
+      />
 
       <VariantEditDialog
         key={editing?.variant.id ?? "closed"}
@@ -132,25 +196,59 @@ export default function ProductManager() {
   );
 }
 
-function ProductCard({ product: p, onEdit }: { product: Product; onEdit: (v: Variant) => void }) {
+function ProductCard({
+  product: p,
+  onEdit,
+  onEditImage,
+  onToggleListing,
+}: {
+  product: Product;
+  onEdit: (v: Variant) => void;
+  onEditImage: () => void;
+  onToggleListing: () => void;
+}) {
   const unverified = p.variants.filter((v) => !v.price_verified).length;
   return (
-    <article aria-label={`${p.brand} ${p.name}`} className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-sm">
-      <header className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-col gap-0.5">
+    <article
+      aria-label={`${p.brand} ${p.name}`}
+      className={`flex flex-col gap-3 rounded-lg border bg-card p-4 shadow-sm ${p.listed ? "border-border" : "border-dashed border-border-strong opacity-80"}`}
+    >
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <button
+          type="button"
+          onClick={onEditImage}
+          aria-label={`修改 ${p.name} 的圖片`}
+          className="press group relative size-20 shrink-0 cursor-pointer overflow-hidden rounded-md border border-border"
+        >
+          <ProductImage src={p.image_src} alt={p.name} brand={p.brand} className="size-full" />
+          <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-ink/70 py-0.5 text-[11px] text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+            <ImagePlus size={12} strokeWidth={2} aria-hidden />
+            圖片
+          </span>
+        </button>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <p className="text-sm text-secondary-text">{p.brand}</p>
           <h2 className="font-medium">{p.name}</h2>
           <p className="text-xs text-muted-foreground">
             {p.platform} · {p.category} · 運費分類：{SHIPPING_LABEL[p.shipping_class]}
           </p>
         </div>
-        <span className="flex flex-wrap gap-1.5">
+        <span className="flex flex-wrap items-center gap-1.5">
+          {p.listed ? <Badge tone="success">已上架</Badge> : <Badge tone="neutral">已下架</Badge>}
           {p.high_risk && <Badge tone="warning">高風險</Badge>}
           {unverified > 0 && (
             <Badge tone="warning" withIcon>
               {unverified} 個規格價格未確認
             </Badge>
           )}
+          <button
+            type="button"
+            onClick={onToggleListing}
+            className={`press inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-md px-2.5 text-sm font-medium ${p.listed ? "text-danger hover:bg-danger-soft" : "text-primary hover:bg-primary-soft"}`}
+          >
+            {p.listed ? <Archive size={16} strokeWidth={1.75} aria-hidden /> : <ArchiveRestore size={16} strokeWidth={1.75} aria-hidden />}
+            {p.listed ? "下架" : "重新上架"}
+          </button>
         </span>
       </header>
 
@@ -293,6 +391,89 @@ function VariantEditDialog({
             <input type="checkbox" checked={verified} onChange={(e) => setVerified(e.target.checked)} className="size-5 cursor-pointer accent-primary" />
             已確認價格（勾選後才能正式報價）
           </label>
+        </>
+      )}
+    </ConfirmDialog>
+  );
+}
+
+// 商品圖片：官網圖片網址（只存網址）或上傳 JPG／PNG（優先顯示）。都沒有時商品牆顯示佔位圖。
+function ImageEditDialog({
+  product,
+  onClose,
+  onSaved,
+}: {
+  product: Product | null;
+  onClose: () => void;
+  onSaved: (p: Product) => void;
+}) {
+  const id = useId();
+  const [url, setUrl] = useState(product?.image_url ?? "");
+  const [file, setFile] = useState<File | null>(null);
+  const [removeUpload, setRemoveUpload] = useState(false);
+  const validUrl = url.trim() === "" || /^https?:\/\/\S+$/.test(url.trim());
+
+  return (
+    <ConfirmDialog
+      open={product !== null}
+      title={product ? `${product.brand} 商品圖片` : ""}
+      confirmLabel="儲存"
+      confirmDisabled={!validUrl}
+      onClose={onClose}
+      onConfirm={async () => {
+        if (!product) return;
+        let updated = product;
+        if (url.trim() !== (product.image_url ?? "")) {
+          updated = await client.updateProduct(product.id, { image_url: url.trim() });
+        }
+        if (file) updated = await client.uploadProductImage(product.id, file);
+        else if (removeUpload && product.has_uploaded_image) {
+          updated = await client.deleteProductImage(product.id);
+        }
+        onSaved(updated);
+      }}
+    >
+      {product && (
+        <>
+          <ProductImage
+            src={product.image_src}
+            alt={product.name}
+            brand={product.brand}
+            className="aspect-square w-40 self-center rounded-md border border-border"
+          />
+          <label htmlFor={`${id}-url`} className="font-medium">
+            官網圖片網址
+          </label>
+          <input
+            id={`${id}-url`}
+            type="url"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="https://（留白＝不使用官網圖片）"
+            className={INPUT}
+          />
+          <p className="text-xs text-muted-foreground">只存網址、不下載圖片；來源與查詢時間沿用商品的官網來源。</p>
+          <label htmlFor={`${id}-file`} className="font-medium">
+            上傳圖片（JPG／PNG，優先顯示）
+          </label>
+          <input
+            id={`${id}-file`}
+            type="file"
+            accept="image/png,image/jpeg"
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            className={`${INPUT} py-2`}
+          />
+          {product.has_uploaded_image && !file && (
+            <label className="flex min-h-11 cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={removeUpload}
+                onChange={(e) => setRemoveUpload(e.target.checked)}
+                className="size-5 cursor-pointer accent-primary"
+              />
+              移除已上傳的圖片（改回官網圖片網址）
+            </label>
+          )}
         </>
       )}
     </ConfirmDialog>
