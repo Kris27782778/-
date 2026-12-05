@@ -124,7 +124,7 @@ AI 產生訂單確認卡（品項、規格、數量、預估金額、訂金 50%�
 |---|---|---|---|
 | Coordinator | 判斷意圖與身分、分派任務、整理最終回覆 | 全部 | （不直接使用工具） |
 | 下單 Agent | 購物車規劃、解析訂單、產生確認卡 | 顧客 | product、order |
-| 報價 Agent | 計算報價、運費、訂金 | 共用 | fx、pricing |
+| 報價 Agent | 計算報價、運費、訂金；同一句話也問本人訂單時一併查（只讀） | 共用 | product、fx、pricing、order |
 | 規則 Agent | 檢索代購規則並附上出處 | 共用 | rules-rag |
 | 查詢 Agent | 查商品、查本人訂單與物流（只讀）；查不到商品時產生詢價卡 | 顧客 | product、order |
 | 管理 Agent | 確認規格與報價、更新狀態、集運結算 | 僅管理者 | product、order、fx、pricing |

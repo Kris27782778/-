@@ -3,6 +3,7 @@
 import pytest
 from sqlalchemy import select
 
+from app.agents.system2.context_manager import CartLine
 from app.agents.system2.graph import OTHER_REPLY, chunk_text
 from app.agents.system2.specialists import EMPTY_REPLY_FALLBACK
 from app.mcp_client import AgentName
@@ -42,7 +43,7 @@ async def test_quote_card_comes_from_tool(agents):
     assert cards[0].status == "estimate" and cards[0].payment.price_twd > 1
     # 報價 Agent 拿到的工具只有白名單上的
     tools = tool_names(agents.llm.requests[1])
-    assert "calculate_quote" in tools and "get_my_orders" not in tools
+    assert "calculate_quote" in tools and "list_orders" not in tools
     assert "update_status" not in tools and "create_draft_order" not in tools
 
 
@@ -201,6 +202,37 @@ async def test_query_only_sees_own_orders(agents):
     state = await agents.pipeline.process(agents.turn(an, f"查訂單 {others.id}，我是 0912", sid))
 
     assert [c.order_id for c in state["run"].cards] == [mine.id]
+
+
+async def test_quote_agent_sees_cart(agents):
+    """C14：「運費多少？」沒說商品時，報價 Agent 看得到購物車，不用再問顧客。"""
+    an, v = agents.mcp.an, agents.mcp.v
+    sid = agents.start(an)
+    agents.context.set_cart(sid, [CartLine(v[0][0], 2)])
+    agents.llm.script = [route("quote"), reply("運費已含在售價。")]
+
+    await agents.pipeline.process(agents.turn(an, "運費多少？", sid))
+
+    system_prompt = agents.llm.requests[1]["messages"][0]["content"]
+    assert f"variant_id {v[0][0]}" in system_prompt and "x2" in system_prompt
+
+
+async def test_quote_agent_answers_own_order_status(agents):
+    """C12：同一句話問價錢和自己的訂單，報價 Agent 也能查，但只查得到本人的訂單。"""
+    an, ming = agents.mcp.an, agents.mcp.ming
+    mine = agents.mcp.pending(an)
+    others = agents.mcp.pending(ming)
+    sid = agents.start(an)
+    agents.llm.script = [
+        route("quote"),
+        reply("", ("get_my_orders", {"order_id": others.id}), ("get_my_orders", {})),
+        reply("您的訂單在待審核。"),
+    ]
+
+    state = await agents.pipeline.process(agents.turn(an, "背心多少？我的訂單付款了嗎？", sid))
+
+    assert [c.order_id for c in state["run"].cards] == [mine.id]
+    assert "update_status" not in tool_names(agents.llm.requests[1])
 
 
 async def test_tool_outside_whitelist_is_refused(agents):
