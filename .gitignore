@@ -18,6 +18,14 @@ backend/data/*.db-shm
 # Node / Next.js（frontend/.gitignore 另有細項）
 node_modules/
 
+# 個人安裝的 Claude Code 技能（第三方檔案，各自安裝，不放進公開 repo）
+.claude/skills/
+
+# 組內自己的紀錄（課程規則、老師的教材、分工表），各自保留在本機，不放進公開 repo
+docs/01-course-requirements.md
+docs/reference/
+docs/system2-work-split.html
+
 # 系統檔
 .DS_Store
 Thumbs.db

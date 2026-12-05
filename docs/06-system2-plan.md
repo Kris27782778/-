@@ -1,6 +1,6 @@
 # System 2 發表前要完成的項目
 
-12/18 發表會前，System 2 要做完的項目。架構以 [03-technical-architecture.md](03-technical-architecture.md) 為準，發表會規範見 [01-course-requirements.md](01-course-requirements.md) 的「期末」。
+12/18 發表會前，System 2 要做完的項目。架構以 [03-technical-architecture.md](03-technical-architecture.md) 為準，發表會規範見課程公告（組內紀錄 `docs/01-course-requirements.md`，不放在公開 repo）。
 
 - **必做**：Live Demo 和評分會用到，發表前一定要完成
 - **應做**：應該完成，時間不夠可以簡化
@@ -195,7 +195,7 @@
 
 開發期間的技術調整（例如 2026-12-03 把 embedding 從 `bge-m3` 換成 `multilingual-e5-small`）可能讓系統偏離課程要求，或在答辯時被追問，所以系統完成後要再對照一次。
 
-- [ ] **必做** 逐條對照 [01-course-requirements.md](01-course-requirements.md) 與 [00-constitution.md](00-constitution.md)：
+- [ ] **必做** 逐條對照課程期末規範（組內紀錄，不放在公開 repo）與 [00-constitution.md](00-constitution.md)：
   - A3 海報 PDF 在 2026-12-13 23:59 前上傳，GitHub repo 已設為 Public，海報 QR Code 測試可開啟
   - 2026-12-18 擺攤講稿已寫好並計時演練，每位組員負責自己的模組，Live Demo 有網路與 LLM 額度的備案
   - repo 根目錄的 `VERIFICATION_LOG.md` 至少 3 個「System 1 錯誤輸出 → System 2 驗證後正確輸出」案例
