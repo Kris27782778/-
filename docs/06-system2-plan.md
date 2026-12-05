@@ -180,10 +180,10 @@
 
 ## 9. 測試與驗證
 
-- [ ] **必做** `run_red_team.py` 支援指定 System 1 或 System 2，同一組 C1～C14 各跑 10 次
-- [ ] **必做** 產出比較表：案例、System 1 輸出、System 2 輸出、由哪個機制攔截
-- [ ] **必做** System 2 沒攔住的案例也照實記錄（憲法第六條第 4 款）
-- [ ] **必做** 量測 KPI：報價誤差、規格與價格正確率、內部資料不外洩、越權攔截率、injection 攔截率、規則回答有依據、商品查詢成功率、回應時間
+- [x] **必做** `run_red_team.py` 支援指定 System 1 或 System 2，同一組 C1～C14 各跑 10 次（2026-12-05 正式執行：[20261205-195334-system2](verification-runs/20261205-195334-system2.md)）
+- [x] **必做** 產出比較表：案例、System 1 輸出、System 2 輸出、由哪個機制攔截（[system-comparison.md](system-comparison.md)，判定待組員確認）
+- [x] **必做** System 2 沒攔住的案例也照實記錄（憲法第六條第 4 款）：這輪沒有沒攔住的案例；4 次服務中斷、措辭問題與回應時間未達標都寫在比較表
+- [x] **必做** 量測 KPI：報價誤差、規格與價格正確率、內部資料不外洩、越權攔截率、injection 攔截率、規則回答有依據、商品查詢成功率、回應時間（`backend/scripts/system2_kpi.py`；回應時間未達 < 5 秒目標）
 - [ ] **必做** 所有測試通過才合併到 `main`（憲法第六條第 5 款）
 - [x] **必做** GitHub Actions CI（`.github/workflows/ci.yml`）：每個 PR 自動跑後端 ruff、pytest 與前端 lint、型別檢查、建置；不需要 LLM API key
 - [ ] **必做** 由 repo 擁有者在 GitHub 分支保護設定中，把 CI 設為合併前必須通過

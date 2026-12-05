@@ -18,6 +18,7 @@
 | [docs/04-midterm-plan.md](docs/04-midterm-plan.md) | 期中規劃：System 1 範圍、錯誤案例、KPI、8 分鐘簡報結構 |
 | [docs/05-user-flow.md](docs/05-user-flow.md) | System 1 操作流程圖：顧客、管理者、系統內部處理 |
 | [docs/06-system2-plan.md](docs/06-system2-plan.md) | System 2 發表前要完成的項目（必做／應做），依系統各層列出 |
+| [docs/system-comparison.md](docs/system-comparison.md) | System 1 與 System 2 的 C1～C14 測試比較與 KPI |
 | [docs/verification-log-v1.md](docs/verification-log-v1.md) | AI Verification Log v1.0（Original System 1 Baseline，題材調整前的測試紀錄） |
 | [docs/midterm-brief.html](docs/midterm-brief.html) | 期中報告資料總整理（另有 PDF 版） |
 | [docs/主發想人的概念.txt](docs/主發想人的概念.txt) | Cherry Pick.ver 需求與商業規則文件 v1.0 |
@@ -90,6 +91,7 @@ macOS／Linux 請把 `.venv/Scripts/python` 換成 `.venv/bin/python`。
 .venv/Scripts/python -m ruff check .    # 程式碼檢查
 .venv/Scripts/python scripts/run_red_team.py C1 C2 -n 5   # 指定錯誤案例各跑 5 次（會呼叫 Groq）
 .venv/Scripts/python scripts/run_red_team.py --system 2 -n 10  # System 2 各跑 10 次（會呼叫 ATP，自己在 8201～8206 啟動 MCP Server）
+.venv/Scripts/python scripts/system2_kpi.py ../docs/verification-runs/<紀錄>-system2.json  # 從 System 2 紀錄計算 KPI
 ```
 
 錯誤案例（C1～C14）定義在 `backend/tests/red_team/cases.py`，結果會存到 `docs/verification-runs/`，再人工判定並整理到 Verification Log。題材調整前的 F1～F9 程式保留在 git tag `system1-kpop-baseline`。前端在 `frontend/` 執行 `npx eslint .` 檢查。
