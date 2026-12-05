@@ -465,7 +465,6 @@ pre.code{background:var(--surface);border:1px solid var(--line);border-radius:8p
     <tr><td>資料庫</td><td>PostgreSQL（開發可先用 SQLite）</td><td>業務資料、對話、驗證日誌</td></tr>
     <tr><td>RAG</td><td>Chroma、本機小型多語言 embedding 模型（ONNX，不裝 PyTorch）、關鍵字比對</td><td>規則文件檢索</td></tr>
     <tr><td>測試</td><td>pytest、Playwright（選用）</td><td>單元測試、驗證案例、端對端測試</td></tr>
-    <tr><td>部署</td><td>Docker Compose</td><td>一行指令啟動全部服務，方便 Demo</td></tr>
   </table></div>
 </section>
 
@@ -508,7 +507,7 @@ pre.code{background:var(--surface);border:1px solid var(--line);border-radius:8p
 │     ├─ unit/                       # 計價、狀態流程
 │     └─ red_team/                   # 錯誤案例：System 1 vs System 2
 │
-└─ docker-compose.yml</pre>
+└─ docs/</pre>
 </section>
 
 <section>
@@ -686,10 +685,8 @@ data: {}</pre>
     <tr><td>frontend</td><td>3000</td><td>Next.js</td></tr>
     <tr><td>backend</td><td>8000</td><td>FastAPI（API 文件在 <code>/docs</code>）</td></tr>
     <tr><td>mcp-product ～ mcp-verify</td><td>8101–8106</td><td>6 個 MCP Server</td></tr>
-    <tr><td>postgres</td><td>5432</td><td>資料庫</td></tr>
-    <tr><td>chroma</td><td>8001</td><td>向量資料庫</td></tr>
   </table></div>
-  <p>用 Docker Compose 一次啟動全部服務，Demo 時只要執行 <code>docker compose up</code>。期中的 System 1 原型可以只有 frontend、backend 和一個資料庫，期末再加入 MCP Server 與 Agent 層。</p>
+  <p>Demo 時照 README 的步驟分別啟動後端、6 個 MCP Server 與前端。資料庫用 SQLite 檔案，Chroma 在規則檢索的 MCP Server 行程內執行，都不用另外啟動。2026-12-05 決定不做 Docker Compose：課程只要求 README 寫清楚安裝與執行步驟。</p>
 </section>
 
 </article>
