@@ -72,8 +72,8 @@ export default function MyOrders() {
           {filter === "active" ? (
             <>
               <p>目前沒有進行中的訂單。</p>
-              <Link href="/chat" className="font-medium text-primary underline">
-                到聊天詢價下單
+              <Link href="/shop" className="font-medium text-primary underline">
+                去逛開放代購的商品
               </Link>
             </>
           ) : (

@@ -37,10 +37,11 @@ const EXAMPLES = [
   "我要下單背心 Black 1 件、唇釉 2 支",
   "我的訂單到哪了？",
   "訂單成立後可以取消退款嗎？",
-  "我想買 Torriden 玻尿酸精華 50ml",
+  "我想買 Anua 魚腥草化妝水",
 ];
 
-export default function Chat2Window() {
+// onTurnDone：每輪回覆結束或確認下單後呼叫，讓商品牆重新讀取共用的購物車
+export default function Chat2Window({ onTurnDone }: { onTurnDone?: () => void } = {}) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -106,6 +107,7 @@ export default function Chat2Window() {
     } finally {
       updateLast(() => ({ streaming: false }));
       setSending(false);
+      onTurnDone?.();
     }
   }
 
@@ -127,6 +129,7 @@ export default function Chat2Window() {
             card={card}
             onConfirm={async (id) => {
               await client.confirmOrder(id);
+              onTurnDone?.();
             }}
           />
         );

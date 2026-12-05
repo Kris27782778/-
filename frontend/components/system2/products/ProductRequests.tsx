@@ -162,8 +162,11 @@ export default function ProductRequests() {
               }}
               submitLabel="建檔並通知顧客"
               onCancel={() => setFulfilling(null)}
-              onSubmit={async (product) => {
+              onSubmit={async (product, imageFile) => {
                 const updated = await client.fulfillProductRequest(fulfilling.id, { product });
+                if (imageFile && updated.product_id) {
+                  await client.uploadProductImage(updated.product_id, imageFile);
+                }
                 setFulfilling(null);
                 replace(updated, `已建檔「${updated.product_name}」，已通知 ${updated.customer_name}。`);
               }}

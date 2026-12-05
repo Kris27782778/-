@@ -206,7 +206,11 @@ def test_seed_matches_system1_products_and_flows(tmp_path):
     with Session(bind=engine, expire_on_commit=False) as db:
         assert seed_if_empty(db) is True
         assert seed_if_empty(db) is False  # 第二次不重複填
-        assert db.scalar(select(func.count()).select_from(Product)) == 4
+        assert db.scalar(select(func.count()).select_from(Product)) == 9
+        products = list(db.scalars(select(Product)))
+        # 圖片只存官網網址；rom&nd 官網已販售結束，建好既有訂單後下架
+        assert all(p.image_url and p.image_url.startswith("https://") for p in products)
+        assert [p.brand for p in products if not p.listed] == ["rom&nd"]
         statuses = {o.status for o in db.scalars(select(Order))}
         assert {"pending_review", "accepted", "rejected", "arrived"} <= statuses
     engine.dispose()

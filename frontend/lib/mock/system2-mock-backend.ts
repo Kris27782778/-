@@ -72,7 +72,21 @@ const ESTIMATES: WeightEstimate[] = [
   weight_g: weight_g as number,
 }));
 
-const products: Product[] = [
+// 假資料的商品：圖片與上架狀態用預設值（沒有圖片、已上架）
+type MockProductSeed = Omit<
+  Product,
+  "image_url" | "has_uploaded_image" | "image_src" | "listed" | "listed_changed_at"
+>;
+const withListing = (p: MockProductSeed): Product => ({
+  ...p,
+  image_url: null,
+  has_uploaded_image: false,
+  image_src: null,
+  listed: true,
+  listed_changed_at: null,
+});
+
+const products: Product[] = ([
   {
     id: 1,
     name: "Dyon 金屬愛心 Logo 無袖背心",
@@ -137,7 +151,7 @@ const products: Product[] = [
       { id: 14, spec: "[組合] 熱活髮乳 150ml＋旅行組", price_krw: 62000, price_verified: false, weight_g: null, weight_type: "estimated", weight_source: "" },
     ],
   },
-];
+] satisfies MockProductSeed[]).map(withListing);
 
 const lineOf = (variantId: number, qty: number): CardLine => {
   for (const p of products) {
@@ -475,6 +489,11 @@ function createProductFrom(body: ProductCreate): Product {
     source_url: body.source_url,
     checked_at: body.checked_at ?? now(),
     note: body.note ?? "",
+    image_url: body.image_url ?? null,
+    has_uploaded_image: false,
+    image_src: body.image_url ?? null,
+    listed: body.listed ?? true,
+    listed_changed_at: now(),
     variants: body.variants.map((v) => {
       const est = v.weight_estimate_id ? ESTIMATES.find((e) => e.id === v.weight_estimate_id) : null;
       return {
@@ -703,6 +722,22 @@ export const mockClient: System2Client = {
       items: notifications,
     });
   },
+  // 商品牆與購物車只接真的後端（金額要由後端計算），假資料不提供
+  async storefront() {
+    return fail(501, "商品牆只能連真的後端");
+  },
+  async cart() {
+    return fail(501, "購物車只能連真的後端");
+  },
+  async addToCart() {
+    return fail(501, "購物車只能連真的後端");
+  },
+  async replaceCart() {
+    return fail(501, "購物車只能連真的後端");
+  },
+  async checkout() {
+    return fail(501, "購物車只能連真的後端");
+  },
   async markNotificationRead(id) {
     await wait(150);
     const n = notifications.find((x) => x.id === id) ?? fail(404, "找不到這則通知");
@@ -839,6 +874,27 @@ export const mockClient: System2Client = {
   async createProduct(body) {
     await wait(700);
     return clone(createProductFrom(body));
+  },
+  async updateProduct(productId, body) {
+    await wait(300);
+    const p = products.find((x) => x.id === productId) ?? fail(404, "找不到這個商品");
+    if (body.listed !== undefined) {
+      p.listed = body.listed;
+      p.listed_changed_at = now();
+    }
+    if (body.image_url !== undefined) {
+      p.image_url = body.image_url || null;
+      p.image_src = p.image_url;
+    }
+    if (body.note !== undefined) p.note = body.note;
+    if (body.high_risk !== undefined) p.high_risk = body.high_risk;
+    return clone(p);
+  },
+  async uploadProductImage() {
+    return fail(501, "上傳圖片只能連真的後端");
+  },
+  async deleteProductImage() {
+    return fail(501, "上傳圖片只能連真的後端");
   },
   async updateVariant(variantId, body) {
     await wait(400);

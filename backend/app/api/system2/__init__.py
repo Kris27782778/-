@@ -17,6 +17,7 @@ from app.api.system2 import (
     payment_proofs,
     product_requests,
     products,
+    storefront,
 )
 from app.core.config import Settings
 
@@ -30,6 +31,7 @@ def register(app: FastAPI, settings: Settings) -> None:
         orders,
         payment_proofs,
         products,
+        storefront,
         product_requests,
         fx,
         notifications,

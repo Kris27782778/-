@@ -30,7 +30,7 @@ Cherry Pick.ver 的管理者每天重複處理大量相似的工作：
 
 | Server | Port | 工具 | 負責 |
 |---|---|---|---|
-| `product-mcp` | 8101 | `search_products`、`get_variants`、`check_variant` | 商品與規格查詢；價格未經管理者確認的規格不能報價；查不到時回傳候選，不編造 |
+| `product-mcp` | 8101 | `search_products`、`get_variants`、`check_variant` | 商品與規格查詢（只查已上架的）；價格未經管理者確認的規格不能報價；查不到時回傳候選，不編造 |
 | `pricing-mcp` | 8102 | `calculate_quote`、`calculate_payment`、`get_payment_info` | 報價、訂金與貨到付款金額、匯款資訊；顧客看到的結果不含除數、成本、毛利 |
 | `fx-mcp` | 8103 | `get_divisor` | 當日採購除數與確認時間；顧客只拿得到確認時間，拿不到數字 |
 | `order-mcp` | 8104 | `create_draft_order`、`get_my_orders`、`list_orders`、`update_status` | 建立草稿訂單、查本人訂單；管理者才能列出所有訂單；`update_status` 不給任何 Agent，改訂單狀態只能由管理者在後台按按鈕 |
@@ -143,10 +143,11 @@ npm run dev
 
 | 頁面 | 網址 |
 |---|---|
-| 顧客 AI 對話 | http://localhost:3000/chat |
+| 顧客商品牆（首頁，AI 客服在右下角） | http://localhost:3000/shop |
+| 顧客 AI 對話（全頁） | http://localhost:3000/chat |
 | 顧客訂單與通知 | http://localhost:3000/orders、http://localhost:3000/notifications |
 | 管理者訂單審核 | http://localhost:3000/seller/orders |
-| 管理者商品建檔、新商品詢價 | http://localhost:3000/seller/products、http://localhost:3000/seller/requests |
+| 管理者商品建檔（圖片、上架／下架）、新商品詢價 | http://localhost:3000/seller/products、http://localhost:3000/seller/requests |
 | 管理者驗證日誌 | http://localhost:3000/seller/audit-logs |
 | API 文件 | http://localhost:8000/docs |
 
@@ -183,10 +184,10 @@ System 1 不需要 MCP Server，只要啟動後端與前端，指令同上。前
 backend/
 ├─ app/
 │  ├─ main.py                  FastAPI 進入點，依 AGENT_MODE 組裝 System 1 或 System 2
-│  ├─ api/system2/             System 2 REST API：登入、聊天、訂單、匯款證明、商品、詢價、通知、驗證日誌
+│  ├─ api/system2/             System 2 REST API：登入、聊天、商品牆與購物車、訂單、匯款證明、商品、詢價、通知、驗證日誌
 │  ├─ agents/system2/          Coordinator、專責 Agent、Audit Agent、LLM Gateway、上下文管理
 │  ├─ agents/prompts/system2/  各 Agent 的提示詞
-│  ├─ services/system2/        商業規則：計價、訂單狀態、付款、權限、除數、通知、商品、詢價
+│  ├─ services/system2/        商業規則：計價、訂單狀態、付款、權限、除數、通知、商品、購物車、詢價
 │  ├─ mcp_client.py            連線 MCP Server、工具白名單
 │  ├─ seed_system2.py          System 2 資料庫與模擬資料
 │  ├─ agents/system1/  api/    System 1：單一 LLM 代理與工具（刻意不加防護）
@@ -197,7 +198,7 @@ backend/
 ├─ scripts/                    紅隊測試、KPI 計算、規則檢索評估
 └─ tests/                      單元、API 流程、MCP、Agent、red_team/ 錯誤案例
 frontend/
-├─ app/(customer)/             顧客：chat、orders、notifications
+├─ app/(customer)/             顧客：shop（商品牆）、chat、orders、notifications
 ├─ app/seller/                 管理者：orders、products、requests、audit-logs
 ├─ app/login/                  登入
 ├─ components/                 聊天、卡片、訂單、後台元件

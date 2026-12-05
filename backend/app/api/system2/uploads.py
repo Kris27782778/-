@@ -1,4 +1,4 @@
-"""上傳檔案的安全處理（匯款截圖）。
+"""上傳檔案的安全處理（匯款截圖、商品圖片）。
 
 - 只收 JPG／PNG，而且看檔案開頭的格式標記判斷，不相信副檔名與瀏覽器給的 Content-Type：
   改名成 .png 的 SVG 或 HTML 可能夾帶 JavaScript，被瀏覽器打開時就會執行。
@@ -27,12 +27,14 @@ def _detect(head: bytes) -> str | None:
     return next((ext for sig, ext in _SIGNATURES.items() if head.startswith(sig)), None)
 
 
-async def save_image(upload: UploadFile, upload_dir: Path, subdir: str, max_bytes: int) -> str:
+async def save_image(
+    upload: UploadFile, upload_dir: Path, subdir: str, max_bytes: int, label: str = "截圖"
+) -> str:
     """檢查並存檔，回傳相對於 upload_dir 的路徑（存進資料庫用）。"""
     head = await upload.read(len(max(_SIGNATURES, key=len)))
     ext = _detect(head)
     if ext is None:
-        raise ValidationFailed("截圖只接受 JPG 或 PNG 圖片")
+        raise ValidationFailed(f"{label}只接受 JPG 或 PNG 圖片")
 
     relative = f"{subdir}/{secrets.token_hex(16)}.{ext}"
     target = upload_dir / relative
@@ -44,7 +46,7 @@ async def save_image(upload: UploadFile, upload_dir: Path, subdir: str, max_byte
             while chunk := await upload.read(_CHUNK):
                 size += len(chunk)
                 if size > max_bytes:
-                    raise ValidationFailed(f"截圖不能超過 {max_bytes // (1024 * 1024)} MB")
+                    raise ValidationFailed(f"{label}不能超過 {max_bytes // (1024 * 1024)} MB")
                 f.write(chunk)
     except BaseException:
         target.unlink(missing_ok=True)

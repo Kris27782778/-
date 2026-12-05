@@ -20,7 +20,7 @@ from mcp_servers import order_server, pricing_server, product_server
 from mcp_servers.common import ToolDeps
 
 MCP_SECRET = "mcp-test-secret-only-for-pytest-0000"
-QUERY = "Torriden 玻尿酸精華"
+QUERY = "Anua 玻尿酸精華"
 URL = "https://www.oliveyoung.co.kr/store/goods/getGoodsDetail.do?goodsNo=A000000999999"
 
 
@@ -82,7 +82,7 @@ async def test_new_product_from_request_to_order(api):
         json={
             "product": {
                 "name": "玻尿酸精華 50ml",
-                "brand": "Torriden",
+                "brand": "Anua",
                 "platform": "Olive Young",
                 "category": "美妝",
                 "shipping_class": "beauty",

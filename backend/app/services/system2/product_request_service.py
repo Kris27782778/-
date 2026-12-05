@@ -128,6 +128,8 @@ def fulfill_with_new_product(
     checked_at: datetime | None = None,
     note: str = "",
     high_risk: bool = False,
+    image_url: str | None = None,
+    listed: bool = True,
 ) -> ProductRequest:
     """詢價頁按「建檔」：用 product_service 建商品，再把這筆詢價連過去。"""
     _open_for_handling(db, actor, request_id)  # 先檢查，避免建了商品卻連不上
@@ -144,6 +146,8 @@ def fulfill_with_new_product(
         checked_at=checked_at,
         note=note,
         high_risk=high_risk,
+        image_url=image_url,
+        listed=listed,
     )
     return fulfill_request(db, actor, request_id, product.id)
 

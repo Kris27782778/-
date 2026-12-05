@@ -40,6 +40,11 @@ export type Product = {
   source_url: string;
   checked_at: string;
   note: string;
+  image_url: string | null; // 官網圖片網址（只存網址）
+  has_uploaded_image: boolean; // 管理者上傳的圖片，優先顯示
+  image_src: string | null; // 顯示用；「/」開頭的是後端網址，用 imageUrl() 轉換
+  listed: boolean; // 是否開放代購（上架）
+  listed_changed_at: string | null;
   variants: Variant[];
 };
 
@@ -64,7 +69,19 @@ export type ProductCreate = {
   checked_at?: string | null;
   note?: string;
   high_risk?: boolean;
+  image_url?: string | null;
+  listed?: boolean;
   variants: VariantCreate[];
+};
+
+// 修改商品（PATCH /api/products/{id}）：只送要改的欄位。image_url 空字串＝移除
+export type ProductUpdate = {
+  high_risk?: boolean;
+  source_url?: string;
+  checked_at?: string;
+  note?: string;
+  image_url?: string;
+  listed?: boolean;
 };
 
 export type VariantUpdate = {
@@ -252,3 +269,50 @@ export type ChatMessage = {
 };
 
 export type ChatSession = { session_id: string; messages: ChatMessage[] };
+
+// ─────────────────────────── 商品牆與購物車 ───────────────────────────
+
+// 金額都是後端算好的預估價（以管理者接單鎖價為準）；前端只顯示
+export type StorefrontVariant = {
+  variant_id: number;
+  spec: string;
+  price_krw: number;
+  orderable: boolean;
+  reason: string;
+  estimate_twd: number | null;
+  weight_is_estimated: boolean;
+};
+
+export type StorefrontProduct = {
+  product_id: number;
+  name: string;
+  brand: string;
+  platform: string;
+  category: string;
+  image_src: string | null;
+  source_url: string;
+  checked_at: string;
+  variants: StorefrontVariant[];
+};
+
+export type Storefront = { estimate_note: string; products: StorefrontProduct[] };
+
+export type CartLine = {
+  variant_id: number;
+  product_id: number;
+  name: string;
+  brand: string;
+  spec: string;
+  image_src: string | null;
+  qty: number;
+  orderable: boolean;
+  reason: string;
+};
+
+export type Cart = {
+  session_id: string;
+  items: CartLine[];
+  estimate_twd: number | null;
+  weight_is_estimated: boolean;
+  message: string;
+};

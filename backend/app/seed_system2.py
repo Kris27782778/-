@@ -6,7 +6,11 @@
    要重建請刪掉 backend/data/system2.db 再啟動，或執行 `python -m app.seed_system2 --reset`。
 
 資料來源：
-- 商品沿用 System 1 的真實商品與來源網址（app/seed.py，憲法第三條第 6 款）。
+- 商品沿用 System 1 的真實商品與來源網址（app/seed.py，憲法第三條第 6 款），
+  另外補 5 個 2026-12-06 查詢的官網商品（NEW_PRODUCTS）。
+- 商品圖片只存官網圖片網址（og:image），不下載進 repo；查詢時間沿用商品的 checked_at。
+- rom&nd 唇釉 2026-12-06 再查詢時官網顯示「販售結束」，所以建好既有訂單後設為下架，
+  也順便示範「下架不影響已成立的訂單」。
 - 備用重量表、國際運費、毛利率、訂金、賣貨便運費來自 docs/主發想人的概念.txt。
 - 顧客、訂單、匯款證明、付款帳號全部是模擬資料（憲法第三條第 5 款）；電話只存雜湊。
 - 訂單透過 services 建立，所以狀態歷程、報價、通知都和真的操作一樣。
@@ -16,6 +20,7 @@ Demo 帳號（測試用，不是真的密碼）：管理者 admin，顧客 custo
 """
 
 import argparse
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -32,11 +37,12 @@ from app.models.system2 import (
     FxDivisor,
     PaymentSettings,
     PricingSettings,
+    ProductVariant,
     ShippingRate,
     User,
     WeightEstimate,
 )
-from app.schemas.system2.enums import OrderStatus, Role, ShippingClass
+from app.schemas.system2.enums import OrderStatus, Role, ShippingClass, WeightType
 from app.seed import PRODUCTS as SYSTEM1_PRODUCTS
 from app.services.system2 import (
     order_service,
@@ -117,6 +123,124 @@ WEIGHT_ITEM_BY_PRODUCT: list[tuple[str, str] | None] = [
 # 價格先保留「未確認」的規格（商品索引, 規格）：查詢時缺貨、組合包重量不明
 UNVERIFIED = {(3, "[單品] Ciment 熱活髮乳 150ml"), (3, "[組合] Ciment 本品 + Genesis 洗髮精 80ml")}
 SYSTEM1_CHECKED_AT = datetime(2026, 10, 24, 12, 0, tzinfo=TAIPEI)
+# 圖片網址（官網 og:image）的查詢時間
+IMAGE_CHECKED_AT = datetime(2026, 12, 6, 0, 45, tzinfo=TAIPEI)
+SYSTEM1_IMAGE_URLS = [
+    "https://image.msscdn.net/images/goods_img/20260130/5961411/5961411_17697504804683_500.jpg",
+    "https://image.msscdn.net/images/goods_img/20261019/7555538/7555538_17945520969518_500.jpeg",
+    "https://image.oliveyoung.co.kr/cfimages/cf-goods/uploads/images/thumbnails/10/0000/0024/"
+    "A000000241210103ko.jpg?l=ko",
+    "https://image.oliveyoung.co.kr/cfimages/cf-goods/uploads/images/thumbnails/10/0000/0022/"
+    "A00000022564478ko.jpg?l=ko",
+]
+DELISTED_SYSTEM1 = {2: "2026-12-06 再查詢時官網顯示「販售結束或中止」，暫停代購"}
+
+_OY = "https://www.oliveyoung.co.kr/store/goods/getGoodsDetail.do?goodsNo="
+_OY_IMG = "https://image.oliveyoung.co.kr/cfimages/cf-goods/uploads/images/thumbnails/10/0000/0100/"
+_MSS_IMG = "https://image.msscdn.net/images/goods_img/"
+
+
+@dataclass(frozen=True)
+class SeedProduct:
+    """2026-12-06 從官網查詢的商品。價格是當天頁面的售價（不含優惠券、卡片折扣）。
+
+    官網沒寫重量的，用備用重量表的品項估算（weight_item），或寫明估算方式（weight_g + 來源）。
+    """
+
+    name: str
+    brand: str
+    platform: str
+    category: str
+    shipping_class: ShippingClass
+    source_url: str
+    image_url: str
+    note: str
+    specs: tuple[str, ...]
+    price_krw: int
+    weight_item: tuple[str, str] | None = None
+    weight_g: int | None = None
+    weight_source: str = ""
+
+
+NEW_PRODUCTS_CHECKED_AT = datetime(2026, 12, 6, 0, 45, tzinfo=TAIPEI)
+NEW_PRODUCTS = [
+    SeedProduct(
+        name="Torriden 低分子玻尿酸精華 50ml 獎項限定組"
+        "（토리든 다이브인 저분자 히알루론산 세럼 50ml 어워즈 한정기획）",
+        brand="Torriden",
+        platform="Olive Young",
+        category="韓國美妝／精華液",
+        shipping_class=ShippingClass.BEAUTY,
+        source_url=f"{_OY}A000001005333",
+        image_url=f"{_OY_IMG}A00000100533309ko.png?l=ko",
+        note="官網售價 ₩36,400（原價 ₩50,000）；組合內容：本品 50ml＋補充瓶 50ml×2＋"
+        "精華 20ml×2＋保濕霜 20ml。限定組，卡片折扣另計",
+        specs=("[限定組] 本品 50ml＋補充瓶 50ml×2＋精華 20ml×2＋保濕霜 20ml",),
+        price_krw=36400,
+        weight_item=("美妝", "化妝水 200–300ml"),  # 總容量約 210ml，官網沒寫重量
+    ),
+    SeedProduct(
+        name="d'Alba 紫色提亮防曬霜 50ml+50ml 獎項限定組"
+        "（달바 퍼플 톤업 선크림 50ml+50ml 어워즈 한정기획）",
+        brand="d'Alba",
+        platform="Olive Young",
+        category="韓國美妝／防曬",
+        shipping_class=ShippingClass.BEAUTY,
+        source_url=f"{_OY}A000001004727",
+        image_url=f"{_OY_IMG}A00000100472701ko.png?l=ko",
+        note="官網售價 ₩33,900（原價 ₩51,000）；內容 50ml＋50ml＋粉色提亮 20ml＋3ml×2。限定組",
+        specs=("[限定組] 50ml＋50ml（＋粉色防曬 共 26ml）",),
+        price_krw=33900,
+        weight_g=250,
+        weight_source="估算：備用重量表「防曬乳 50ml」100g × 2，加贈品 26ml 約 50g",
+    ),
+    SeedProduct(
+        name="peripera 柔霧光澤唇釉（페리페라 무드 글로이 틴트）",
+        brand="peripera",
+        platform="Olive Young",
+        category="韓國美妝／唇彩",
+        shipping_class=ShippingClass.BEAUTY,
+        source_url=f"{_OY}A000001003175",
+        image_url=f"{_OY_IMG}A00000100317506ko.jpg?l=ko",
+        note="官網每個色號都是 ₩9,300（原價 ₩13,000）；共 32 色，這裡只收錄 3 個。"
+        "02 獎項組是預購，12/11 起陸續出貨；本品淨重 4g",
+        specs=(
+            "[單品] 01 딸기기니",
+            "[Olive Young 獨家/單品] 04 저쩔복숭아",
+            "[+霜狀腮紅/獎項組] 02 쩡신차렷（預購）",
+        ),
+        price_krw=9300,
+        weight_item=("美妝", "唇膏／唇釉"),
+    ),
+    SeedProduct(
+        name="CARGOBROS 復古 Logo 大學T 海軍藍（[기모선택] 빈티지 어센틱 로고 맨투맨 (네이비)）",
+        brand="CARGOBROS FOR WOMAN",
+        platform="MUSINSA",
+        category="韓國服飾／大學T",
+        shipping_class=ShippingClass.APPAREL,
+        source_url="https://www.musinsa.com/products/7725992",
+        image_url=f"{_MSS_IMG}20261106/7725992/7725992_17960086753556_500.jpg",
+        note="官網售價 ₩32,400（原價 ₩54,000）；套用優惠券後 ₩25,920，需確認使用條件，"
+        "不可直接當採購價。尺寸共 8 種，這裡只收錄 4 種；기모＝刷毛",
+        specs=("M", "L", "M(기모)", "L(기모)"),
+        price_krw=32400,
+        weight_item=("服飾", "帽 T／衛衣"),
+    ),
+    SeedProduct(
+        name="DIMITRI BLACK 中量羽絨外套"
+        "（[10주년기획] © 모두의 Comfortemp® 미드웨이트 패딩_5 COLOR）",
+        brand="DIMITRI BLACK",
+        platform="MUSINSA",
+        category="韓國服飾／外套",
+        shipping_class=ShippingClass.APPAREL,
+        source_url="https://www.musinsa.com/products/7108774",
+        image_url=f"{_MSS_IMG}20260819/7108774/7108774_17950559711884_500.jpg",
+        note="官網售價 ₩89,990（原價 ₩133,400）；5 色 × 多種尺寸，這裡只收錄 4 種組合",
+        specs=("그레이 / 1 (M)", "그레이 / 2 (L)", "세이지 그린 / 1 (M)", "로얄 블루 / 2 (L)"),
+        price_krw=89990,
+        weight_item=("服飾", "厚外套"),
+    ),
+]
 
 FAKE_PROOF = "seed/fake-transfer-receipt.png"  # 假的截圖路徑，Demo 不放真實帳號
 
@@ -218,6 +342,7 @@ def _products(db: Session, seller: User) -> list[list[int]]:
             source_url=url,
             checked_at=SYSTEM1_CHECKED_AT,
             note=note,
+            image_url=SYSTEM1_IMAGE_URLS[index],
             variants=[
                 VariantInput(
                     spec=spec,
@@ -229,7 +354,42 @@ def _products(db: Session, seller: User) -> list[list[int]]:
             ],
         )
         variant_ids.append([v.id for v in product.variants])
+    for item in NEW_PRODUCTS:
+        product_service.create_product(
+            db,
+            seller,
+            name=item.name,
+            brand=item.brand,
+            platform=item.platform,
+            category=item.category,
+            shipping_class=item.shipping_class,
+            source_url=item.source_url,
+            checked_at=NEW_PRODUCTS_CHECKED_AT,
+            note=item.note,
+            image_url=item.image_url,
+            variants=[
+                VariantInput(
+                    spec=spec,
+                    price_krw=item.price_krw,
+                    weight_estimate_id=estimates[item.weight_item] if item.weight_item else None,
+                    weight_g=item.weight_g,
+                    weight_type=WeightType.ESTIMATED,
+                    weight_source=item.weight_source,
+                    price_verified=True,
+                )
+                for spec in item.specs
+            ],
+        )
     return variant_ids
+
+
+def _delist(db: Session, seller: User, product_ids: list[int]) -> None:
+    """建好既有訂單後才下架，示範已成立的訂單不受影響。"""
+    for index, reason in DELISTED_SYSTEM1.items():
+        product = product_service.get_product(db, product_ids[index])
+        product_service.update_product(
+            db, seller, product.id, listed=False, note=f"{product.note}。{reason}"
+        )
 
 
 def _orders(db: Session, seller: User, customers: list[User], v: list[list[int]]) -> None:
@@ -303,6 +463,8 @@ def seed_if_empty(db: Session) -> bool:
     seller, customers = _base_data(db)
     variant_ids = _products(db, seller)
     _orders(db, seller, customers, variant_ids)
+    product_ids = [db.get(ProductVariant, ids[0]).product_id for ids in variant_ids]  # type: ignore[union-attr]
+    _delist(db, seller, product_ids)
     return True
 
 

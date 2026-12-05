@@ -113,6 +113,8 @@ class Settings(BaseSettings):
     # ── System 2：上傳檔案（匯款截圖）。資料夾不進 git，只有本人與管理者看得到 ──
     system2_upload_dir: Path = BACKEND_DIR / "data" / "uploads"
     payment_proof_max_mb: int = 5
+    # 管理者上傳的商品圖片（商品牆顯示，登入者都看得到）
+    product_image_max_mb: int = 5
 
     # ── System 2：速率限制（每分鐘請求次數）。有登入依使用者計算，沒登入依 IP ──
     rate_limit_per_minute: int = 120

@@ -165,7 +165,7 @@ export default function PaymentProofForm({
         className="press flex min-h-11 cursor-pointer items-center justify-center gap-2 self-end rounded-md bg-primary px-5 font-medium text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
       >
         {submitting ? (
-          <LoaderCircle size={18} strokeWidth={1.75} aria-hidden className="animate-spin motion-reduce:animate-none" />
+          <LoaderCircle animated={false} size={18} strokeWidth={1.75} aria-hidden className="animate-spin motion-reduce:animate-none" />
         ) : (
           <Upload size={18} strokeWidth={1.75} aria-hidden />
         )}

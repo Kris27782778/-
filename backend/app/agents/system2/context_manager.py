@@ -105,7 +105,12 @@ class ContextManager:
         out = []
         for line in lines:
             v = variants.get(line.variant_id)
-            name = f"{v.product.brand} {v.product.name}（{v.spec}）" if v else "（已下架的規格）"
+            if v is None:
+                name = "（已刪除的規格）"
+            else:
+                name = f"{v.product.brand} {v.product.name}（{v.spec}）"
+                if not v.product.listed:
+                    name += "【已下架，不能下單，請顧客移除】"
             out.append(f"- variant_id {line.variant_id}：{name} x{line.qty}")
         return "\n".join(out)
 

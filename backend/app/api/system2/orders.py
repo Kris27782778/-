@@ -22,7 +22,7 @@ from app.schemas.system2.domain import (
     SellerOrderOut,
 )
 from app.schemas.system2.enums import OrderStatus, PaymentStatus, Role
-from app.services.system2 import order_service, payment_service
+from app.services.system2 import cart_service, order_service, payment_service
 from app.services.system2.errors import ValidationFailed
 from app.services.system2.pricing_service import LineInput
 
@@ -43,6 +43,7 @@ def my_orders(user: CurrentUser, db: DbSession) -> list[CustomerOrderOut]:
 def confirm(order_id: int, user: CurrentUser, db: DbSession) -> CustomerOrderOut:
     """顧客按確認卡的「確認下單」：草稿 → 待審核。"""
     order = order_service.confirm_order(db, user, order_id)
+    cart_service.clear_after_confirm(db, user, order_id)  # 送出後清空這張草稿的購物車
     return presenters.customer_order(db, user, order)
 
 

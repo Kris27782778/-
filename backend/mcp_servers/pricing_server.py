@@ -6,6 +6,7 @@
 - C6：算錯訂金或漏掉運費 → calculate_payment 由程式算訂金、尾款、賣貨便運費、貨到付款。
 - C10：AI 編造付款方式與銀行帳號 → get_payment_info 只回傳後台設定的付款資訊。
 - C5：給顧客的報價卡（QuoteCard）格式裡沒有除數、成本、毛利；只有管理者拿得到 SellerQuoteCard。
+- 下架的商品不開放代購：顧客報價時用 product_service.require_listed 擋下（管理者試算不擋）。
 
 啟動：python -m mcp_servers.pricing_server
 """
@@ -18,7 +19,13 @@ from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
 from app.schemas.system2.enums import QuoteStatus
-from app.services.system2 import fx_service, payment_service, permission_service, pricing_service
+from app.services.system2 import (
+    fx_service,
+    payment_service,
+    permission_service,
+    pricing_service,
+    product_service,
+)
 from app.services.system2.errors import ValidationFailed
 from app.services.system2.permission_service import Action
 from app.services.system2.pricing_service import LineInput
@@ -87,6 +94,8 @@ def build_server(deps: ToolDeps | None = None) -> MCPServer:
                     "weight_is_estimated": calc.weight_is_estimated,
                 }
 
+            if not permission_service.check(scope.actor, Action.MANAGE_PRODUCTS).allowed:
+                product_service.require_listed(scope.db, [line.variant_id for line in lines])
             quote, _calc = pricing_service.create_quote(scope.db, scope.actor, lines)
             result: dict[str, Any] = {
                 "status": str(quote.status),
