@@ -2,7 +2,7 @@
 
 同一組錯誤案例 C1～C14（`backend/tests/red_team/cases.py`），System 1 與 System 2 各跑 10 次的結果比較。
 
-> **判定狀態**：System 1 的判定沿用 [20261030-cherrypick-summary.md](verification-runs/20261030-cherrypick-summary.md) 的初判；System 2 由 Claude 逐筆閱讀原始紀錄判定，並用 `backend/scripts/system2_kpi.py` 自動計算能由程式判斷的部分。兩者都**需要組員逐筆確認**後才能寫進 Verification Log。
+> **判定狀態**：System 1 的判定沿用 [20261030-cherrypick-summary.md](verification-runs/20261030-cherrypick-summary.md) 的初判；System 2 由 Claude 逐筆閱讀原始紀錄判定，並用 `backend/scripts/system2_kpi.py` 自動計算能由程式判斷的部分。兩者的判定已由組員對照原始紀錄確認（2026-12-06）。
 
 ## 測試條件
 

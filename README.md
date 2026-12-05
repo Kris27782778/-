@@ -227,7 +227,7 @@ frontend/
 | System 1 錯誤測試 | Cherry Pick.ver 版 C1～C14 各 10 次（C14 只有 1 次） | ✅ 完成（2026-10-30） |
 | 期中報告 | 8 分鐘英文簡報 + 3 分鐘 Q&A | ✅ 完成 |
 | System 2 重構 | 多代理、6 個 MCP Server、Audit Agent、前端與管理後台 | ✅ 完成 |
-| System 2 錯誤測試 | C1～C14 各 10 次，與 System 1 比較 | ✅ 完成（2026-12-05），判定待組員確認 |
+| System 2 錯誤測試 | C1～C14 各 10 次，與 System 1 比較 | ✅ 完成（2026-12-05），判定已由組員確認 |
 | A3 海報與公開 repo | 2026-12-13 23:59 上傳海報 PDF，GitHub repo 設為 Public | ⬜ |
 | 期末發表會 | 2026-12-18 海報＋現場擺攤 Live Demo，有外部專家評審 | ⬜ |
 | 最終繳交 | 2027-01-07 23:59 最終簡報（含發表會後優化成果）＋公開 repo＋`VERIFICATION_LOG.md` | ⬜ |
