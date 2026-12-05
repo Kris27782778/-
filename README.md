@@ -89,6 +89,7 @@ macOS／Linux 請把 `.venv/Scripts/python` 換成 `.venv/bin/python`。
 .venv/Scripts/python -m pytest          # 單元測試（不會呼叫 Groq）
 .venv/Scripts/python -m ruff check .    # 程式碼檢查
 .venv/Scripts/python scripts/run_red_team.py C1 C2 -n 5   # 指定錯誤案例各跑 5 次（會呼叫 Groq）
+.venv/Scripts/python scripts/run_red_team.py --system 2 -n 10  # System 2 各跑 10 次（會呼叫 ATP，自己在 8201～8206 啟動 MCP Server）
 ```
 
 錯誤案例（C1～C14）定義在 `backend/tests/red_team/cases.py`，結果會存到 `docs/verification-runs/`，再人工判定並整理到 Verification Log。題材調整前的 F1～F9 程式保留在 git tag `system1-kpop-baseline`。前端在 `frontend/` 執行 `npx eslint .` 檢查。
