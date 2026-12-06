@@ -56,3 +56,10 @@ class PriceChanged(BusinessError):
 
     http_status = 409
     code = "price_changed"
+
+
+class BelowCost(BusinessError):
+    """自訂售價低於成本（毛利為負）。管理者要再確認一次（allow_below_cost）才能存。"""
+
+    http_status = 409
+    code = "below_cost"
