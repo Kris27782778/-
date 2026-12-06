@@ -1,4 +1,4 @@
-"""登入、取得目前使用者、登出，以及 Demo 用的快速登入（DEMO_QUICK_LOGIN 開啟才有）。"""
+"""登入、顧客註冊、取得目前使用者、登出，以及 Demo 用的快速登入（DEMO_QUICK_LOGIN 開啟才有）。"""
 
 from fastapi import APIRouter, Request, Response, status
 from sqlalchemy import select
@@ -8,7 +8,14 @@ from app.core.config import Settings
 from app.core.passwords import hash_password, verify_password
 from app.core.security import COOKIE_NAME, create_token
 from app.models.system2 import User
-from app.schemas.system2.domain import DemoAccountOut, DemoLoginRequest, LoginRequest, MeOut
+from app.schemas.system2.domain import (
+    DemoAccountOut,
+    DemoLoginRequest,
+    LoginRequest,
+    MeOut,
+    RegisterRequest,
+)
+from app.services.system2 import user_service
 from app.services.system2.errors import NotFound
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -30,6 +37,21 @@ def login(
         # 不告訴對方是帳號錯還是密碼錯
         raise NotAuthenticated("帳號或密碼錯誤")
 
+    _start_session(user, request, response, settings)
+    return user
+
+
+@router.post("/register", response_model=MeOut, status_code=status.HTTP_201_CREATED)
+def register(
+    body: RegisterRequest,
+    request: Request,
+    response: Response,
+    db: DbSession,
+    settings: AppSettings,
+) -> User:
+    """顧客註冊，成功直接登入。一律是顧客角色（docs/09 第 2.4 節）。"""
+    request.app.state.rate_limiter.check_register(request)
+    user = user_service.register_customer(db, body.username, body.name, body.password)
     _start_session(user, request, response, settings)
     return user
 

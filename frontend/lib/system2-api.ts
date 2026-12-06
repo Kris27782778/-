@@ -61,6 +61,9 @@ export const api2 = {
   // Demo 快速登入：後端沒開 DEMO_QUICK_LOGIN 時回 404，登入頁就不顯示快速登入
   demoAccounts: () => request<DemoAccount[]>("/api/auth/demo-accounts"),
   demoLogin: (username: string) => post<Me>("/api/auth/demo-login", { username }),
+  // 顧客註冊，成功後後端直接設好登入 cookie；角色一律是顧客
+  register: (username: string, name: string, password: string) =>
+    post<Me>("/api/auth/register", { username, name, password }),
   me: () => request<Me>("/api/auth/me"),
   logout: () => post<void>("/api/auth/logout"),
 };

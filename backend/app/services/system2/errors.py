@@ -63,3 +63,10 @@ class BelowCost(BusinessError):
 
     http_status = 409
     code = "below_cost"
+
+
+class AlreadyExists(BusinessError):
+    """要建立的資料已經存在，例如註冊的帳號有人用了。"""
+
+    http_status = 409
+    code = "already_exists"

@@ -50,6 +50,21 @@ class LoginRequest(_Request):
     password: str = Field(min_length=1, max_length=200)
 
 
+class RegisterRequest(_Request):
+    """顧客註冊（docs/09 第 2.4 節）。不收角色（多的欄位一律 422）、不收電話。"""
+
+    username: str = Field(pattern=r"^[A-Za-z0-9]{4,30}$")  # 英數字 4～30 字
+    name: str = Field(min_length=1, max_length=50)
+    password: str = Field(min_length=8, max_length=200)
+
+    @model_validator(mode="after")
+    def _name_not_blank(self) -> "RegisterRequest":
+        self.name = self.name.strip()
+        if not self.name:
+            raise ValueError("名稱不能空白")
+        return self
+
+
 class MeOut(_Response):
     id: int
     name: str

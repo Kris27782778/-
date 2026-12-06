@@ -66,6 +66,12 @@ class RateLimiter:
         if wait is not None:
             raise RateLimited("登入嘗試次數太多，請稍後再試", retry_after=wait)
 
+    def check_register(self, request: Request) -> None:
+        limit = self._settings.register_rate_limit_per_minute
+        wait = self.hit(f"register:{client_ip(request)}", limit)
+        if wait is not None:
+            raise RateLimited("註冊次數太多，請稍後再試", retry_after=wait)
+
 
 def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"

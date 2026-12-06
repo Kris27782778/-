@@ -325,3 +325,73 @@ def test_system1_cors_unchanged():
     res = client.get("/api/health", headers={"Origin": "http://localhost:3000"})
 
     assert "access-control-allow-credentials" not in res.headers
+
+
+# ─────────────────────────── 顧客註冊（docs/09 第 2.4 節） ───────────────────────────
+
+
+def _register(client: TestClient, **overrides):
+    body = {"username": "newcustomer", "name": "新顧客", "password": "password123"} | overrides
+    return client.post("/api/auth/register", json=body)
+
+
+def test_register_creates_customer_and_logs_in(client):
+    res = _register(client)
+
+    assert res.status_code == 201
+    assert res.json()["name"] == "新顧客"
+    assert res.json()["role"] == "customer"
+    assert f"{COOKIE_NAME}=" in res.headers["set-cookie"]
+    # 註冊完直接是登入狀態，之後也能用密碼登入
+    assert client.get("/api/auth/me").json()["id"] == res.json()["id"]
+    client.post("/api/auth/logout")
+    assert _login(client, "newcustomer", "password123").status_code == 200
+
+
+def test_register_cannot_choose_role_or_send_phone(client):
+    # 多的欄位一律拒絕：不能註冊成管理者，也不收電話（憲法第三條第 1、5 款）
+    assert _register(client, role="seller").status_code == 422
+    assert _register(client, phone="0912345678").status_code == 422
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"username": "abc"},  # 太短
+        {"username": "a" * 31},  # 太長
+        {"username": "王小安帳號"},  # 不是英數字
+        {"username": "new user"},
+        {"name": ""},
+        {"name": "   "},
+        {"name": "名" * 51},
+        {"password": "short7c"},  # 少於 8 字
+    ],
+)
+def test_register_rejects_invalid_input(client, overrides):
+    res = _register(client, **overrides)
+
+    assert res.status_code == 422
+    assert "set-cookie" not in res.headers
+
+
+@pytest.mark.parametrize("username", ["customer1", "CUSTOMER1", "Admin"])
+def test_register_rejects_taken_username_with_fixed_message(client, username):
+    res = _register(client, username=username)
+
+    assert res.status_code == 409
+    assert res.json() == {"code": "already_exists", "message": "這個帳號已經有人使用，請換一個"}
+    assert "set-cookie" not in res.headers
+
+
+def test_register_is_rate_limited_per_ip(make_client):
+    client = make_client(register_rate_limit_per_minute=2)
+    assert _register(client, username="first01").status_code == 201
+    client.post("/api/auth/logout")
+    assert _register(client, username="second02").status_code == 201
+    client.post("/api/auth/logout")
+
+    res = _register(client, username="third003")
+
+    assert res.status_code == 429
+    assert res.json()["code"] == "rate_limited"
+    assert "Retry-After" in res.headers

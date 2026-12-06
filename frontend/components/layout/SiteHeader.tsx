@@ -141,7 +141,8 @@ export default function SiteHeader() {
               </>
             ) : (
               user === null &&
-              pathname !== "/login" && (
+              pathname !== "/login" &&
+              pathname !== "/register" && (
                 <Link
                   href="/login"
                   className="press flex min-h-11 items-center rounded-md px-3 font-medium text-primary hover:bg-primary-soft"
