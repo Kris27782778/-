@@ -27,9 +27,10 @@ def test_customer_agents_have_no_state_changing_tools() -> None:
         assert not tools & CUSTOMER_FORBIDDEN_TOOLS, agent
 
 
-def test_no_agent_can_update_status() -> None:
-    """憲法第一條第 2 款：改訂單狀態要管理者在介面上按，不交給 LLM。"""
-    assert all("update_status" not in tools for tools in AGENT_TOOLS.values())
+def test_no_agent_can_update_logistics() -> None:
+    """憲法第一條第 2 款：改訂單、物流狀態要管理者在介面上按，不交給 LLM。"""
+    assert all("update_logistics" not in tools for tools in AGENT_TOOLS.values())
+    assert all("complete_order" not in tools for tools in AGENT_TOOLS.values())
 
 
 def test_rules_agent_cannot_see_orders() -> None:
@@ -74,8 +75,8 @@ async def test_call_tool_not_in_whitelist_is_refused(env: McpEnv) -> None:
     with pytest.raises(ToolNotAllowed):
         await env.toolbox().call_tool(
             AgentName.QUERY,
-            "update_status",
-            {"order_id": 1, "to_status": "arrived"},
+            "update_logistics",
+            {"order_id": 1, "to_status": "picked_up"},
             actor=env.an,
         )
 

@@ -157,9 +157,13 @@ def test_seller_lists_all_orders_with_internal_cost(api):
     assert rows[a.id]["customer_name"] == "王小安"
     assert rows[a.id]["quote"]["type"] == "seller_quote"
     assert rows[a.id]["quote"]["cost_twd"] > 0
-    assert rows[a.id]["allowed_transitions"] == ["accepted", "rejected", "cancelled"]
+    assert rows[a.id]["allowed_transitions"] == ["rejected", "confirmed", "cancelled"]
+    assert rows[a.id]["allowed_logistics"] == []  # 還沒成立，不能更新物流
     # 已接單但還沒付訂金：可以取消，不能開始採購
     assert rows[b.id]["allowed_transitions"] == ["cancelled"]
+    assert rows[b.id]["allowed_logistics"] == []
+    assert rows[b.id]["source"] == "website"
+    assert (rows[b.id]["status_label"], rows[b.id]["payment_label"]) == ("已成立", "未付款")
     assert rows[b.id]["quote"]["status"] == "locked"
 
 
@@ -167,7 +171,7 @@ def test_seller_filters_by_status(api):
     api.pending()
     accepted = api.accepted()
 
-    res = api.client("admin").get("/api/orders", params={"status": "accepted"})
+    res = api.client("admin").get("/api/orders", params={"status": "confirmed"})
 
     assert [o["id"] for o in res.json()] == [accepted.id]
 
@@ -210,7 +214,7 @@ def test_accept_locks_price_and_notifies_customer(api):
 
     assert res.status_code == 200
     body = res.json()
-    assert body["status"] == "accepted"
+    assert body["status"] == "confirmed"
     assert body["quote"]["status"] == "locked"
     notes = api.client("customer1").get("/api/notifications/me").json()
     assert any("已接單" in n["message"] for n in notes["items"])
@@ -288,10 +292,12 @@ def test_customer_cannot_review(api):
 # ─────────────────────────── 管理者：物流與尾款 ───────────────────────────
 
 
-def test_cannot_skip_steps(api):
+def test_logistics_needs_confirmed_order(api):
     order = api.pending()
 
-    res = api.client("admin").patch(f"/api/orders/{order.id}/status", json={"to_status": "arrived"})
+    res = api.client("admin").patch(
+        f"/api/orders/{order.id}/logistics", json={"to_status": "purchased"}
+    )
 
     assert res.status_code == 409
     assert res.json()["code"] == "invalid_transition"
@@ -300,49 +306,91 @@ def test_cannot_skip_steps(api):
 def test_cannot_start_purchase_before_deposit(api):
     order = api.accepted()
 
-    res = api.client("admin").patch(f"/api/orders/{order.id}/status", json={"to_status": "ordered"})
+    res = api.client("admin").patch(
+        f"/api/orders/{order.id}/logistics", json={"to_status": "purchased"}
+    )
 
     assert res.status_code == 409
     assert "還沒付訂金" in res.json()["message"]
 
 
-def test_full_logistics_then_balance(api):
+def test_customer_cannot_update_logistics(api):
+    order = api.deposit_paid()
+
+    res = api.client("customer1").patch(
+        f"/api/orders/{order.id}/logistics", json={"to_status": "purchased"}
+    )
+
+    assert res.status_code == 403
+
+
+def test_full_logistics_then_balance_then_complete(api):
     order = api.deposit_paid()
     client = api.client("admin")
+    first = client.get("/api/orders").json()[0]
+    assert first["allowed_logistics"][0] == "purchased" and len(first["allowed_logistics"]) == 9
 
-    for step in ("ordered", "kr_received", "awaiting_consolidation", "shipped_tw", "arrived"):
-        res = client.patch(f"/api/orders/{order.id}/status", json={"to_status": step})
-        assert res.status_code == 200, res.text
-        assert res.json()["status"] == step
+    res = client.patch(f"/api/orders/{order.id}/logistics", json={"to_status": "purchased"})
+    assert res.status_code == 200, res.text
+    assert (res.json()["status"], res.json()["logistics_status"]) == ("processing", "purchased")
+    assert "purchased" not in res.json()["allowed_logistics"]  # 不能倒退或停在原地
 
-    assert res.json()["can_record_balance"] is True
-    assert [h["to_status"] for h in res.json()["history"]][-1] == "arrived"
+    res = client.patch(f"/api/orders/{order.id}/logistics", json={"to_status": "at_store"})
+    body = res.json()
+    assert body["logistics_label"] == "已到取貨門市"
+    assert body["payment_status"] == "balance_pending"
+    assert body["can_record_balance"] is True and body["can_complete"] is False
+    assert [(h["kind"], h["to_status"]) for h in body["history"]][-2:] == [
+        ("logistics", "at_store"),
+        ("payment", "balance_pending"),
+    ]
 
     paid = client.post(f"/api/orders/{order.id}/payments", json={"note": "賣貨便已撥款"})
     assert paid.status_code == 200
     assert paid.json()["payment_status"] == "paid"
     assert paid.json()["can_record_balance"] is False
+    assert client.post(f"/api/orders/{order.id}/payments").status_code == 409
 
-    again = client.post(f"/api/orders/{order.id}/payments")
-    assert again.status_code == 409
+    # 還沒取貨不能完成
+    early = client.post(f"/api/orders/{order.id}/complete")
+    assert early.status_code == 409 and "還沒取貨" in early.json()["message"]
+    client.patch(f"/api/orders/{order.id}/logistics", json={"to_status": "picked_up"})
+    done = client.post(f"/api/orders/{order.id}/complete", json={"note": "結案"})
+    assert done.status_code == 200, done.text
+    assert done.json()["status"] == "completed"
+    assert done.json()["allowed_logistics"] == [] and done.json()["can_complete"] is False
 
 
-def test_balance_before_arrival_is_409(api):
+def test_balance_before_store_arrival_is_409(api):
     order = api.deposit_paid()
 
     res = api.client("admin").post(f"/api/orders/{order.id}/payments")
 
     assert res.status_code == 409
-    assert res.json()["message"] == "訂單到貨後才能登記尾款"
+    assert "取貨" in res.json()["message"]
+
+
+def test_old_status_route_maps_to_logistics(api):
+    order = api.deposit_paid()
+    client = api.client("admin")
+
+    res = client.patch(f"/api/orders/{order.id}/status", json={"to_status": "ordered"})
+
+    assert res.status_code == 200, res.text
+    assert res.headers["Deprecation"] == "true"
+    assert res.json()["logistics_status"] == "purchased"
+    res = client.patch(f"/api/orders/{order.id}/status", json={"to_status": "arrived"})
+    assert res.json()["logistics_status"] == "arrived_tw"
 
 
 def test_status_update_rejects_unknown_status(api):
-    order = api.accepted()
+    order = api.deposit_paid()
+    client = api.client("admin")
 
-    res = api.client("admin").patch(
-        f"/api/orders/{order.id}/status", json={"to_status": "teleported"}
-    )
-
+    for bad in ("teleported", "cancelled"):
+        res = client.patch(f"/api/orders/{order.id}/status", json={"to_status": bad})
+        assert res.status_code == 422
+    res = client.patch(f"/api/orders/{order.id}/logistics", json={"to_status": "teleported"})
     assert res.status_code == 422
 
 

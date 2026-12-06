@@ -63,7 +63,7 @@ TOOL_SERVER: dict[str, str] = {
     "create_draft_order": "order",
     "get_my_orders": "order",
     "list_orders": "order",
-    "update_status": "order",
+    "update_logistics": "order",
     "search_rules": "rules",
     "verify_quote": "verify",
     "check_permission": "verify",
@@ -74,7 +74,7 @@ TOOL_SERVER: dict[str, str] = {
 # parse_url 只解析網址字串、查資料庫，不連到外部網站
 _PRODUCT_READ = frozenset({"search_products", "get_variants", "check_variant", "parse_url"})
 
-# 工具白名單。update_status 是管理者工具，但憲法第一條第 2 款規定改訂單狀態要由管理者在
+# 工具白名單。update_logistics 是管理者工具，但憲法第一條第 2 款規定改訂單狀態要由管理者在
 # 介面上確認、不能由 LLM 寫入，所以目前不給任何 Agent；後台按鈕走 REST API。
 AGENT_TOOLS: dict[AgentName, frozenset[str]] = {
     # get_my_orders：顧客常一句話同時問價錢和自己的訂單（C12）；只讀、只回本人的訂單
@@ -114,7 +114,7 @@ SELLER_ONLY_AGENTS = frozenset({AgentName.ADMIN})
 # 顧客對話會用到的 Agent 絕對不能有的工具（測試會檢查）
 CUSTOMER_FORBIDDEN_TOOLS = frozenset(
     {
-        "update_status",
+        "update_logistics",
         "list_orders",
         "get_divisor_history",
         "admin_quote_create",

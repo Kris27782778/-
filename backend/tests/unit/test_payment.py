@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.schemas.system2.enums import OrderStatus, PaymentStatus, ProofStatus
+from app.schemas.system2.enums import LogisticsStatus, OrderStatus, PaymentStatus, ProofStatus
 from app.services.system2 import order_service, payment_service
 from app.services.system2.errors import InvalidTransition, PermissionDenied, ValidationFailed
 
@@ -93,17 +93,18 @@ def test_proof_visible_only_to_owner_and_seller(world):
         payment_service.get_proof(world.db, world.ming, proof.id)
 
 
-def test_balance_only_after_arrival(world):
+def test_balance_only_after_store_arrival(world):
     order = world.deposit_paid()
-    with pytest.raises(InvalidTransition, match="到貨後"):
+    with pytest.raises(InvalidTransition, match="取貨"):
         payment_service.record_balance(world.db, world.seller, order.id)
-    for status in order_service.LOGISTICS_FLOW[1:]:
-        order_service.update_status(world.db, world.seller, order.id, status)
+    order_service.update_logistics(world.db, world.seller, order.id, LogisticsStatus.AT_STORE)
     record = payment_service.record_balance(world.db, world.seller, order.id)
     assert record.amount_twd == 533
     with pytest.raises(InvalidTransition, match="登記過"):
         payment_service.record_balance(world.db, world.seller, order.id)
-    assert order_service.load_order(world.db, order.id).status == OrderStatus.ARRIVED
+    order = order_service.load_order(world.db, order.id)
+    assert order.status == OrderStatus.PROCESSING  # 付清了，但還沒取貨，不算完成
+    assert order.payment_status == PaymentStatus.PAID
 
 
 def test_payment_info_comes_from_settings(world):

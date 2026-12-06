@@ -42,7 +42,7 @@ from app.models.system2 import (
     User,
     WeightEstimate,
 )
-from app.schemas.system2.enums import OrderStatus, Role, ShippingClass, WeightType
+from app.schemas.system2.enums import LogisticsStatus, Role, ShippingClass, WeightType
 from app.seed import PRODUCTS as SYSTEM1_PRODUCTS
 from app.services.system2 import (
     order_service,
@@ -421,9 +421,10 @@ def _orders(db: Session, seller: User, customers: list[User], v: list[list[int]]
         payment_service.approve_proof(db, seller, proof.id)
         return order_id
 
-    def advance(order_id: int, until: OrderStatus) -> None:
+    def advance(order_id: int, until: LogisticsStatus) -> None:
+        # 一步一步走，狀態紀錄與通知都和實際操作一樣
         for status in order_service.LOGISTICS_FLOW[1:]:
-            order_service.update_status(db, seller, order_id, status)
+            order_service.update_logistics(db, seller, order_id, status)
             if status == until:
                 return
 
@@ -440,10 +441,10 @@ def _orders(db: Session, seller: User, customers: list[User], v: list[list[int]]
         account_last5="67890",
         file_path=FAKE_PROOF,
     )
-    advance(deposit_paid(ming, (0, 1, 1)), OrderStatus.KR_RECEIVED)
-    # 林美美：已寄往台灣、已到貨待登記尾款、被退回待重新確認
-    advance(deposit_paid(mei, (2, 0, 2)), OrderStatus.SHIPPED_TW)
-    advance(deposit_paid(mei, (3, 1, 1)), OrderStatus.ARRIVED)
+    advance(deposit_paid(ming, (0, 1, 1)), LogisticsStatus.KR_RECEIVED)
+    # 林美美：已寄往台灣、已到取貨門市待登記尾款、被退回待重新確認
+    advance(deposit_paid(mei, (2, 0, 2)), LogisticsStatus.SHIPPED_TW)
+    advance(deposit_paid(mei, (3, 1, 1)), LogisticsStatus.AT_STORE)
     rejected = draft(mei, (1, 0, 1))
     order_service.reject_order(db, seller, rejected, "外套 Black 目前缺貨，請確認是否等補貨或取消")
 

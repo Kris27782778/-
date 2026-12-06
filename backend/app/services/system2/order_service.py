@@ -1,17 +1,24 @@
 """訂單狀態流程（System 2）。System 1 的 app/services/order_service.py 刻意不加防護，不修改。
 
-    draft → pending_review → accepted → ordered → kr_received
-          → awaiting_consolidation → shipped_tw → arrived
-    分支：pending_review → rejected → pending_review（顧客看過修正後的內容重新確認）
-          draft / pending_review / rejected / accepted → cancelled
+2026-12-06 起訂單、付款、物流三種狀態分開（docs/09-assisted-order-status-plan.md 第 3 節）：
 
-規則（2026-12-01 與 A 負責人確認）：
-- 只能照順序一步一步走，跳關或倒退一律拒絕；每次變更記錄是誰、何時改的，並通知顧客。
+    訂單：draft → pending_review → confirmed → processing → completed
+          分支：pending_review → rejected → pending_review（顧客看過修正後的內容重新確認）
+                draft / pending_review / rejected / confirmed → cancelled
+    物流：not_purchased → purchased → kr_received → awaiting_consolidation → shipped_tw
+          → arrived_tw → packing → shipped_711 → at_store → picked_up
+    付款：unpaid → deposit_pending → deposit_paid → balance_pending → paid（見 payment_service）
+
+規則（2026-12-01 與 A 負責人確認，2026-12-06 拆分狀態）：
+- 訂單狀態不能跳關或倒退；物流只能往後，可以一次跳過幾步，跳過的每一步都記錄。
+- 每次變更記錄是誰、何時改的（order_status_history 的 kind 區分三種狀態），並通知顧客。
 - 接單就是鎖價：用當日除數與這筆的毛利率重算，產生 locked 報價。重算金額和顧客確認的
   不同時不能接單，只能退回，顧客不會在沒看過的情況下被改價。
 - 退回必填原因；可同時修改品項與毛利率，系統依最新商品資料重算預估價。
 - 已接單但還沒付訂金（也沒有待核對的匯款證明）時，顧客本人或管理者可以取消。
-- 未付訂金（含待核對）不能進入 ordered（開始採購）。
+- 未付訂金（含待核對）不能開始採購：物流離開「尚未採購」時訂單自動變成處理中。
+- 7-ELEVEN 寄出後付款變成「尾款待收」；取貨不等於付清，要管理者登記尾款入帳。
+- 只有已取貨＋已付清，管理者才能標記完成。
 """
 
 from collections.abc import Iterable
@@ -39,7 +46,14 @@ from app.schemas.system2.cards import (
     OrderStatusCard,
     StatusHistoryEntry,
 )
-from app.schemas.system2.enums import OrderStatus, PaymentKind, PaymentStatus, ProofStatus
+from app.schemas.system2.enums import (
+    HistoryKind,
+    LogisticsStatus,
+    OrderStatus,
+    PaymentKind,
+    PaymentStatus,
+    ProofStatus,
+)
 from app.services.system2 import (
     fx_service,
     notification_service,
@@ -57,41 +71,71 @@ from app.services.system2.pricing_service import LineInput, Payment, QuoteCalcul
 
 S = OrderStatus
 
-# 物流段的順序：只能往下一步
-LOGISTICS_FLOW: tuple[OrderStatus, ...] = (
-    S.ACCEPTED,
-    S.ORDERED,
-    S.KR_RECEIVED,
-    S.AWAITING_CONSOLIDATION,
-    S.SHIPPED_TW,
-    S.ARRIVED,
-)
+L = LogisticsStatus
+P = PaymentStatus
 
 TRANSITIONS: dict[OrderStatus, frozenset[OrderStatus]] = {
     S.DRAFT: frozenset({S.PENDING_REVIEW, S.CANCELLED}),
-    S.PENDING_REVIEW: frozenset({S.ACCEPTED, S.REJECTED, S.CANCELLED}),
+    S.PENDING_REVIEW: frozenset({S.CONFIRMED, S.REJECTED, S.CANCELLED}),
     S.REJECTED: frozenset({S.PENDING_REVIEW, S.CANCELLED}),
-    S.ACCEPTED: frozenset({S.ORDERED, S.CANCELLED}),
-    S.ORDERED: frozenset({S.KR_RECEIVED}),
-    S.KR_RECEIVED: frozenset({S.AWAITING_CONSOLIDATION}),
-    S.AWAITING_CONSOLIDATION: frozenset({S.SHIPPED_TW}),
-    S.SHIPPED_TW: frozenset({S.ARRIVED}),
-    S.ARRIVED: frozenset(),
+    S.CONFIRMED: frozenset({S.PROCESSING, S.CANCELLED}),
+    S.PROCESSING: frozenset({S.COMPLETED}),
+    S.COMPLETED: frozenset(),
     S.CANCELLED: frozenset(),
 }
 
 STATUS_LABELS: dict[OrderStatus, str] = {
     S.DRAFT: "草稿",
     S.PENDING_REVIEW: "待審核",
-    S.ACCEPTED: "已接單，待付訂金",
-    S.ORDERED: "已完成訂購",
-    S.KR_RECEIVED: "韓國端已收貨",
-    S.AWAITING_CONSOLIDATION: "等待集運",
-    S.SHIPPED_TW: "已寄往臺灣",
-    S.ARRIVED: "已到貨",
     S.REJECTED: "退回，待顧客重新確認",
+    S.CONFIRMED: "已成立",
+    S.PROCESSING: "處理中",
+    S.COMPLETED: "已完成",
     S.CANCELLED: "已取消",
 }
+
+# 物流的順序：只能往後
+LOGISTICS_FLOW: tuple[LogisticsStatus, ...] = tuple(LogisticsStatus)
+
+LOGISTICS_LABELS: dict[LogisticsStatus, str] = {
+    L.NOT_PURCHASED: "尚未採購",
+    L.PURCHASED: "已採購",
+    L.KR_RECEIVED: "韓國倉已收貨",
+    L.AWAITING_CONSOLIDATION: "等待集運",
+    L.SHIPPED_TW: "已寄往台灣",
+    L.ARRIVED_TW: "已抵達台灣",
+    L.PACKING: "打包中",
+    L.SHIPPED_711: "7-ELEVEN 已寄出",
+    L.AT_STORE: "已到取貨門市",
+    L.PICKED_UP: "已取貨",
+}
+
+PAYMENT_LABELS: dict[PaymentStatus, str] = {
+    P.UNPAID: "未付款",
+    P.DEPOSIT_PENDING: "訂金待核對",
+    P.DEPOSIT_PAID: "已付訂金",
+    P.BALANCE_PENDING: "尾款待收",
+    P.PAID: "已付清",
+    P.REFUND_PENDING: "退款中",
+    P.REFUNDED: "已退款",
+}
+
+# 可以改物流的訂單狀態
+LOGISTICS_EDITABLE = frozenset({S.CONFIRMED, S.PROCESSING})
+# 走到這一步以後就是貨到付款，付款改成尾款待收
+COD_FROM = L.SHIPPED_711
+# 這兩步之後才能登記尾款（賣貨便取貨後撥款）
+BALANCE_RECORDABLE = frozenset({L.AT_STORE, L.PICKED_UP})
+
+
+def label_of(kind: HistoryKind, value: str) -> str:
+    """狀態紀錄的顯示名稱。2026-12-06 前的舊值查不到就照原值顯示。"""
+    table: dict[Any, str] = {
+        HistoryKind.ORDER: STATUS_LABELS,
+        HistoryKind.PAYMENT: PAYMENT_LABELS,
+        HistoryKind.LOGISTICS: LOGISTICS_LABELS,
+    }[kind]
+    return table.get(value, value)
 
 
 # ─────────────────────────── 狀態檢查（純函式，verify-mcp 也用） ───────────────────────────
@@ -106,24 +150,84 @@ def has_pending_proof(order: Order) -> bool:
     return any(p.status == ProofStatus.PENDING for p in order.proofs)
 
 
+def _not_paid_reason(order: Order) -> str:
+    pending = order.payment_status == P.DEPOSIT_PENDING or has_pending_proof(order)
+    return "訂金待核對" if pending else "還沒付訂金"
+
+
 def check_transition(order: Order, to_status: OrderStatus) -> tuple[bool, str]:
-    """狀態圖加上付款條件。回傳 (是否允許, 不允許的原因)。"""
+    """訂單狀態圖加上付款、物流條件。回傳 (是否允許, 不允許的原因)。"""
     current = order.status
     if not can_transition(current, to_status):
         return (
             False,
             f"訂單目前是「{STATUS_LABELS[current]}」，不能改成「{STATUS_LABELS[to_status]}」",
         )
-    if current == S.ACCEPTED and to_status == S.ORDERED:
-        if order.payment_status != PaymentStatus.DEPOSIT_PAID:
-            reason = "訂金待核對" if has_pending_proof(order) else "還沒付訂金"
-            return False, f"{reason}，不能開始採購"
-    if current == S.ACCEPTED and to_status == S.CANCELLED:
-        if order.payment_status != PaymentStatus.UNPAID:
-            return False, "已付訂金的訂單不能取消，請聯絡管理者"
-        if has_pending_proof(order):
+    if current == S.CONFIRMED and to_status == S.PROCESSING:
+        if order.payment_status != P.DEPOSIT_PAID:
+            return False, f"{_not_paid_reason(order)}，不能開始採購"
+    if current == S.CONFIRMED and to_status == S.CANCELLED:
+        if has_pending_proof(order) or order.payment_status == P.DEPOSIT_PENDING:
             return False, "有待核對的匯款證明，請等管理者核對後再取消"
+        if order.payment_status != P.UNPAID:
+            return False, "已付訂金的訂單不能取消，請聯絡管理者"
+    if to_status == S.COMPLETED:
+        if order.logistics_status != L.PICKED_UP:
+            return False, "顧客還沒取貨，不能標記完成"
+        if order.payment_status != P.PAID:
+            return False, "尾款還沒登記入帳，不能標記完成"
     return True, ""
+
+
+def check_logistics(order: Order, to_status: LogisticsStatus) -> tuple[bool, str]:
+    """物流能不能改成 to_status：只能往後；尚未採購 → 之後的步驟要先付訂金。"""
+    if order.status not in LOGISTICS_EDITABLE:
+        return False, f"訂單是「{STATUS_LABELS[order.status]}」，不能更新物流"
+    current = order.logistics_status
+    if LOGISTICS_FLOW.index(to_status) <= LOGISTICS_FLOW.index(current):
+        return (
+            False,
+            f"物流目前是「{LOGISTICS_LABELS[current]}」，"
+            f"不能改成「{LOGISTICS_LABELS[to_status]}」（只能往後）",
+        )
+    if order.status == S.CONFIRMED and order.payment_status != P.DEPOSIT_PAID:
+        return False, f"{_not_paid_reason(order)}，不能開始採購"
+    return True, ""
+
+
+def next_logistics(order: Order) -> list[LogisticsStatus]:
+    """現在可以改成的物流狀態（後台下拉選單），由 check_logistics 決定。"""
+    return [s for s in LOGISTICS_FLOW if check_logistics(order, s)[0]]
+
+
+def _record(
+    order: Order,
+    kind: HistoryKind,
+    from_status: str | None,
+    to_status: str,
+    actor: Actor,
+    note: str = "",
+) -> None:
+    order.history.append(
+        OrderStatusHistory(
+            kind=kind,
+            from_status=from_status,
+            to_status=to_status,
+            changed_by=actor.id,
+            note=note,
+        )
+    )
+    order.updated_at = datetime.now(UTC)
+
+
+def set_payment_status(
+    order: Order, to_status: PaymentStatus, actor: Actor, note: str = ""
+) -> None:
+    """改付款狀態並記錄（payment_service 用）。條件由呼叫的地方檢查。"""
+    if order.payment_status == to_status:
+        return
+    _record(order, HistoryKind.PAYMENT, order.payment_status, to_status, actor, note)
+    order.payment_status = to_status
 
 
 def _change_status(
@@ -139,13 +243,8 @@ def _change_status(
     allowed, reason = check_transition(order, to_status)
     if not allowed:
         raise InvalidTransition(reason, order_id=order.id, to_status=str(to_status))
-    order.history.append(
-        OrderStatusHistory(
-            from_status=order.status, to_status=to_status, changed_by=actor.id, note=note
-        )
-    )
+    _record(order, HistoryKind.ORDER, order.status, to_status, actor, note)
     order.status = to_status
-    order.updated_at = datetime.now(UTC)
     if notify_kind:
         notification_service.notify(
             db, order.user_id, notify_kind, order_id=order.id, **notify_params
@@ -192,6 +291,7 @@ def list_orders(
     *,
     status: OrderStatus | None = None,
     payment_status: PaymentStatus | None = None,
+    logistics_status: LogisticsStatus | None = None,
     user_id: int | None = None,
 ) -> list[Order]:
     """所有訂單，只有管理者能用（GET /api/orders、order-mcp.list_orders）。"""
@@ -201,6 +301,8 @@ def list_orders(
         stmt = stmt.where(Order.status == status)
     if payment_status is not None:
         stmt = stmt.where(Order.payment_status == payment_status)
+    if logistics_status is not None:
+        stmt = stmt.where(Order.logistics_status == logistics_status)
     if user_id is not None:
         stmt = stmt.where(Order.user_id == user_id)
     return list(db.scalars(stmt.order_by(Order.id.desc())))
@@ -292,10 +394,20 @@ def build_order_status_card(db: Session, actor: Actor, order: Order) -> OrderSta
         order_id=order.id,
         status=order.status,
         payment_status=order.payment_status,
+        logistics_status=order.logistics_status,
+        status_label=STATUS_LABELS[order.status],
+        payment_label=PAYMENT_LABELS[order.payment_status],
+        logistics_label=LOGISTICS_LABELS[order.logistics_status],
         items=order.quote_snapshot["items"],
         payment=order_payment(db, order).to_card(),
         history=[
-            StatusHistoryEntry(status=h.to_status, changed_at=h.changed_at) for h in order.history
+            StatusHistoryEntry(
+                kind=h.kind,
+                status=h.to_status,
+                label=label_of(h.kind, h.to_status),
+                changed_at=h.changed_at,
+            )
+            for h in order.history
         ],
     )
 
@@ -453,7 +565,7 @@ def accept_order(
     _change_status(
         db,
         order,
-        S.ACCEPTED,
+        S.CONFIRMED,
         actor,
         notify_kind="order_accepted",
         price_twd=calc.price_twd,
@@ -499,22 +611,47 @@ def reject_order(
     return load_order(db, order_id)
 
 
-def update_status(
-    db: Session, actor: Actor, order_id: int, to_status: OrderStatus, note: str = ""
+def update_logistics(
+    db: Session, actor: Actor, order_id: int, to_status: LogisticsStatus, note: str = ""
 ) -> Order:
-    """更新物流狀態（PATCH /api/orders/{id}/status、order-mcp.update_status）。只能往下一步。"""
+    """更新物流狀態（PATCH /api/orders/{id}/logistics、order-mcp）。只能往後，可以跳過幾步。
+
+    - 離開「尚未採購」時訂單改成處理中（要已付訂金）。
+    - 走到 7-ELEVEN 寄出以後，已付訂金的付款狀態改成尾款待收。
+    - 跳過的每一步都記錄，通知只發最後一步。
+    """
     require(actor, Action.UPDATE_ORDER_STATUS)
     order = load_order(db, order_id)
-    if to_status not in LOGISTICS_FLOW[1:]:
-        raise InvalidTransition(
-            "這裡只能更新物流狀態；接單、退回、取消請用對應的按鈕", to_status=str(to_status)
-        )
+    allowed, reason = check_logistics(order, to_status)
+    if not allowed:
+        raise InvalidTransition(reason, order_id=order_id, to_status=str(to_status))
+    note = note.strip()
+    if order.status == S.CONFIRMED:
+        _change_status(db, order, S.PROCESSING, actor)
+    start = LOGISTICS_FLOW.index(order.logistics_status)
+    end = LOGISTICS_FLOW.index(to_status)
+    for step in LOGISTICS_FLOW[start + 1 : end + 1]:
+        step_note = note if step == to_status else f"一次更新到「{LOGISTICS_LABELS[to_status]}」"
+        _record(order, HistoryKind.LOGISTICS, order.logistics_status, step, actor, step_note)
+        order.logistics_status = step
+    if end >= LOGISTICS_FLOW.index(COD_FROM) and order.payment_status == P.DEPOSIT_PAID:
+        set_payment_status(order, P.BALANCE_PENDING, actor)
     params: dict[str, Any] = {}
-    if to_status == S.ARRIVED:
+    if to_status in (L.SHIPPED_711, L.AT_STORE):
         params["cod_twd"] = order_payment(db, order).cod_twd
-    _change_status(
-        db, order, to_status, actor, note=note.strip(), notify_kind=f"order_{to_status}", **params
+    notification_service.notify(
+        db, order.user_id, f"logistics_{to_status}", order_id=order.id, **params
     )
+    db.commit()
+    return order
+
+
+def complete_order(db: Session, actor: Actor, order_id: int, note: str = "") -> Order:
+    """標記完成（POST /api/orders/{id}/complete）：只有已取貨＋已付清才可以。"""
+    require(actor, Action.UPDATE_ORDER_STATUS)
+    order = load_order(db, order_id)
+    _change_status(db, order, S.COMPLETED, actor, note=note.strip(), notify_kind="order_completed")
+    order.completed_at = datetime.now(UTC)
     db.commit()
     return order
 

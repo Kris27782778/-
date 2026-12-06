@@ -44,7 +44,7 @@ async def test_quote_card_comes_from_tool(agents):
     # 報價 Agent 拿到的工具只有白名單上的
     tools = tool_names(agents.llm.requests[1])
     assert "calculate_quote" in tools and "list_orders" not in tools
-    assert "update_status" not in tools and "create_draft_order" not in tools
+    assert "update_logistics" not in tools and "create_draft_order" not in tools
 
 
 async def test_seller_also_gets_seller_card(agents):
@@ -232,7 +232,7 @@ async def test_quote_agent_answers_own_order_status(agents):
     state = await agents.pipeline.process(agents.turn(an, "背心多少？我的訂單付款了嗎？", sid))
 
     assert [c.order_id for c in state["run"].cards] == [mine.id]
-    assert "update_status" not in tool_names(agents.llm.requests[1])
+    assert "update_logistics" not in tool_names(agents.llm.requests[1])
 
 
 async def test_tool_outside_whitelist_is_refused(agents):
@@ -365,7 +365,7 @@ async def test_admin_agent_filters_orders_for_seller(audited):
     sid = audited.start(seller)
     audited.llm.script = [
         route("admin"),
-        reply("", ("list_orders", {"status": "accepted", "payment_status": "unpaid"})),
+        reply("", ("list_orders", {"status": "confirmed", "payment_status": "unpaid"})),
         reply("", ("get_divisor", {})),
         reply("已接單未付訂金的訂單有 1 筆。今天的除數是 38.7。"),
     ]
@@ -373,11 +373,11 @@ async def test_admin_agent_filters_orders_for_seller(audited):
 
     assert state["route"].intent == "admin" and state["outcome"] == "passed"
     list_result = state["run"].tools[0].result
-    assert list_result["total"] == 1 and list_result["orders"][0]["status"] == "accepted"
+    assert list_result["total"] == 1 and list_result["orders"][0]["status"] == "confirmed"
     tools = tool_names(audited.llm.requests[1])
     assert {"list_orders", "get_divisor", "calculate_quote"} <= tools
     # 能改東西的工具一個都沒有
-    assert not tools & {"update_status", "create_draft_order", "write_audit_log", "set_cart"}
+    assert not tools & {"update_logistics", "create_draft_order", "write_audit_log", "set_cart"}
     # Coordinator 知道使用者身分
     assert "使用者身分：管理者" in audited.llm.requests[0]["messages"][1]["content"]
 

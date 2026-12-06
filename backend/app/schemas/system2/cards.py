@@ -20,6 +20,8 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from app.schemas.system2.enums import (
     AdminQuoteStatus,
+    HistoryKind,
+    LogisticsStatus,
     OrderStatus,
     PaymentStatus,
     QuoteStatus,
@@ -94,7 +96,11 @@ class OrderConfirmCard(_Strict):
 
 
 class StatusHistoryEntry(_Strict):
-    status: OrderStatus
+    """狀態紀錄的一筆。kind 區分訂單、付款、物流；status 是字串，2026-12-06 前的舊值照樣保留。"""
+
+    kind: HistoryKind
+    status: str
+    label: str
     changed_at: datetime
 
 
@@ -103,6 +109,10 @@ class OrderStatusCard(_Strict):
     order_id: PositiveInt
     status: OrderStatus
     payment_status: PaymentStatus
+    logistics_status: LogisticsStatus
+    status_label: str
+    payment_label: str
+    logistics_label: str
     items: list[CardLine] = Field(min_length=1)
     payment: PaymentBreakdown
     history: list[StatusHistoryEntry]

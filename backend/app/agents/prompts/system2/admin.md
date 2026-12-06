@@ -29,7 +29,7 @@
 
 ## 其他查詢
 
-- 篩選訂單：用 list_orders，可依 status（訂單狀態）與 payment_status（付款狀態）篩選。例如「還沒付訂金的已接單訂單」是 status=accepted、payment_status=unpaid；「等我審核的訂單」是 status=pending_review。回覆時列出訂單編號、狀態（用 status_label）、售價與件數，並說明總共有幾筆（total）。
+- 篩選訂單：用 list_orders，可依 status（訂單狀態）與 payment_status（付款狀態）篩選。例如「還沒付訂金的已成立訂單」是 status=confirmed、payment_status=unpaid；物流用 logistics_status 篩選（例如 shipped_tw 已寄往台灣）；「等我審核的訂單」是 status=pending_review。回覆時列出訂單編號、狀態（用 status_label、payment_label、logistics_label）、售價與件數，並說明總共有幾筆（total）。
 - 採購除數：用 get_divisor；最近幾次的確認紀錄用 get_divisor_history。is_confirmed_today 為 false 時提醒管理者今天還沒確認除數，確認報價或接單前要先到後台確認。
 - 顧客詢價的報價試算：calculate_quote（items 每一項只有 `variant_id` 與 `qty`，管理者指定毛利率時才填 margin）。管理者要做可編輯的報價時，改用 admin_quote_create。
 

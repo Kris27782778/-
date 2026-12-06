@@ -5,7 +5,13 @@ from decimal import Decimal
 import pytest
 
 from app.models.system2 import Notification
-from app.schemas.system2.enums import OrderStatus, PaymentStatus, QuoteStatus
+from app.schemas.system2.enums import (
+    HistoryKind,
+    LogisticsStatus,
+    OrderStatus,
+    PaymentStatus,
+    QuoteStatus,
+)
 from app.services.system2 import fx_service, order_service, payment_service
 from app.services.system2.errors import (
     CannotQuote,
@@ -18,6 +24,9 @@ from app.services.system2.order_service import can_transition
 from app.services.system2.pricing_service import LineInput
 
 S = OrderStatus
+P = PaymentStatus
+L = LogisticsStatus
+K = HistoryKind
 
 
 def _kinds(world, order_id):
@@ -31,12 +40,12 @@ def _kinds(world, order_id):
     ("src", "dst"),
     [
         (S.DRAFT, S.PENDING_REVIEW),
-        (S.PENDING_REVIEW, S.ACCEPTED),
+        (S.PENDING_REVIEW, S.CONFIRMED),
         (S.PENDING_REVIEW, S.REJECTED),
         (S.REJECTED, S.PENDING_REVIEW),
-        (S.ACCEPTED, S.ORDERED),
-        (S.ACCEPTED, S.CANCELLED),
-        (S.SHIPPED_TW, S.ARRIVED),
+        (S.CONFIRMED, S.PROCESSING),
+        (S.CONFIRMED, S.CANCELLED),
+        (S.PROCESSING, S.COMPLETED),
     ],
 )
 def test_allowed_transitions(src, dst):
@@ -46,13 +55,14 @@ def test_allowed_transitions(src, dst):
 @pytest.mark.parametrize(
     ("src", "dst"),
     [
-        (S.DRAFT, S.ACCEPTED),  # 跳關
-        (S.PENDING_REVIEW, S.ORDERED),  # 跳關
-        (S.ORDERED, S.ACCEPTED),  # 倒退
-        (S.ARRIVED, S.SHIPPED_TW),  # 倒退
-        (S.ORDERED, S.CANCELLED),  # 開始採購後不能取消
+        (S.DRAFT, S.CONFIRMED),  # 跳關
+        (S.PENDING_REVIEW, S.PROCESSING),  # 跳關
+        (S.CONFIRMED, S.COMPLETED),  # 跳關
+        (S.PROCESSING, S.CONFIRMED),  # 倒退
+        (S.PROCESSING, S.CANCELLED),  # 開始採購後不能取消
+        (S.COMPLETED, S.PROCESSING),  # 完成後結束
         (S.CANCELLED, S.PENDING_REVIEW),  # 取消後結束
-        (S.REJECTED, S.ACCEPTED),  # 退回要先讓顧客重新確認
+        (S.REJECTED, S.CONFIRMED),  # 退回要先讓顧客重新確認
     ],
 )
 def test_forbidden_transitions(src, dst):
@@ -65,18 +75,30 @@ def test_forbidden_transitions(src, dst):
 def test_full_happy_path(world):
     order = world.deposit_paid()
     for status in order_service.LOGISTICS_FLOW[1:]:
-        order = order_service.update_status(world.db, world.seller, order.id, status)
+        order = order_service.update_logistics(world.db, world.seller, order.id, status)
     payment_service.record_balance(world.db, world.seller, order.id)
+    order_service.complete_order(world.db, world.seller, order.id)
 
     order = order_service.load_order(world.db, order.id)
-    assert order.status == S.ARRIVED
-    assert order.payment_status == PaymentStatus.PAID
+    assert order.status == S.COMPLETED and order.completed_at is not None
+    assert order.payment_status == P.PAID
+    assert order.logistics_status == L.PICKED_UP
     assert order.quote.status == QuoteStatus.LOCKED
-    assert [h.to_status for h in order.history] == [
-        S.PENDING_REVIEW,
-        S.ACCEPTED,
-        *order_service.LOGISTICS_FLOW[1:],
-    ]
+    assert (
+        [(h.kind, h.to_status) for h in order.history]
+        == [
+            (K.ORDER, S.PENDING_REVIEW),
+            (K.ORDER, S.CONFIRMED),
+            (K.PAYMENT, P.DEPOSIT_PENDING),
+            (K.PAYMENT, P.DEPOSIT_PAID),
+            (K.ORDER, S.PROCESSING),
+            *[(K.LOGISTICS, s) for s in order_service.LOGISTICS_FLOW[1:8]],  # 到 7-ELEVEN 寄出
+            (K.PAYMENT, P.BALANCE_PENDING),
+            *[(K.LOGISTICS, s) for s in order_service.LOGISTICS_FLOW[8:]],
+            (K.PAYMENT, P.PAID),
+            (K.ORDER, S.COMPLETED),
+        ]
+    )
     assert all(h.changed_by for h in order.history)
     # 每次狀態與付款變更都通知顧客
     kinds = _kinds(world, order.id)
@@ -85,41 +107,121 @@ def test_full_happy_path(world):
         "order_accepted",
         "proof_submitted",
         "proof_approved",
-        "order_ordered",
+        "logistics_purchased",
     ]
-    assert kinds[-2:] == ["order_arrived", "balance_paid"]
+    assert kinds[-3:] == ["logistics_picked_up", "balance_paid", "order_completed"]
     balance = [p for p in order.payments if p.kind == "balance"][0]
     assert balance.amount_twd == 495 + 38
 
 
-def test_status_update_cannot_skip(world):
+def test_logistics_can_skip_forward_and_records_each_step(world):
     order = world.deposit_paid()
-    with pytest.raises(InvalidTransition):
-        order_service.update_status(world.db, world.seller, order.id, S.SHIPPED_TW)
+    order = order_service.update_logistics(world.db, world.seller, order.id, L.SHIPPED_TW, "補登")
+    assert order.status == S.PROCESSING and order.logistics_status == L.SHIPPED_TW
+    steps = [h for h in order.history if h.kind == K.LOGISTICS]
+    assert [h.to_status for h in steps] == [
+        L.PURCHASED,
+        L.KR_RECEIVED,
+        L.AWAITING_CONSOLIDATION,
+        L.SHIPPED_TW,
+    ]
+    assert steps[-1].note == "補登" and "一次更新" in steps[0].note
+    # 通知只發最後一步
+    assert [k for k in _kinds(world, order.id) if k.startswith("logistics_")] == [
+        "logistics_shipped_tw"
+    ]
 
 
-def test_status_update_only_logistics(world):
+@pytest.mark.parametrize("target", [L.SHIPPED_TW, L.PURCHASED])
+def test_logistics_cannot_go_back_or_stay(world, target):
+    order = world.deposit_paid()
+    order_service.update_logistics(world.db, world.seller, order.id, L.SHIPPED_TW)
+    with pytest.raises(InvalidTransition, match="只能往後"):
+        order_service.update_logistics(world.db, world.seller, order.id, target)
+
+
+def test_logistics_only_for_confirmed_or_processing(world):
     order = world.pending()
-    for status in (S.ACCEPTED, S.CANCELLED, S.REJECTED):
-        with pytest.raises(InvalidTransition):
-            order_service.update_status(world.db, world.seller, order.id, status)
+    with pytest.raises(InvalidTransition, match="不能更新物流"):
+        order_service.update_logistics(world.db, world.seller, order.id, L.PURCHASED)
 
 
 def test_cannot_start_purchase_without_deposit(world):
     order = world.accepted()
     with pytest.raises(InvalidTransition, match="還沒付訂金"):
-        order_service.update_status(world.db, world.seller, order.id, S.ORDERED)
+        order_service.update_logistics(world.db, world.seller, order.id, L.PURCHASED)
     payment_service.submit_proof(
         world.db, world.an, order.id, amount_twd=495, account_last5="12345", file_path="x.png"
     )
+    assert order_service.load_order(world.db, order.id).payment_status == P.DEPOSIT_PENDING
     with pytest.raises(InvalidTransition, match="訂金待核對"):
-        order_service.update_status(world.db, world.seller, order.id, S.ORDERED)
+        order_service.update_logistics(world.db, world.seller, order.id, L.PURCHASED)
 
 
-def test_customer_cannot_update_status(world):
+def test_customer_cannot_update_logistics(world):
     order = world.deposit_paid()
     with pytest.raises(PermissionDenied):
-        order_service.update_status(world.db, world.an, order.id, S.ORDERED)
+        order_service.update_logistics(world.db, world.an, order.id, L.PURCHASED)
+
+
+def test_shipping_via_711_starts_cash_on_delivery(world):
+    order = world.deposit_paid()
+    order = order_service.update_logistics(world.db, world.seller, order.id, L.PACKING)
+    assert order.payment_status == P.DEPOSIT_PAID
+    order = order_service.update_logistics(world.db, world.seller, order.id, L.SHIPPED_711)
+    assert order.payment_status == P.BALANCE_PENDING
+    message = world.db.query(Notification).filter_by(kind="logistics_shipped_711").one().message
+    assert "NT$533" in message  # 尾款 495 ＋ 台灣運費 38
+
+
+def test_picked_up_is_not_paid(world):
+    """顧客已取貨不代表尾款已入帳（需求第 13 節）：要管理者登記才算付清。"""
+    order = world.deposit_paid()
+    order = order_service.update_logistics(world.db, world.seller, order.id, L.PICKED_UP)
+    assert order.payment_status == P.BALANCE_PENDING
+    with pytest.raises(InvalidTransition, match="尾款還沒登記入帳"):
+        order_service.complete_order(world.db, world.seller, order.id)
+
+
+def test_balance_only_after_store_arrival(world):
+    order = world.deposit_paid()
+    order_service.update_logistics(world.db, world.seller, order.id, L.SHIPPED_711)
+    allowed, reason = payment_service.check_record_balance(
+        order_service.load_order(world.db, order.id)
+    )
+    assert not allowed and "取貨" in reason
+    with pytest.raises(InvalidTransition):
+        payment_service.record_balance(world.db, world.seller, order.id)
+    order_service.update_logistics(world.db, world.seller, order.id, L.AT_STORE)
+    payment_service.record_balance(world.db, world.seller, order.id)
+    assert order_service.load_order(world.db, order.id).payment_status == P.PAID
+
+
+def test_complete_needs_pickup(world):
+    order = world.deposit_paid()
+    order_service.update_logistics(world.db, world.seller, order.id, L.AT_STORE)
+    payment_service.record_balance(world.db, world.seller, order.id)
+    with pytest.raises(InvalidTransition, match="還沒取貨"):
+        order_service.complete_order(world.db, world.seller, order.id)
+    order_service.update_logistics(world.db, world.seller, order.id, L.PICKED_UP)
+    assert order_service.complete_order(world.db, world.seller, order.id).status == S.COMPLETED
+
+
+def test_customer_cannot_complete(world):
+    order = world.deposit_paid()
+    with pytest.raises(PermissionDenied):
+        order_service.complete_order(world.db, world.an, order.id)
+
+
+def test_rejected_proof_returns_to_unpaid(world):
+    order = world.accepted()
+    proof = payment_service.submit_proof(
+        world.db, world.an, order.id, amount_twd=100, account_last5="12345", file_path="x.png"
+    )
+    payment_service.reject_proof(world.db, world.seller, proof.id, "金額不足")
+    order = order_service.load_order(world.db, order.id)
+    assert order.payment_status == P.UNPAID
+    assert payment_service.check_submit_proof(order) == (True, "")
 
 
 # ─────────────────────────── 接單＝鎖價 ───────────────────────────
@@ -127,7 +229,7 @@ def test_customer_cannot_update_status(world):
 
 def test_accept_locks_price(world):
     order = world.accepted()
-    assert order.status == S.ACCEPTED
+    assert order.status == S.CONFIRMED
     assert order.quote.status == QuoteStatus.LOCKED
     assert order.quote.locked_by == world.seller.id
     assert order.price_twd == 990 and order.deposit_twd == 495
@@ -139,7 +241,7 @@ def test_accept_requires_today_divisor(world):
     with pytest.raises(CannotQuote, match="今天還沒確認"):
         order_service.accept_order(world.db, world.seller, order.id)
     fx_service.confirm_divisor(world.db, world.seller, Decimal("38.7"), "Creatrip")
-    assert order_service.accept_order(world.db, world.seller, order.id).status == S.ACCEPTED
+    assert order_service.accept_order(world.db, world.seller, order.id).status == S.CONFIRMED
 
 
 def test_stale_divisor_still_gives_estimate(world):
@@ -162,7 +264,7 @@ def test_divisor_change_forces_reject_and_reconfirm(world):
     assert rejected.quote_snapshot["payment"]["price_twd"] == preview.calc.price_twd
 
     order_service.reconfirm_order(world.db, world.an, order.id)
-    assert order_service.accept_order(world.db, world.seller, order.id).status == S.ACCEPTED
+    assert order_service.accept_order(world.db, world.seller, order.id).status == S.CONFIRMED
 
 
 def test_margin_slider_on_single_order(world):
@@ -308,7 +410,19 @@ def test_customers_only_see_own_orders(world):
 def test_status_card_for_owner(world):
     order = world.deposit_paid()
     card = order_service.build_order_status_card(world.db, world.an, order)
-    assert card.payment_status == PaymentStatus.DEPOSIT_PAID
-    assert [h.status for h in card.history] == [S.PENDING_REVIEW, S.ACCEPTED]
+    assert card.payment_status == P.DEPOSIT_PAID
+    assert card.logistics_status == L.NOT_PURCHASED
+    assert (card.status_label, card.payment_label, card.logistics_label) == (
+        "已成立",
+        "已付訂金",
+        "尚未採購",
+    )
+    assert [(h.kind, h.status) for h in card.history] == [
+        (K.ORDER, S.PENDING_REVIEW),
+        (K.ORDER, S.CONFIRMED),
+        (K.PAYMENT, P.DEPOSIT_PENDING),
+        (K.PAYMENT, P.DEPOSIT_PAID),
+    ]
+    assert card.history[-1].label == "已付訂金"
     with pytest.raises(PermissionDenied):
         order_service.build_order_status_card(world.db, world.ming, order)

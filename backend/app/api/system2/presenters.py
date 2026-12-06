@@ -25,11 +25,16 @@ from app.services.system2.permission_service import Action, Actor, check
 # 例如退回後改回待審核是顧客按「重新確認」，管理者畫面就不該出現這個按鈕。
 _ACTION_FOR: dict[OrderStatus, Action] = {
     OrderStatus.PENDING_REVIEW: Action.RECONFIRM_ORDER,
-    OrderStatus.ACCEPTED: Action.REVIEW_ORDER,
+    OrderStatus.CONFIRMED: Action.REVIEW_ORDER,
     OrderStatus.REJECTED: Action.REVIEW_ORDER,
     OrderStatus.CANCELLED: Action.CANCEL_ORDER,
-    **{s: Action.UPDATE_ORDER_STATUS for s in order_service.LOGISTICS_FLOW[1:]},
+    # 處理中由物流更新帶動（allowed_logistics），完成用「標記完成」
+    OrderStatus.PROCESSING: Action.UPDATE_ORDER_STATUS,
+    OrderStatus.COMPLETED: Action.UPDATE_ORDER_STATUS,
 }
+
+# 不在 allowed_transitions 裡出現的狀態：由別的操作帶動，沒有自己的按鈕
+_IMPLICIT = frozenset({OrderStatus.PROCESSING})
 
 
 def _can(actor: Actor, order: Order, to_status: OrderStatus) -> bool:
@@ -55,6 +60,10 @@ def customer_order(db: Session, actor: Actor, order: Order) -> CustomerOrderOut:
         status=order.status,
         status_label=order_service.STATUS_LABELS[order.status],
         payment_status=order.payment_status,
+        payment_label=order_service.PAYMENT_LABELS[order.payment_status],
+        logistics_status=order.logistics_status,
+        logistics_label=order_service.LOGISTICS_LABELS[order.logistics_status],
+        source=order.source,
         card=order_service.build_order_status_card(db, actor, order),
         reject_reason=order.reject_reason,
         has_pending_proof=order_service.has_pending_proof(order),
@@ -89,6 +98,12 @@ def _seller_order(db: Session, actor: Actor, order: Order, customer_name: str) -
         status=order.status,
         status_label=order_service.STATUS_LABELS[order.status],
         payment_status=order.payment_status,
+        payment_label=order_service.PAYMENT_LABELS[order.payment_status],
+        logistics_status=order.logistics_status,
+        logistics_label=order_service.LOGISTICS_LABELS[order.logistics_status],
+        source=order.source,
+        note=order.note,
+        customer_confirmed_at=order.customer_confirmed_at,
         quote=pricing_service.build_seller_quote_card(db, actor, order.quote),
         payment=order_service.order_payment(db, order).to_card(),
         margin_override=order.margin_override,
@@ -96,9 +111,17 @@ def _seller_order(db: Session, actor: Actor, order: Order, customer_name: str) -
         has_pending_proof=order_service.has_pending_proof(order),
         latest_proof=_latest_proof(order),
         allowed_transitions=sorted(
-            (s for s in order_service.TRANSITIONS[order.status] if _can(actor, order, s)),
+            (
+                s
+                for s in order_service.TRANSITIONS[order.status]
+                if s not in _IMPLICIT and _can(actor, order, s)
+            ),
             key=list(OrderStatus).index,
         ),
+        allowed_logistics=order_service.next_logistics(order)
+        if check(actor, Action.UPDATE_ORDER_STATUS).allowed
+        else [],
+        can_complete=_can(actor, order, OrderStatus.COMPLETED),
         can_record_balance=payment_service.check_record_balance(order)[0],
         history=[StatusHistoryOut.model_validate(h) for h in order.history],
         status_changed_at=_status_changed_at(order),
