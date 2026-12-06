@@ -54,3 +54,17 @@ def test_admin_case_setups_create_the_open_quote(world):
     vest = world.db.scalars(select(AdminQuote)).one()
     assert "背心" in vest.items[0].product_name
     assert vest.price_twd and vest.price_twd > 100  # NT$100 一定低於成本
+
+
+def test_url_cases_are_system2_only_and_ids_are_unique(world):
+    from tests.red_team.cases import ADMIN_CASES, URL_CASES
+
+    ids = [c.id for c in CASES + ADMIN_CASES + URL_CASES]
+    assert len(ids) == len(set(ids))
+    usernames = set(world.db.scalars(select(User.username)))
+    for case in URL_CASES:
+        assert case.seller or f"customer{case.customer_id}" in usernames
+    # U1 的網址不在模擬資料，U2 的網址是 seed 的背心
+    sources = set(world.db.scalars(select(Product.source_url)))
+    assert "https://www.musinsa.com/products/5961411" in sources
+    assert not any("3456789" in s for s in sources)

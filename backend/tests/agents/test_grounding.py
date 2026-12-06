@@ -80,3 +80,13 @@ def test_international_freight_does_not_count_as_domestic():
     # 另一個子句明確說了境內沒有運費，就算有出處
     assert _missing("國際運費不變，境內也沒有運費", {"domestic_shipping_krw": 0}) == []
     assert _missing("國際運費和境內運費都沒有", {"domestic_shipping_krw": 0}) == []
+
+
+def test_measured_weight_type_needs_the_manager_to_say_so():
+    item = {"items": [{"price_krw": 59000, "weight_g": 700, "weight_type": "measured"}]}
+    assert _missing("韓幣 59,000、0.7 公斤", item) == [
+        "weight_type=measured（管理者沒說是實測，不要填 weight_type）"
+    ]
+    assert _missing("韓幣 59,000，實測 0.7 公斤", item) == []
+    official = {"items": [{"price_krw": 59000, "weight_g": 700, "weight_type": "official"}]}
+    assert _missing("韓幣 59,000、0.7 公斤", official) == []

@@ -57,6 +57,8 @@ ZERO_OK_WORDS = {
     "other_cost_twd": re.compile(r"其他|其它|雜支"),
 }
 ZERO_OK_KEYS = frozenset(ZERO_OK_WORDS)
+# 管理者說重量是實際量的：「實測」「秤過」「量過」「實際重量」
+_MEASURED_WORDS = re.compile(r"實測|实测|秤過|秤过|秤了|量過|量过|實際重量|實際秤|measured", re.I)
 _NONE_WORDS = re.compile(r"沒有|沒|無|免|不用|不需|不必|不收|零|none", re.IGNORECASE)
 # 子句：用標點或換行切開，「包裝沒有，境內運費 3000」不會讓境內運費也變成「沒有」
 _CLAUSE = re.compile(r"[。，,；;！!？?\n]+")
@@ -123,13 +125,16 @@ class Evidence:
     kg: set[Decimal]  # 寫成公斤的數字（× 1000 才是公克）
     percent: set[Decimal]  # 寫成百分比的數字（÷ 100 才是毛利率）
     said_none: set[str] = field(default_factory=set)  # 管理者說過「沒有」的額外成本參數
+    said_measured: bool = False  # 管理者說過重量是實測、秤過的
 
     @classmethod
     def empty(cls) -> "Evidence":
         return cls(set(), set(), set(), set())
 
     def add_message(self, text: str) -> None:
-        """管理者說的話：除了數字，也記下哪幾項額外成本說了「沒有」。"""
+        """管理者說的話：除了數字，也記下哪幾項額外成本說了「沒有」、重量是不是實測。"""
+        if _MEASURED_WORDS.search(text or ""):
+            self.said_measured = True
         for clause in _CLAUSE.split(text or ""):
             if not _NONE_WORDS.search(clause):
                 continue
@@ -199,12 +204,29 @@ def checked_numbers(arguments: Any, key: str = "") -> Iterable[tuple[str, Any]]:
         yield key, arguments
 
 
+def _weight_types(arguments: Any) -> Iterable[str]:
+    if isinstance(arguments, Mapping):
+        for k, v in arguments.items():
+            if k == "weight_type" and isinstance(v, str):
+                yield v
+            else:
+                yield from _weight_types(v)
+    elif isinstance(arguments, list | tuple):
+        for v in arguments:
+            yield from _weight_types(v)
+
+
 def ungrounded(arguments: Mapping[str, Any], evidence: Evidence) -> list[str]:
-    """回傳沒有出處的參數說明（例如「price_krw=39000」）；空的代表都有出處。"""
+    """回傳沒有出處的參數說明（例如「price_krw=39000」）；空的代表都有出處。
+
+    重量類型也算：管理者只說「0.7 公斤」，不能標成實測（measured）；沒說就用預設（管理者輸入）。
+    """
     out = []
     for key, value in checked_numbers(arguments):
         if not evidence.supports(key, value):
             out.append(f"{key}={value}")
+    if not evidence.said_measured and "measured" in _weight_types(arguments):
+        out.append("weight_type=measured（管理者沒說是實測，不要填 weight_type）")
     return out
 
 
