@@ -122,6 +122,8 @@ class Settings(BaseSettings):
     login_rate_limit_per_minute: int = 10
     # 註冊依 IP 限制，避免被大量建立帳號
     register_rate_limit_per_minute: int = 3
+    # 確認連結的查詢與確認依使用者限制，避免猜連結
+    quote_link_rate_limit_per_minute: int = 20
     # 聊天會呼叫 LLM，另外依使用者限制，避免一個人把額度用完
     chat_rate_limit_per_minute: int = 20
 

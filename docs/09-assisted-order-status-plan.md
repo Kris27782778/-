@@ -1,6 +1,6 @@
 # 管理者代客建單與訂單／付款／物流狀態拆分：修改計畫
 
-**狀態**：進行中，第 1～3 階段完成（2026-12-06）；第 8 節都照建議，代客建單改用「確認連結」
+**狀態**：進行中，第 1～4 階段完成（2026-12-06）；第 8 節都照建議，代客建單改用「確認連結」
 **分支**：`feat/assisted-order-status`
 **日期**：2026-12-06
 
@@ -339,5 +339,19 @@ System 1 的資料表與程式不動（`app/services/order_service.py`、`app/se
 - 前端：`/register` 頁；登入頁與註冊頁互相連結並保留 `next`。
 - `next` 的檢查移到 `lib/safe-next.ts`，另外擋下 `/\` 開頭（有些瀏覽器會當成 `//`）。
 - 新註冊的帳號也會出現在 Demo 快速登入清單（清單本來就列出所有帳號，最多 20 個）。
+
+**第 4 階段實際做的（2026-12-06）**：
+- 新的 `quote_link_service`：產生、撤回、查看、確認連結；token 用 `secrets.token_urlsafe(32)`，資料庫只存 SHA-256。
+- API：`POST`／`DELETE /api/admin-quotes/{id}/link`（管理者）、`GET /api/quote-links/{token}`、`POST /api/quote-links/{token}/confirm`（要登入；只有顧客能確認，管理者只能預覽）。
+- 連結 API 依使用者限制每分鐘 20 次（`QUOTE_LINK_RATE_LIMIT_PER_MINUTE`），避免猜連結。
+- 產生前的檢查（`link.blockers`）：報價要先確認、還在有效期限內，品項都要已存進商品資料庫。
+- 確認用條件式 UPDATE（`status=pending_confirmation` 且雜湊相符，影響一列才算成功），兩人同時按只有一個成功。
+- 確認時建立鎖定的 `quotes` 副本（`admin_quote_id`）與訂單：已成立／未付款／尚未採購，金額照管理者報價快照、不重算；寄出「訂單已成立，請付訂金」通知。
+- 報價取消後保留雜湊，顧客打開連結看到「已取消」，不是「連結無效」；過期判斷（`refresh_expiry`）也涵蓋等顧客確認的報價。
+- 額外修正：`order_payment` 在還沒收到訂金時改用訂單存下的 `deposit_twd`，之後改設定不影響已成立的訂單。
+- `verify-mcp` 的 `verify_quote`：來自管理者報價的報價改核對管理者報價已鎖定、金額與除數一致（不用當日除數重算）。
+- 前端：報價編輯頁的「顧客確認連結」區塊（完整連結只在產生當下顯示一次）、`/q/[token]` 確認頁、訂單卡顯示「顧客用確認連結確認」。
+- `/q/[token]` 是唯一的動態路由，設 `export const instant = false`，否則頁首的 `usePathname` 會讓 Next 16（cacheComponents）報錯；改用 Suspense 包頁首會造成 hydration mismatch，所以沒有採用。
+- 已知：連結成立的訂單時間軸上「待審核」顯示為已完成（這種訂單沒有審核這一步）。
 
 每個階段結束都回報：完成的功能、修改的檔案、API、資料庫、MCP、測試結果、尚未完成、已知問題、建議。

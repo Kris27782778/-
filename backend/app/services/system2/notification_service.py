@@ -27,6 +27,11 @@ TEMPLATES: dict[str, str] = {
     ),
     "order_cancelled": "訂單 #{order_id} 已取消。{reason}",
     "order_completed": "訂單 #{order_id} 已完成，謝謝您的購買。",
+    # 代客建單：顧客用確認連結確認管理者報價，訂單直接成立（docs/09 第 2 節）
+    "order_confirmed_by_link": (
+        "訂單 #{order_id} 已成立。請依付款說明支付訂金 NT${deposit_twd}，"
+        "並在「我的訂單」上傳匯款證明。"
+    ),
     # 物流（order_service.update_logistics，只通知最後一步）
     "logistics_purchased": "訂單 #{order_id} 已在韓國完成訂購。",
     "logistics_kr_received": "訂單 #{order_id} 的商品已送達韓國集運倉。",

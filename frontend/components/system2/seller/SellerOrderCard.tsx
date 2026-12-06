@@ -3,7 +3,7 @@
 import { Hourglass, MessageSquareWarning, Receipt } from "pulsoicon-react";
 
 import Badge from "@/components/ui/Badge";
-import { formatTwd } from "@/lib/format";
+import { formatDateTime, formatTwd } from "@/lib/format";
 import { logisticsLabel, logisticsTone, paymentTone, statusTone } from "@/lib/labels";
 import type { SellerOrder } from "@/lib/system2-domain";
 import type { LogisticsStatus } from "@/lib/system2-types";
@@ -164,6 +164,13 @@ export default function SellerOrderCard({
           <dd className="tabular-nums">{formatTwd(order.payment.deposit_twd)}</dd>
         </div>
       </dl>
+
+      {order.customer_confirmed_at && (
+        <p className="text-xs text-muted-foreground">
+          顧客用確認連結確認：{order.customer_name}・{formatDateTime(order.customer_confirmed_at)}
+          {order.note && <>・備註：{order.note}</>}
+        </p>
+      )}
 
       {order.reject_reason && (
         <p className="flex items-start gap-2 rounded-md bg-muted px-3 py-2 text-sm">

@@ -65,6 +65,43 @@ class RegisterRequest(_Request):
         return self
 
 
+class QuoteLinkLine(_Response):
+    """確認連結頁的一個品項。只有顧客要付的金額，沒有成本、毛利、除數（C5）。"""
+
+    product_name: str
+    brand: str
+    spec: str
+    qty: int
+    unit_price_twd: int
+    line_price_twd: int
+    weight_type: WeightType
+
+
+class QuoteLinkQuote(_Response):
+    items: list[QuoteLinkLine]
+    price_twd: int
+    deposit_twd: int
+    balance_twd: int
+    tw_shipping_twd: int
+    cod_twd: int
+    valid_until: datetime | None
+    weight_is_estimated: bool
+
+
+class QuoteLinkView(_Response):
+    """GET /api/quote-links/{token}：顧客打開確認連結（docs/09 第 2 節）。"""
+
+    state: Literal["open", "expired", "cancelled", "confirmed"]
+    message: str
+    can_confirm: bool  # 只有顧客能確認；管理者只能預覽
+    order_id: int | None  # 已確認時，只有確認的本人拿得到
+    quote: QuoteLinkQuote | None  # 只有 open 才附內容
+
+
+class QuoteLinkConfirmed(_Response):
+    order_id: int
+
+
 class MeOut(_Response):
     id: int
     name: str

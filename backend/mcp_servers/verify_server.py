@@ -34,7 +34,7 @@ from app.models.system2 import (
     Quote,
     QuoteItem,
 )
-from app.schemas.system2.enums import OrderStatus, QuoteStatus, WeightType
+from app.schemas.system2.enums import AdminQuoteStatus, OrderStatus, QuoteStatus, WeightType
 from app.services.system2 import (
     admin_quote_service,
     fx_service,
@@ -71,8 +71,31 @@ def _load_quote(db: Session, quote_id: int) -> Quote:
     return quote
 
 
+def _admin_source_check(db: Session, quote: Quote) -> dict[str, Any] | None:
+    """由管理者報價複製的成交報價（代客建單，docs/09）：金額照管理者報價，不用顧客詢價公式重算。"""
+    if quote.admin_quote_id is None:
+        return None
+    source = db.get(AdminQuote, quote.admin_quote_id)
+    ok = (
+        source is not None
+        and source.status == AdminQuoteStatus.LOCKED
+        and source.price_twd == quote.price_twd
+        and source.divisor_id == quote.divisor_id
+    )
+    return _check(
+        "price_recomputed",
+        ok,
+        f"成交價取自管理者報價 #{quote.admin_quote_id}，金額一致"
+        if ok
+        else f"成交價與管理者報價 #{quote.admin_quote_id} 不一致",
+    )
+
+
 def _recompute_check(db: Session, quote: Quote) -> dict[str, Any]:
     """用同一個除數、同一個毛利率設定，照目前的商品資料重算一次。"""
+    admin = _admin_source_check(db, quote)
+    if admin is not None:
+        return admin
     try:
         calc = pricing_service.calculate_quote(
             db,
@@ -94,6 +117,9 @@ def _recompute_check(db: Session, quote: Quote) -> dict[str, Any]:
 
 def _divisor_check(db: Session, quote: Quote) -> dict[str, Any]:
     latest = fx_service.get_latest_divisor(db)
+    if quote.admin_quote_id is not None:
+        # 代客建單：除數是管理者確認報價當天確認的，顧客確認（鎖價）可能在之後幾天
+        return _check("divisor_confirmed", True, "使用管理者確認報價時的除數")
     if quote.status == QuoteStatus.LOCKED:
         same_day = quote.locked_at is not None and fx_service.taipei_date(
             quote.divisor.confirmed_at

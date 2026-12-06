@@ -321,7 +321,8 @@ def order_payment(db: Session, order: Order, settings: PricingSettings | None = 
     一次算很多筆時（後台總覽）先讀好 settings 傳進來，不用每筆都查一次。
     """
     settings = settings or pricing_service.get_pricing_settings(db)
-    received = deposit_received(order) or None
+    # 還沒收到訂金時用訂單鎖價時存的訂金，之後改了訂金比例也不影響這筆訂單
+    received = deposit_received(order) or order.deposit_twd or None
     return pricing_service.calculate_payment(
         order.price_twd,
         deposit_rate=settings.deposit_rate,

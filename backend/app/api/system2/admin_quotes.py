@@ -7,9 +7,10 @@ AI 報價助手只能建立與修改草稿（docs/07-admin-quotation-plan.md）�
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, status
+from sqlalchemy.orm import Session, object_session
 
 from app.api.system2.deps import DbSession, SellerUser
-from app.models.system2 import AdminQuote
+from app.models.system2 import AdminQuote, User
 from app.schemas.system2.admin_quotes import (
     AdminQuoteCreate,
     AdminQuoteItemIn,
@@ -20,6 +21,9 @@ from app.schemas.system2.admin_quotes import (
     FinalPriceIn,
     PricingSettingsOut,
     PricingSettingsUpdate,
+    QuoteLinkCreate,
+    QuoteLinkCreated,
+    QuoteLinkInfo,
     SaveProductIn,
     ShippingRateOut,
     ShippingRateUpdate,
@@ -27,6 +31,7 @@ from app.schemas.system2.admin_quotes import (
 from app.schemas.system2.enums import AdminQuoteStatus, ShippingClass
 from app.services.system2 import admin_quote_service as aq
 from app.services.system2 import pricing_service
+from app.services.system2 import quote_link_service as links
 from app.services.system2.admin_quote_service import ItemInput, WeightInput
 from app.services.system2.errors import ValidationFailed
 from app.services.system2.permission_service import Action, require
@@ -46,13 +51,33 @@ def item_input(body: AdminQuoteItemIn) -> ItemInput:
     return ItemInput(**data, weight=weight_input(body.weight))
 
 
+def link_info(db: Session, quote: AdminQuote) -> QuoteLinkInfo:
+    order = links.linked_order(db, quote)
+    customer = db.get(User, order.user_id) if order is not None else None
+    return QuoteLinkInfo(
+        active=quote.status == AdminQuoteStatus.PENDING_CONFIRMATION,
+        source=quote.link_source,
+        note=quote.link_note,
+        created_at=quote.link_created_at,
+        blockers=links.link_blockers(db, quote),
+        order_id=order.id if order is not None else None,
+        customer_name=customer.name if customer is not None else None,
+        customer_username=customer.username if customer is not None else None,
+        customer_confirmed_at=order.customer_confirmed_at if order is not None else None,
+    )
+
+
 def quote_out(quote: AdminQuote) -> AdminQuoteOut:
+    db = object_session(quote)
+    assert db is not None  # 報價都是從 service 讀出來的，一定掛在 session 上
+    fields = {c for c in AdminQuoteOut.model_fields if c != "link"}
     data = AdminQuoteOut.model_validate(
         {
-            **{c: getattr(quote, c) for c in AdminQuoteOut.model_fields if hasattr(quote, c)},
+            **{c: getattr(quote, c) for c in fields if hasattr(quote, c)},
             "divisor_is_trial": quote.divisor_id is None,
             "warnings": aq.warnings(quote),
             "confirm_blockers": aq.confirm_blockers(quote),
+            "link": link_info(db, quote),
         }
     )
     return data
@@ -177,6 +202,26 @@ def confirm_admin_quote(quote_id: int, user: SellerUser, db: DbSession) -> Admin
 @router.post("/api/admin-quotes/{quote_id}/cancel", response_model=AdminQuoteOut)
 def cancel_admin_quote(quote_id: int, user: SellerUser, db: DbSession) -> AdminQuoteOut:
     return quote_out(aq.cancel_quote(db, user, quote_id))
+
+
+# 代客建單：顧客確認連結（docs/09 第 2 節）。只有這兩個按鈕能產生、撤回，AI 沒有對應工具。
+
+
+@router.post(
+    "/api/admin-quotes/{quote_id}/link",
+    response_model=QuoteLinkCreated,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_quote_link(
+    quote_id: int, body: QuoteLinkCreate, user: SellerUser, db: DbSession
+) -> QuoteLinkCreated:
+    quote, token = links.create_link(db, user, quote_id, source=body.source, note=body.note)
+    return QuoteLinkCreated(quote=quote_out(quote), link_path=links.link_path(token))
+
+
+@router.delete("/api/admin-quotes/{quote_id}/link", response_model=AdminQuoteOut)
+def revoke_quote_link(quote_id: int, user: SellerUser, db: DbSession) -> AdminQuoteOut:
+    return quote_out(links.revoke_link(db, user, quote_id))
 
 
 @router.post(

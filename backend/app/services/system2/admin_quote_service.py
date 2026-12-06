@@ -68,7 +68,10 @@ MAX_PRICE_TWD = 10_000_000
 PRICE_STEP = pricing_service.PRICE_STEP
 
 EDITABLE: Final = frozenset({AdminQuoteStatus.DRAFT, AdminQuoteStatus.ESTIMATED})
-CANCELLABLE: Final = EDITABLE | {AdminQuoteStatus.CONFIRMED}
+# 等顧客確認（已產生連結）也可以取消；取消後連結頁顯示「報價已取消」
+CANCELLABLE: Final = EDITABLE | {AdminQuoteStatus.CONFIRMED, AdminQuoteStatus.PENDING_CONFIRMATION}
+# 會過期的狀態：已確認、等顧客確認（連結跟著報價的有效期限失效）
+EXPIRABLE: Final = frozenset({AdminQuoteStatus.CONFIRMED, AdminQuoteStatus.PENDING_CONFIRMATION})
 
 _ONE = Decimal(1)
 _CENT = Decimal("0.01")
@@ -181,13 +184,9 @@ def _query():  # type: ignore[no-untyped-def]
 
 
 def refresh_expiry(quote: AdminQuote, now: datetime | None = None) -> bool:
-    """已確認的報價超過有效期限就改成 expired。回傳是否有改。"""
+    """已確認或等顧客確認的報價超過有效期限就改成 expired。回傳是否有改。"""
     now = now or datetime.now(UTC)
-    if (
-        quote.status == AdminQuoteStatus.CONFIRMED
-        and quote.valid_until is not None
-        and quote.valid_until < now
-    ):
+    if quote.status in EXPIRABLE and quote.valid_until is not None and quote.valid_until < now:
         quote.status = AdminQuoteStatus.EXPIRED
         return True
     return False

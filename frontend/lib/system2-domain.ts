@@ -431,6 +431,51 @@ export type AdminQuote = {
   items: AdminQuoteItem[];
   warnings: string[];
   confirm_blockers: string[];
+  link: QuoteLinkInfo;
+};
+
+// 顧客確認連結（代客建單，docs/09 第 2 節）。完整連結只在產生時回傳一次，這裡沒有
+export type QuoteLinkInfo = {
+  active: boolean; // 有一條等顧客確認的連結
+  source: OrderSource | null;
+  note: string; // 成立後寫進訂單備註，不給顧客
+  created_at: string | null;
+  blockers: string[]; // 不能產生連結的原因；空的才能產生
+  order_id: number | null; // 顧客確認後成立的訂單
+  customer_name: string | null;
+  customer_username: string | null;
+  customer_confirmed_at: string | null;
+};
+
+export type QuoteLinkCreate = { source: "line" | "other"; note: string };
+export type QuoteLinkCreated = { quote: AdminQuote; link_path: string };
+
+// 顧客打開確認連結看到的內容：只有要付的金額，沒有成本、毛利、除數
+export type QuoteLinkLine = {
+  product_name: string;
+  brand: string;
+  spec: string;
+  qty: number;
+  unit_price_twd: number;
+  line_price_twd: number;
+  weight_type: "official" | "estimated" | "measured";
+};
+
+export type QuoteLinkView = {
+  state: "open" | "expired" | "cancelled" | "confirmed";
+  message: string;
+  can_confirm: boolean; // 只有顧客能確認；管理者只能預覽
+  order_id: number | null; // 已確認時只有本人拿得到
+  quote: {
+    items: QuoteLinkLine[];
+    price_twd: number;
+    deposit_twd: number;
+    balance_twd: number;
+    tw_shipping_twd: number;
+    cod_twd: number;
+    valid_until: string | null;
+    weight_is_estimated: boolean;
+  } | null;
 };
 
 export type AdminQuoteSummary = {

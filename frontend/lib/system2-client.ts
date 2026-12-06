@@ -13,6 +13,9 @@ import type {
   AdminQuoteItemUpdate,
   AdminQuoteSummary,
   AdminQuoteUpdate,
+  QuoteLinkCreate,
+  QuoteLinkCreated,
+  QuoteLinkView,
   AuditLog,
   Cart,
   ChatSession,
@@ -138,6 +141,11 @@ export type System2Client = {
     itemId: number,
     listed: boolean,
   ) => Promise<AdminQuote>;
+  // 代客建單：產生／撤回顧客確認連結（管理者），打開／確認連結（登入者）
+  createQuoteLink: (quoteId: number, body: QuoteLinkCreate) => Promise<QuoteLinkCreated>;
+  revokeQuoteLink: (quoteId: number) => Promise<AdminQuote>;
+  quoteLink: (token: string) => Promise<QuoteLinkView>;
+  confirmQuoteLink: (token: string) => Promise<{ order_id: number }>;
   pricingSettings: () => Promise<PricingSettings>;
   updatePricingSettings: (body: PricingSettingsUpdate) => Promise<PricingSettings>;
   updateShippingRate: (shippingClass: ShippingClass, krwPerKg: number) => Promise<PricingSettings>;
@@ -275,6 +283,10 @@ export const realClient: System2Client = {
     }),
   confirmAdminQuote: (id) => post(`/api/admin-quotes/${id}/confirm`),
   cancelAdminQuote: (id) => post(`/api/admin-quotes/${id}/cancel`),
+  createQuoteLink: (id, body) => post(`/api/admin-quotes/${id}/link`, body),
+  revokeQuoteLink: (id) => request(`/api/admin-quotes/${id}/link`, { method: "DELETE" }),
+  quoteLink: (token) => request(`/api/quote-links/${encodeURIComponent(token)}`),
+  confirmQuoteLink: (token) => post(`/api/quote-links/${encodeURIComponent(token)}/confirm`),
   saveAdminQuoteItemAsProduct: (id, itemId, listed) =>
     post(`/api/admin-quotes/${id}/items/${itemId}/save-product`, { listed }),
   pricingSettings: () => request("/api/settings/pricing"),
@@ -348,6 +360,10 @@ const WIRED: (keyof System2Client)[] = [
   "confirmAdminQuote",
   "cancelAdminQuote",
   "saveAdminQuoteItemAsProduct",
+  "createQuoteLink",
+  "revokeQuoteLink",
+  "quoteLink",
+  "confirmQuoteLink",
   "pricingSettings",
   "updatePricingSettings",
   "updateShippingRate",

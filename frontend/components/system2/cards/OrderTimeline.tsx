@@ -68,6 +68,8 @@ export default function OrderTimeline({
   const ended = status === "rejected" || status === "cancelled";
   const current = currentStep(status, logisticsStatus);
   const currentKey = current ? keyOf(current) : null;
+  // 目前這一步之前的步驟都算走過（代客建單的訂單沒有「待審核」，物流也可能跳步）
+  const currentIndex = currentKey ? STEPS.findIndex((s) => keyOf(s) === currentKey) : -1;
   const endedAt = [...history].reverse().find((h) => h.kind === "order" && h.status === status)?.changed_at;
 
   return (
@@ -76,7 +78,7 @@ export default function OrderTimeline({
         const key = keyOf(step);
         const at = reachedAt.get(key);
         const isCurrent = key === currentKey;
-        const done = !isCurrent && (at !== undefined || status === "completed");
+        const done = !isCurrent && (at !== undefined || status === "completed" || i < currentIndex);
         return (
           <li key={key} className="relative flex gap-3 pb-3 last:pb-0">
             {i < STEPS.length - 1 && (
