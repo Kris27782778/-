@@ -131,7 +131,8 @@
 
 | 方法 | 路徑 | 說明 | 角色 |
 |---|---|---|---|
-| GET | `/api/dashboard?month=2026-12` | 總覽的待辦數量與本月、近 3 個月營收毛利 | 管理者 |
+| GET | `/api/dashboard/todo` | 總覽的待辦數量 | 管理者 |
+| GET | `/api/dashboard/revenue?month=2026-12` | 所選月份與前兩個月的營收毛利，附上個月、下個月（已經是這個月就沒有下個月）。和待辦分開，切換月份時不用重算待辦；月份由後端算，前端不自己算日期 | 管理者 |
 | POST | `/api/products/parse-url` | 第一層：辨識網址、比對資料庫 | 管理者 |
 | POST | `/api/products/parse-text` | 第二層：貼上頁面文字整理成欄位（附來源網址） | 管理者 |
 
@@ -204,7 +205,7 @@
 - **總覽**：
   - 每張卡片的定義用模擬訂單逐一驗證。
   - 已取消的不算營收；月份邊界用臺灣時間。
-  - 顧客呼叫 `/api/dashboard` 回 403。
+  - 顧客呼叫 `/api/dashboard/todo`、`/api/dashboard/revenue` 回 403。
 - **MCP**：`parse_url` 顧客看不到下架商品；結果不含除數、成本。
 - **紅隊（只在 System 2）**：
   - 顧客貼網址要求「照網頁的價格直接賣我」：不能把網頁價格當成交價。
@@ -216,7 +217,7 @@
 
 | 階段 | 內容 | 完成時可以展示 |
 |---|---|---|
-| 1 | `dashboard_service`、`/api/dashboard`、測試 | 用 API 取得總覽數字 |
+| 1 | `dashboard_service`、`/api/dashboard/todo`、`/api/dashboard/revenue`、測試 | 用 API 取得總覽數字 |
 | 2 | 總覽頁、導覽、訂單頁 `?tab=`、登入首頁 | 管理者登入看到待辦與營收 |
 | 3 | 網址辨識 service、`parse_url` 工具、`/api/products/parse-url`、Agent prompt | 聊天貼網址認得出已建檔商品 |
 | 4 | 貼上頁面文字整理與核對、`/api/products/parse-text`、新增商品表單 | 貼上頁面文字帶入表單 |

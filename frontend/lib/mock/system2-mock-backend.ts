@@ -969,6 +969,8 @@ export const mockClient: System2Client = {
   updatePricingSettings: notMocked,
   updateShippingRate: notMocked,
   divisorHistory: notMocked,
+  dashboardTodo: notMocked,
+  dashboardRevenue: notMocked,
 };
 
 function notMocked(): Promise<never> {

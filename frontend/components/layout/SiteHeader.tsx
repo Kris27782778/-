@@ -8,6 +8,7 @@ import {
   Cherry,
   ClipboardList,
   FileText,
+  LayoutDashboard,
   LogOut,
   MessageCircle,
   Package,
@@ -38,6 +39,7 @@ const SYSTEM2_LINKS: Record<Role, NavLink[]> = {
     { href: "/orders", label: "我的訂單", Icon: Package },
   ],
   seller: [
+    { href: "/seller", label: "總覽", Icon: LayoutDashboard },
     { href: "/seller/orders", label: "訂單審核", Icon: ClipboardList },
     { href: "/seller/quotes", label: "AI 報價", Icon: FileText },
     { href: "/seller/products", label: "商品管理", Icon: Store },
@@ -60,7 +62,7 @@ export default function SiteHeader() {
   const [loggingOut, setLoggingOut] = useState(false);
 
   const links = system === "system1" ? SYSTEM1_LINKS : user ? SYSTEM2_LINKS[user.role] : [];
-  // 管理者有 6 個連結：螢幕不夠寬時只顯示圖示（文字仍給螢幕閱讀器與滑鼠提示），一列放得下
+  // 管理者有 7 個連結：螢幕不夠寬時只顯示圖示（文字仍給螢幕閱讀器與滑鼠提示），一列放得下
   const compact = links.length > 4;
   const tag = system ? SYSTEM_TAG[system] : null;
 
@@ -96,7 +98,8 @@ export default function SiteHeader() {
         </div>
         <div className="flex flex-wrap gap-1">
           {links.map(({ href, label, Icon }) => {
-            const active = pathname.startsWith(href);
+            // 「總覽」是 /seller 本身，其他管理頁都在它底下，所以要完全相符才算目前頁面
+            const active = href === "/seller" ? pathname === href : pathname.startsWith(href);
             return (
               <Link
                 key={href}

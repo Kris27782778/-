@@ -90,4 +90,4 @@ export function useSession(): Session {
 
 // 登入後依角色決定首頁
 // 顧客首頁是商品牆（AI 客服在商品牆右下角，預設收起）
-export const homeFor = (role: Me["role"]) => (role === "seller" ? "/seller/orders" : "/shop");
+export const homeFor = (role: Me["role"]) => (role === "seller" ? "/seller" : "/shop");

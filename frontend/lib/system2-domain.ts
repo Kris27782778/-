@@ -479,3 +479,34 @@ export type PricingSettingsUpdate = {
   admin_freight_twd_per_kg?: string;
   clear_admin_freight?: boolean;
 };
+
+// ─── 後台總覽（GET /api/dashboard/todo、/api/dashboard/revenue，只給管理者） ───
+// 數字全部由後端 dashboard_service 計算；營收、毛利是接單鎖價當下的預估。
+
+export type DashboardTodo = {
+  open_requests: number;
+  pending_review: number;
+  pending_proofs: number;
+  to_purchase: number;
+  in_transit: number;
+  arrived_unpaid: number;
+  balance_due_twd: number; // 已到貨訂單取貨時要收的金額（尾款＋台灣運費）
+  draft_admin_quotes: number;
+};
+
+export type DashboardMonth = {
+  month: string; // YYYY-MM（臺灣時間）
+  order_count: number;
+  revenue_twd: number;
+  cost_twd: number;
+  gross_profit_twd: number;
+  margin: string | null; // 沒有訂單時為 null
+};
+
+export type DashboardRevenue = {
+  month: string;
+  months: DashboardMonth[]; // 所選月份在最前面，接著往前兩個月
+  previous_month: string;
+  next_month: string | null; // 已經是這個月就沒有下個月
+  generated_at: string;
+};

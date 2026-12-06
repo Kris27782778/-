@@ -42,6 +42,8 @@ import type {
   Variant,
   VariantUpdate,
   WeightEstimate,
+  DashboardRevenue,
+  DashboardTodo,
 } from "@/lib/system2-domain";
 import { API_BASE, ApiError, post, request } from "@/lib/system2-api";
 import type {
@@ -134,6 +136,8 @@ export type System2Client = {
   updatePricingSettings: (body: PricingSettingsUpdate) => Promise<PricingSettings>;
   updateShippingRate: (shippingClass: ShippingClass, krwPerKg: number) => Promise<PricingSettings>;
   divisorHistory: () => Promise<FxDivisor[]>;
+  dashboardTodo: () => Promise<DashboardTodo>;
+  dashboardRevenue: (month?: string) => Promise<DashboardRevenue>;
 };
 
 const patch = <T>(path: string, body: unknown) =>
@@ -272,6 +276,13 @@ export const realClient: System2Client = {
       body: JSON.stringify({ krw_per_kg: krwPerKg }),
     }),
   divisorHistory: () => request("/api/fx/divisor/history"),
+  dashboardTodo: () => request("/api/dashboard/todo"),
+  dashboardRevenue: (month) =>
+    request(
+      month
+        ? `/api/dashboard/revenue?month=${encodeURIComponent(month)}`
+        : "/api/dashboard/revenue",
+    ),
 };
 
 // ★ 已接上真的後端的 API。還沒接的（不在清單裡的）繼續用假資料。
@@ -329,6 +340,8 @@ const WIRED: (keyof System2Client)[] = [
   "updatePricingSettings",
   "updateShippingRate",
   "divisorHistory",
+  "dashboardTodo",
+  "dashboardRevenue",
 ];
 
 export const client: System2Client = { ...mockClient };

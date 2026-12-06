@@ -555,6 +555,8 @@ class CartOut(BaseModel):
 
 
 class DashboardTodoOut(_Response):
+    """GET /api/dashboard/todo：待辦數量（只給管理者）。"""
+
     open_requests: int
     pending_review: int
     pending_proofs: int
@@ -574,10 +576,11 @@ class DashboardMonthOut(_Response):
     margin: Decimal | None
 
 
-class DashboardOut(_Response):
-    """GET /api/dashboard：待辦數量與營收毛利（只給管理者，C5）。營收毛利是鎖價當下的預估。"""
+class DashboardRevenueOut(_Response):
+    """GET /api/dashboard/revenue：營收毛利（只給管理者，C5），是接單鎖價當下的預估。"""
 
-    todo: DashboardTodoOut
     month: str
     months: list[DashboardMonthOut]
+    previous_month: str
+    next_month: str | None  # 已經是這個月就沒有下個月
     generated_at: datetime

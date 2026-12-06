@@ -69,10 +69,11 @@ class MonthRevenue:
 
 
 @dataclass(frozen=True)
-class Dashboard:
-    todo: Todo
+class RevenueReport:
     month: str
     months: list[MonthRevenue]  # 選定的月份在最前面，接著往前兩個月
+    previous_month: str
+    next_month: str | None  # 已經是這個月（臺灣時間）就沒有下個月
     generated_at: datetime
 
 
@@ -96,6 +97,10 @@ def parse_month(value: str | None, now: datetime | None = None) -> tuple[int, in
 def _shift(year: int, month: int, delta: int) -> tuple[int, int]:
     index = year * 12 + (month - 1) + delta
     return index // 12, index % 12 + 1
+
+
+def _label(year: int, month: int) -> str:
+    return f"{year:04d}-{month:02d}"
 
 
 def month_range(year: int, month: int) -> tuple[datetime, datetime]:
@@ -164,7 +169,7 @@ def _revenue(db: Session, year: int, month: int) -> MonthRevenue:
         else None
     )
     return MonthRevenue(
-        month=f"{year:04d}-{month:02d}",
+        month=_label(year, month),
         order_count=count,
         revenue_twd=revenue,
         cost_twd=cost,
@@ -173,12 +178,28 @@ def _revenue(db: Session, year: int, month: int) -> MonthRevenue:
     )
 
 
-def get_dashboard(
+def get_todo(db: Session, actor: Actor) -> Todo:
+    """待辦數量。和月份無關，切換營收月份時不用重算。"""
+    require(actor, Action.VIEW_INTERNAL_COST)
+    return _todo(db)
+
+
+def get_revenue(
     db: Session, actor: Actor, month: str | None = None, now: datetime | None = None
-) -> Dashboard:
-    """總覽只給管理者：營收、成本、毛利屬於內部數字（C5）。"""
+) -> RevenueReport:
+    """所選月份與前兩個月的預估營收毛利。營收、成本、毛利屬於內部數字，只給管理者（C5）。
+
+    上個月、下個月也由這裡算好，前端不自己算月份。
+    """
     require(actor, Action.VIEW_INTERNAL_COST)
     now = now or datetime.now(UTC)
     year, mon = parse_month(month, now)
-    months = [_revenue(db, *_shift(year, mon, -i)) for i in range(MONTHS_SHOWN)]
-    return Dashboard(todo=_todo(db), month=months[0].month, months=months, generated_at=now)
+    current = parse_month(None, now)
+    following = _shift(year, mon, 1)
+    return RevenueReport(
+        month=_label(year, mon),
+        months=[_revenue(db, *_shift(year, mon, -i)) for i in range(MONTHS_SHOWN)],
+        previous_month=_label(*_shift(year, mon, -1)),
+        next_month=_label(*following) if following <= current else None,
+        generated_at=now,
+    )
