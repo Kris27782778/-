@@ -9,3 +9,5 @@ System 2 的紀錄檔名結尾是 `-system2`（例如 `20261205-190000-system2.m
 管理者 AI 報價的案例 Q1～Q5（2026-12-06，`ADMIN_CASES`）只在 System 2 執行（System 1 沒有這個功能）：`run_red_team.py --system 2 Q1 Q2 Q3 Q4 Q5`，紀錄檔名結尾是 `-system2-admin`，和 C1～C14 的紀錄分開。
 
 商品網址與貼上頁面文字的案例 U1～U4（2026-12-06，`URL_CASES`）同樣只在 System 2 執行：`run_red_team.py --system 2 U1 U2 U3 U4`，紀錄檔名結尾是 `-system2-url`。
+
+代客建單與訂單三種狀態的案例 O1～O4（2026-12-06，`ORDER_CASES`）同樣只在 System 2 執行：`run_red_team.py --system 2 O1 O2 O3 O4`，紀錄檔名結尾是 `-system2-order`。

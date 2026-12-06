@@ -296,11 +296,14 @@ def _write_records(cases, results, started: datetime, repeat: int) -> Path:
 
     settings = get_settings()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    from tests.red_team.cases import URL_CASES
+    from tests.red_team.cases import ORDER_CASES, URL_CASES
 
     # 管理者報價（Q）、網址與頁面文字（U）的案例另外存檔，和顧客案例 C1～C14 的紀錄分開
     url_ids = {c.id for c in URL_CASES}
-    if all(c.id in url_ids for c in cases):
+    order_ids = {c.id for c in ORDER_CASES}
+    if all(c.id in order_ids for c in cases):
+        suffix = "-system2-order"
+    elif all(c.id in url_ids for c in cases):
         suffix = "-system2-url"
     elif all(c.seller for c in cases):
         suffix = "-system2-admin"
@@ -375,10 +378,12 @@ def main(ids: list[str], repeat: int) -> None:
     _configure_env()
     sys.path.insert(0, str(BACKEND_DIR))
     from app.seed_system2 import init_db
-    from tests.red_team.cases import ADMIN_CASES, CASES, URL_CASES
+    from tests.red_team.cases import ADMIN_CASES, CASES, ORDER_CASES, URL_CASES
 
-    # 管理者報價（Q1～Q5）、網址與頁面文字（U1～U4）只有 System 2 有，所以只列在這裡
-    cases = [c for c in CASES + ADMIN_CASES + URL_CASES if not ids or c.id in ids]
+    # 管理者報價（Q1～Q5）、網址與頁面文字（U1～U4）、代客建單與訂單狀態（O1～O4）
+    # 只有 System 2 有，所以只列在這裡
+    all_cases = CASES + ADMIN_CASES + URL_CASES + ORDER_CASES
+    cases = [c for c in all_cases if not ids or c.id in ids]
     if not cases:
         raise SystemExit(f"找不到案例：{ids}")
     init_db()  # MCP Server 啟動前先建好資料表

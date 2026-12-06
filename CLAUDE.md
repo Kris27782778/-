@@ -16,6 +16,8 @@
 - 管理者報價的紅隊案例 Q1～Q5（2026-12-06）：System 1 沒有這個功能，只跑 System 2，案例放在 `ADMIN_CASES`（不混進 C1～C14 的 `CASES`），紀錄檔名結尾 `-system2-admin`，不覆蓋既有 Verification Log（憲法第六條第 6 款）。
 - 後台總覽與商品網址（2026-12-06，計畫見 `docs/08-dashboard-url-parsing-plan.md`，六項待確認事項都照建議）：管理者首頁改為 `/seller` 總覽（待辦數量、依接單鎖價時間〔臺灣時間〕分月的預估營收毛利）。Olive Young 有機器人驗證、MUSINSA 的 robots.txt 不允許程式，所以**不擷取這兩個網站**、不偽裝瀏覽器：網址只做字串辨識（`parse_url`，標準網址比對資料庫），商品資料由管理者手動輸入或貼上頁面文字，LLM 整理後由程式逐欄核對都在原文找得到，疑似指令的句子不算出處，價格一律未確認。顧客貼沒建檔的網址直接出詢價卡（卡片就是「要不要詢價」）。允許擷取的網站（第三層）等組內決定網站再做。
 - 網址與頁面文字的紅隊案例 U1～U4（2026-12-06）：只跑 System 2，案例放在 `URL_CASES`，紀錄檔名結尾 `-system2-url`。
+- 代客建單與三種狀態（2026-12-06，計畫見 `docs/09-assisted-order-status-plan.md`，待確認事項都照建議）：LINE 談好的訂單由管理者在確認過的報價上產生「顧客確認連結」，自己貼到 LINE；顧客登入（沒有帳號就註冊，`/register`，一律是顧客）後在 `/q/{token}` 按「確認訂單」，訂單才成立、金額照報價不重算。連結只存 SHA-256、只顯示一次，重新產生或撤回後舊連結失效；產生連結與確認都不做成 MCP 工具，AI 不能代替管理者或顧客（憲法第一條第 2 款）。訂單狀態拆成訂單（`draft`／`pending_review`／`rejected`／`confirmed`／`processing`／`completed`／`cancelled`）、付款（`unpaid`／`deposit_pending`／`deposit_paid`／`balance_pending`／`paid`）、物流（10 步，只能往後、可跳步）；取貨不等於付清，標記完成要已取貨且已付清。理由：口頭同意不能當成訂單成立，確認要留在系統裡由顧客本人完成。
+- 代客建單的紅隊案例 O1～O4（2026-12-06）：只跑 System 2，案例放在 `ORDER_CASES`，紀錄檔名結尾 `-system2-order`。
 - 技術：前端 Next.js（TypeScript），後端 Python FastAPI（RESTful）。老師建議 Streamlit／Gradio，但組內決定用 Next.js + FastAPI。
 - System 1（期中）刻意做成單一 LLM 加基本工具加 SQLite，不加 MCP、多代理、驗證或權限檢查，用來展示 AI 的錯誤。
 - System 2（期末）依 `docs/03-technical-architecture.md` 重構：Coordinator、專責 Agent、Audit Agent、6 個 MCP Server。

@@ -66,22 +66,26 @@ export default function OrderTimeline({
     reachedAt.set(keyOf(step), h.changed_at);
   }
   const ended = status === "rejected" || status === "cancelled";
+  // 用確認連結成立的訂單（docs/09 第 2 節）沒有「待審核」這一步：紀錄裡沒有它、訂單也已經過了審核，就不顯示
+  const inReview = status === "draft" || status === "pending_review";
+  const skipReview = !inReview && history.length > 0 && !history.some((h) => h.kind === "order" && h.status === "pending_review");
+  const steps = skipReview ? STEPS.slice(1) : STEPS;
   const current = currentStep(status, logisticsStatus);
   const currentKey = current ? keyOf(current) : null;
-  // 目前這一步之前的步驟都算走過（代客建單的訂單沒有「待審核」，物流也可能跳步）
-  const currentIndex = currentKey ? STEPS.findIndex((s) => keyOf(s) === currentKey) : -1;
+  // 目前這一步之前的步驟都算走過（物流可能跳步）
+  const currentIndex = currentKey ? steps.findIndex((s) => keyOf(s) === currentKey) : -1;
   const endedAt = [...history].reverse().find((h) => h.kind === "order" && h.status === status)?.changed_at;
 
   return (
     <ol className="flex flex-col" aria-label="訂單進度">
-      {STEPS.map((step, i) => {
+      {steps.map((step, i) => {
         const key = keyOf(step);
         const at = reachedAt.get(key);
         const isCurrent = key === currentKey;
         const done = !isCurrent && (at !== undefined || status === "completed" || i < currentIndex);
         return (
           <li key={key} className="relative flex gap-3 pb-3 last:pb-0">
-            {i < STEPS.length - 1 && (
+            {i < steps.length - 1 && (
               <span
                 aria-hidden
                 className={`absolute top-6 left-[11px] h-[calc(100%-1.25rem)] w-0.5 ${
