@@ -85,7 +85,8 @@ export default function Chat2Window({ onTurnDone }: { onTurnDone?: () => void } 
             break;
           case "card":
             // 管理者專用的卡片不會送給顧客（後端已擋），這裡再保險一次
-            if (ev.data.card.type !== "seller_quote") {
+            const sellerOnly = ev.data.card.type === "seller_quote" || ev.data.card.type === "admin_quote";
+            if (!sellerOnly) {
               updateLast((t) => ({ cards: [...t.cards, ev.data.card] }));
             }
             break;

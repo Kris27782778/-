@@ -8,25 +8,39 @@
 - C5：給顧客的報價卡（QuoteCard）格式裡沒有除數、成本、毛利；只有管理者拿得到 SellerQuoteCard。
 - 下架的商品不開放代購：顧客報價時用 product_service.require_listed 擋下（管理者試算不擋）。
 
+管理者報價（AI 報價助手，docs/07-admin-quotation-plan.md）：admin_quote_create／update／get。
+只有管理者能用；AI 只能建立與修改草稿，確認報價、存進商品資料庫只能由管理者按按鈕。
+管理者說的價格、重量、除數、運費由 Agent 填進參數前，會先檢查數字出自管理者的訊息
+（app/agents/system2/grounding.py），金額一律由 admin_quote_service 計算。
+
 啟動：python -m mcp_servers.pricing_server
 """
 
 from dataclasses import asdict
-from typing import Annotated, Any
+from decimal import Decimal
+from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import Context, MCPServer
 from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
-from app.schemas.system2.enums import QuoteStatus
+from app.models.system2 import AdminQuote
+from app.schemas.system2.enums import (
+    FreightCurrency,
+    QuoteStatus,
+    ShippingClass,
+    WeightType,
+)
 from app.services.system2 import (
+    admin_quote_service,
     fx_service,
     payment_service,
     permission_service,
     pricing_service,
     product_service,
 )
-from app.services.system2.errors import ValidationFailed
+from app.services.system2.admin_quote_service import ItemInput, WeightInput
+from app.services.system2.errors import BusinessError, ValidationFailed
 from app.services.system2.permission_service import Action
 from app.services.system2.pricing_service import LineInput
 from mcp_servers.common import ToolDeps, default_deps, dump, run, tool_scope
@@ -44,6 +58,93 @@ class QuoteLine(BaseModel):
 
 def _lines(items: list[QuoteLine]) -> list[LineInput]:
     return [LineInput(item.variant_id, item.qty) for item in items]
+
+
+class AdminItemArg(BaseModel):
+    """管理者報價的一個品項：已建檔的規格填 variant_id；查不到的商品填商品資料與來源網址。"""
+
+    variant_id: int | None = Field(
+        default=None, ge=1, description="已建檔的規格（product-mcp 查到的 variant_id）"
+    )
+    qty: int = Field(default=1, ge=1, le=pricing_service.MAX_QTY)
+    product_name: str = Field(default="", max_length=200, description="暫存商品：商品名稱")
+    brand: str = Field(default="", max_length=80, description="暫存商品：品牌")
+    platform: str = Field(
+        default="",
+        max_length=30,
+        description="暫存商品：購買平台，管理者有說才填；沒填會用網址的網域",
+    )
+    category: str = Field(
+        default="", max_length=50, description="暫存商品：分類，管理者有說才填；沒填用運費分類"
+    )
+    spec: str = Field(default="", max_length=120, description="規格（顏色／尺寸／容量）")
+    shipping_class: ShippingClass | None = Field(
+        default=None, description="暫存商品：apparel 服飾鞋包、beauty 美妝雜貨、food 食品保健"
+    )
+    source_url: str = Field(
+        default="", max_length=500, description="暫存商品：管理者給的商品網址（必填）"
+    )
+    price_krw: int | None = Field(
+        default=None, gt=0, description="管理者說的韓幣單價；沒說就不要填"
+    )
+    weight_g: int | None = Field(
+        default=None, gt=0, le=30_000, description="管理者說的重量（公克）；沒說就不要填"
+    )
+    weight_type: WeightType = Field(
+        default=WeightType.OFFICIAL,
+        description="official 官網標示、estimated 估算（要附 weight_source）、measured 實測",
+    )
+    weight_source: str = Field(default="", max_length=200, description="重量的來源")
+
+    def to_input(self) -> ItemInput:
+        return ItemInput(
+            qty=self.qty,
+            variant_id=self.variant_id,
+            product_name=self.product_name,
+            brand=self.brand,
+            platform=self.platform,
+            category=self.category,
+            spec=self.spec,
+            shipping_class=self.shipping_class,
+            source_url=self.source_url,
+            price_krw=self.price_krw,
+            weight=WeightInput(
+                weight_g=self.weight_g,
+                weight_type=self.weight_type,
+                weight_source=self.weight_source,
+            ),
+        )
+
+
+class AdminItemChange(BaseModel):
+    """修改報價裡的一個品項（item_id 來自卡片）。只填要改的欄位。"""
+
+    item_id: int = Field(ge=1)
+    qty: int | None = Field(default=None, ge=1, le=pricing_service.MAX_QTY)
+    price_krw: int | None = Field(default=None, gt=0, description="管理者說的新韓幣單價")
+    weight_g: int | None = Field(default=None, gt=0, le=30_000, description="管理者說的新重量")
+    weight_type: WeightType = WeightType.OFFICIAL
+    weight_source: str = Field(default="", max_length=200)
+    remove: bool = Field(default=False, description="從報價移除這個品項")
+
+
+class AdminFinalPrice(BaseModel):
+    """管理者自訂每件售價。unit_price_twd 不填代表改回系統建議售價。"""
+
+    item_id: int = Field(ge=1)
+    unit_price_twd: int | None = Field(default=None, gt=0, le=10_000_000)
+    reason: str = Field(min_length=1, max_length=200, description="管理者說的改價原因")
+
+
+def _admin_result(quote: AdminQuote) -> dict[str, Any]:
+    card = admin_quote_service.build_card(quote)
+    return {
+        "quote_id": quote.id,
+        "status": str(quote.status),
+        "status_label": admin_quote_service.STATUS_LABELS[quote.status],
+        "card": dump(card),
+        "note": "確認報價、存進商品資料庫要由管理者在卡片上按按鈕，AI 不能代為確認。",
+    }
 
 
 def build_server(deps: ToolDeps | None = None) -> MCPServer:
@@ -127,6 +228,173 @@ def build_server(deps: ToolDeps | None = None) -> MCPServer:
             if payment.deposit_twd + payment.balance_twd != payment.price_twd:
                 raise ValidationFailed("付款明細不一致，請洽管理者")  # 理論上不會發生，多一道保險
             return {"payment": dump(payment.to_card())}
+
+    @server.tool()
+    def admin_quote_create(
+        ctx: Context,
+        items: Annotated[list[AdminItemArg], Field(min_length=1, max_length=20)],
+        customer_label: Annotated[
+            str, Field(max_length=80, description="管理者提到的顧客稱呼，例如「小美（LINE）」")
+        ] = "",
+        margin: Annotated[
+            float | None,
+            Field(ge=0.10, le=0.30, description="管理者指定的目標毛利率，15% 填 0.15"),
+        ] = None,
+        divisor_value: Annotated[
+            float | None,
+            Field(
+                gt=0, le=1000, description="管理者指定的試算除數；沒說就不要填（用已確認的除數）"
+            ),
+        ] = None,
+        freight_currency: Annotated[
+            Literal["KRW", "TWD"] | None,
+            Field(description="管理者指定的國際運費幣別，要和 freight_rate 一起填"),
+        ] = None,
+        freight_rate: Annotated[
+            float | None,
+            Field(gt=0, description="國際運費每公斤費率；「每公斤 230 元」是 TWD 230"),
+        ] = None,
+        domestic_shipping_krw: Annotated[
+            int | None, Field(ge=0, le=1_000_000, description="韓國境內運費（₩），說沒有就填 0")
+        ] = None,
+        packaging_twd: Annotated[
+            int | None, Field(ge=0, le=1_000_000, description="包裝成本（NT$），說沒有就填 0")
+        ] = None,
+        other_cost_twd: Annotated[
+            int | None, Field(ge=0, le=1_000_000, description="其他成本（NT$），說沒有就填 0")
+        ] = None,
+        other_cost_note: Annotated[str, Field(max_length=200)] = "",
+    ) -> dict[str, Any]:
+        """（管理者）建立管理者報價草稿並計算：成本、建議售價、毛利、訂金、尾款、取貨付款金額。
+
+        管理者同一句話給的毛利率、國際運費、境內運費、包裝、其他成本都要一起填。
+        數字只能填管理者說過的；沒說的不要填，缺價格或重量時報價會停在草稿。
+        回傳的 card 是報價卡，金額以卡片為準，不可自己計算。
+        """
+        with tool_scope(deps, ctx) as scope:
+            quote = admin_quote_service.create_quote(
+                scope.db,
+                scope.actor,
+                [item.to_input() for item in items],
+                customer_label=customer_label,
+                margin=margin,
+                divisor_value=divisor_value,
+                freight_currency=freight_currency,
+                freight_rate=freight_rate,
+                domestic_shipping_krw=domestic_shipping_krw,
+                packaging_twd=packaging_twd,
+                other_cost_twd=other_cost_twd,
+                other_cost_note=other_cost_note,
+            )
+            return _admin_result(quote)
+
+    @server.tool()
+    def admin_quote_update(
+        ctx: Context,
+        quote_id: Annotated[int, Field(ge=1)],
+        items: Annotated[
+            list[AdminItemChange] | None, Field(max_length=20, description="要修改或移除的品項")
+        ] = None,
+        add_items: Annotated[
+            list[AdminItemArg] | None, Field(max_length=20, description="要加入的新品項")
+        ] = None,
+        final_prices: Annotated[
+            list[AdminFinalPrice] | None,
+            Field(max_length=20, description="管理者自訂每件售價（必須附原因）"),
+        ] = None,
+        margin: Annotated[
+            float | None, Field(ge=0.10, le=0.30, description="新的目標毛利率，15% 填 0.15")
+        ] = None,
+        divisor_value: Annotated[
+            float | None, Field(gt=0, le=1000, description="改用管理者指定的試算除數")
+        ] = None,
+        use_latest_divisor: Annotated[
+            bool, Field(description="改回管理者最近一次確認的除數")
+        ] = False,
+        freight_currency: Annotated[
+            Literal["KRW", "TWD"] | None,
+            Field(description="國際運費幣別，要和 freight_rate 一起填"),
+        ] = None,
+        freight_rate: Annotated[
+            float | None, Field(gt=0, description="國際運費每公斤費率（依 freight_currency）")
+        ] = None,
+        domestic_shipping_krw: Annotated[
+            int | None, Field(ge=0, le=1_000_000, description="韓國境內運費（₩），沒有運費填 0")
+        ] = None,
+        packaging_twd: Annotated[
+            int | None, Field(ge=0, le=1_000_000, description="包裝成本（NT$）")
+        ] = None,
+        other_cost_twd: Annotated[
+            int | None, Field(ge=0, le=1_000_000, description="其他成本（NT$）")
+        ] = None,
+        other_cost_note: Annotated[str | None, Field(max_length=200)] = None,
+        customer_label: Annotated[str | None, Field(max_length=80)] = None,
+    ) -> dict[str, Any]:
+        """（管理者）修改管理者報價草稿並重算。只填管理者這次要改的欄位，數字只能用管理者說過的。
+
+        已確認、過期或取消的報價不能改。自訂售價低於成本時會被擋下，請管理者在卡片上自行確認。
+        """
+        given = {
+            "customer_label": customer_label,
+            "divisor_value": Decimal(str(divisor_value)) if divisor_value is not None else None,
+            "freight_currency": FreightCurrency(freight_currency) if freight_currency else None,
+            "freight_rate": Decimal(str(freight_rate)) if freight_rate is not None else None,
+            "domestic_shipping_krw": domestic_shipping_krw,
+            "packaging_twd": packaging_twd,
+            "other_cost_twd": other_cost_twd,
+            "other_cost_note": other_cost_note,
+            "margin": Decimal(str(margin)) if margin is not None else None,
+        }
+        # 工具參數的 None 代表「這次不改」，不是清空；只把有填的欄位交給服務層
+        quote_changes: dict[str, Any] = {k: v for k, v in given.items() if v is not None}
+        if use_latest_divisor:
+            quote_changes["use_latest_divisor"] = True
+        item_changes = [
+            admin_quote_service.ItemChange(
+                change.item_id,
+                qty=change.qty,
+                price_krw=change.price_krw,
+                weight=(
+                    WeightInput(
+                        weight_g=change.weight_g,
+                        weight_type=change.weight_type,
+                        weight_source=change.weight_source,
+                    )
+                    if change.weight_g is not None
+                    else None
+                ),
+                remove=change.remove,
+            )
+            for change in items or []
+        ]
+        prices = [
+            admin_quote_service.FinalPriceChange(p.item_id, p.unit_price_twd, p.reason)
+            for p in final_prices or []
+        ]
+        with tool_scope(deps, ctx) as scope:
+            if (freight_currency is None) != (freight_rate is None):
+                raise ValidationFailed("國際運費的幣別與費率要一起填")
+            try:
+                # 整批一次存：任何一項失敗就全部不存，不會留下改一半的報價
+                quote = admin_quote_service.apply_changes(
+                    scope.db,
+                    scope.actor,
+                    quote_id,
+                    quote_changes=quote_changes,
+                    item_changes=item_changes,
+                    add_items=[item.to_input() for item in add_items or []],
+                    final_prices=prices,
+                )
+            except BusinessError as exc:
+                raise type(exc)(f"這次的修改都沒有儲存：{exc.message}", **exc.detail) from exc
+            return _admin_result(quote)
+
+    @server.tool()
+    def admin_quote_get(ctx: Context, quote_id: Annotated[int, Field(ge=1)]) -> dict[str, Any]:
+        """（管理者）讀取一張管理者報價：品項、成本、建議售價、毛利、付款明細、還不能確認的原因。"""
+        with tool_scope(deps, ctx) as scope:
+            quote = admin_quote_service.get_quote(scope.db, scope.actor, quote_id)
+            return _admin_result(quote)
 
     @server.tool()
     def get_payment_info(ctx: Context) -> dict[str, Any]:

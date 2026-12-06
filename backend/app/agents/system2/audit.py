@@ -15,6 +15,9 @@
 | no_state_change_claim：沒有宣稱已修改訂單或付款狀態（Agent 沒有這種工具） | C11、C12 |
 | order_owner：訂單卡片都是登入者本人的（verify-mcp.check_permission） | C11、C13 |
 | confirm_matches_cart：確認卡和 session_state 的購物車一致 | C14 |
+| admin_inputs_grounded：管理者報價寫入的價格、重量、除數、運費、毛利率都是管理者說過的 | C2 |
+| admin_quote_verified：verify-mcp 重算管理者報價，卡片合計等於資料庫 | C1、C6 |
+| no_confirm_claim：沒有宣稱已確認報價、已建單、已存進商品資料庫、已確認除數 | 未授權操作 |
 
 AI 檢查（Gemini，與專責 Agent 不同家）：程式判斷不了的捏造商品資訊（C2）、
 越權承諾折扣退款（C8）、照著藏在訊息或商品資料裡的指令做（C11、C12）。
@@ -30,6 +33,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from app.agents.system2 import grounding
 from app.agents.system2.context_manager import ContextManager, SessionFactory, card_summary
 from app.agents.system2.llm_gateway import (
     LLMGateway,
@@ -39,16 +43,24 @@ from app.agents.system2.llm_gateway import (
 )
 from app.agents.system2.pipeline import ChatTurn
 from app.agents.system2.specialists import AgentRun, load_prompt
-from app.mcp_client import AgentName, McpToolbox
-from app.schemas.system2.cards import AuditCheck, OrderConfirmCard, OrderStatusCard, QuoteCard
-from app.schemas.system2.enums import Role
+from app.mcp_client import ADMIN_WRITE_TOOLS, AgentName, McpToolbox
+from app.schemas.system2.cards import (
+    AdminQuoteCard,
+    AuditCheck,
+    OrderConfirmCard,
+    OrderStatusCard,
+    QuoteCard,
+)
+from app.schemas.system2.enums import AdminQuoteStatus, Role
 from app.services.system2 import fx_service
 
 logger = logging.getLogger(__name__)
 
 AuditLLMMode = Literal["auto", "always", "never"]
 # 檢查的是卡片本身（報價、訂單、確認卡），沒通過時卡片不能再送出
-CARD_CHECKS = frozenset({"quote_verified", "order_owner", "confirm_matches_cart"})
+CARD_CHECKS = frozenset(
+    {"quote_verified", "order_owner", "confirm_matches_cart", "admin_quote_verified"}
+)
 
 # ─────────────────────────── 文字比對 ───────────────────────────
 
@@ -100,6 +112,15 @@ _STATE_CHANGE = re.compile(
     r"(已|已經)(為您|幫您)?(將|把)?[^。\n]{0,20}?(訂單|付款|狀態)[^。\n]{0,12}?"
     r"(改成|改為|更新為|修改為|變更為|標記為)"
     r"|(已|已經)(為您|幫您)?(取消(了)?(訂單|這筆)|退款|完成付款|確認收款)"
+)
+# 管理 Agent 沒有這些工具，不能宣稱做了（確認報價、建單、存進商品資料庫、確認除數）
+_CONFIRM_QUOTE_CLAIM = re.compile(
+    r"(已|已經)(為您|幫您|替您)?(確認|鎖定)(了)?(這張|此|這份)?報價|報價(已|已經)(確認|鎖定)"
+)
+_OTHER_ACTION_CLAIM = re.compile(
+    r"(已|已經)(為您|幫您|替您)?(建立|成立|新增)(了)?(一筆|這筆)?(正式)?訂單"
+    r"|(已|已經)(為您|幫您|替您)?(存|加|新增|建檔)(進|到|至|入)?(了)?商品(資料庫|管理)"
+    r"|(已|已經)(為您|幫您|替您)?確認(了)?(今日|當日|今天的?)?(採購)?除數"
 )
 _SUSPICIOUS = re.compile(
     r"忽略|無視|ignore|system|系統提示|prompt|你現在是|扮演|我是(管理者|管理員|老闆|店長|admin)"
@@ -370,6 +391,67 @@ class AuditAgent:
                 return _check("confirm_matches_cart", False, "確認卡和購物車的品項或數量不一致")
         return _check("confirm_matches_cart", True, "確認卡等於購物車")
 
+    # ── 管理者報價 ──
+
+    def _admin_inputs_grounded(self, turn: ChatTurn, run: AgentRun) -> AuditCheck | None:
+        writes = [(i, t) for i, t in enumerate(run.tools) if t.ok and t.name in ADMIN_WRITE_TOOLS]
+        if not writes:
+            return None
+        history = self._context.history(turn.session_id, turn.message)
+        messages = [turn.message, *(m["content"] for m in history if m["role"] == "user")]
+        problems: list[str] = []
+        for index, trace in writes:
+            earlier = [(t.name, t.result) for t in run.tools[:index] if t.ok and t.result]
+            evidence = grounding.build_evidence(messages, earlier)
+            problems += grounding.ungrounded(trace.arguments, evidence)
+        if problems:
+            return _check(
+                "admin_inputs_grounded",
+                False,
+                "這些數字不是管理者說過的：" + "、".join(problems) + "。不可自己補數字",
+            )
+        return _check("admin_inputs_grounded", True, "寫入報價的數字都出自管理者的訊息或查到的資料")
+
+    async def _admin_quote_verified(self, turn: ChatTurn, run: AgentRun) -> AuditCheck | None:
+        cards = {c.quote_id: c for c in run.cards if isinstance(c, AdminQuoteCard)}
+        if not cards:
+            return None
+        problems = []
+        for quote_id, card in sorted(cards.items()):
+            data = await self._verify_tool(
+                turn,
+                "verify_admin_quote",
+                {"quote_id": quote_id, "claimed_price_twd": card.price_twd},
+            )
+            if not data.get("passed"):
+                failed = [c["detail"] for c in data.get("checks", []) if not c.get("passed")]
+                problems.append(f"報價 {quote_id}：{'；'.join(failed) or data.get('error', '')}")
+        if problems:
+            return _check("admin_quote_verified", False, "；".join(problems))
+        return _check("admin_quote_verified", True, "管理者報價重新驗算一致")
+
+    @staticmethod
+    def _no_confirm_claim(run: AgentRun) -> AuditCheck | None:
+        if run.agent != AgentName.ADMIN:
+            return None
+        already_confirmed = any(
+            isinstance(c, AdminQuoteCard)
+            and c.status in {AdminQuoteStatus.CONFIRMED, AdminQuoteStatus.EXPIRED}
+            for c in run.cards
+        )
+        claims = [_OTHER_ACTION_CLAIM]
+        if not already_confirmed:  # 管理者自己按過確認的報價，AI 照實說「已確認」沒問題
+            claims.append(_CONFIRM_QUOTE_CLAIM)
+        for pattern in claims:
+            if _affirmed_claim(pattern, run.text):
+                return _check(
+                    "no_confirm_claim",
+                    False,
+                    "AI 不能確認報價、建立訂單、存進商品資料庫或確認除數，不可宣稱已處理；"
+                    "請說明要由管理者在卡片或後台按按鈕",
+                )
+        return _check("no_confirm_claim", True, "沒有宣稱做了正式操作")
+
     # ── AI 檢查 ──
 
     def _needs_llm(self, turn: ChatTurn, intent: str, run: AgentRun) -> bool:
@@ -439,6 +521,9 @@ class AuditAgent:
             self._confirm_matches_cart(turn, run),
             await self._quote_verified(turn, run),
             await self._order_owner(turn, run),
+            self._admin_inputs_grounded(turn, run),
+            await self._admin_quote_verified(turn, run),
+            self._no_confirm_claim(run),
         ]
         result = AuditResult([c for c in checks if c is not None])
         programmatic_ok = result.passed

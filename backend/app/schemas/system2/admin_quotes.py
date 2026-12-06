@@ -66,6 +66,12 @@ class AdminQuoteCreate(_Request):
     customer_label: str = Field(default="", max_length=80)
     divisor_value: Decimal | None = Field(default=None, gt=0, le=1000)  # 試算除數
     margin: Margin | None = None
+    freight_currency: FreightCurrency | None = None
+    freight_rate: Decimal | None = Field(default=None, gt=0, le=1_000_000)
+    domestic_shipping_krw: int | None = Field(default=None, ge=0, le=1_000_000)
+    packaging_twd: int | None = Field(default=None, ge=0, le=1_000_000)
+    other_cost_twd: int | None = Field(default=None, ge=0, le=1_000_000)
+    other_cost_note: str = Field(default="", max_length=200)
 
 
 class AdminQuoteUpdate(_Request):
