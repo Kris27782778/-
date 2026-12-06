@@ -4,6 +4,8 @@
 // 請求格式一律不含 user_id 與角色：身分由登入的 cookie 決定（憲法第三條第 1 款）。
 
 import type {
+  AdminQuoteStatus,
+  AuditCheck,
   Card,
   OrderStatus,
   OrderStatusCard,
@@ -265,6 +267,7 @@ export type ChatMessage = {
   role: "user" | "assistant";
   content: string;
   cards: Card[];
+  audit: { passed: boolean; checks: AuditCheck[] } | null; // 使用者訊息與舊回覆沒有
   created_at: string;
 };
 
@@ -315,4 +318,164 @@ export type Cart = {
   estimate_twd: number | null;
   weight_is_estimated: boolean;
   message: string;
+};
+
+// ── 管理者報價（AI 報價助手）與計價設定 ──
+// 對應 backend/app/schemas/system2/admin_quotes.py。含除數、成本、毛利，只給管理者頁面使用。
+
+export type FreightCurrency = "KRW" | "TWD";
+
+export type AdminQuotePriceChange = {
+  id: number;
+  old_price_twd: number;
+  new_price_twd: number | null; // null＝改回系統建議售價
+  suggested_price_twd: number;
+  reason: string;
+  changed_by: number;
+  changed_at: string;
+};
+
+export type AdminQuoteItem = {
+  id: number;
+  position: number;
+  variant_id: number | null; // 暫存商品為 null
+  product_name: string;
+  brand: string;
+  platform: string;
+  category: string;
+  spec: string;
+  shipping_class: ShippingClass;
+  high_risk: boolean;
+  source_url: string;
+  image_url: string | null;
+  checked_at: string;
+  qty: number;
+  unit_price_krw: number | null;
+  price_confirmed: boolean;
+  price_source: string;
+  unit_weight_g: number | null;
+  weight_type: WeightType;
+  weight_source: string;
+  freight_currency: FreightCurrency;
+  freight_rate: string;
+  purchase_cost_twd: string;
+  intl_freight_twd: string;
+  domestic_share_twd: string;
+  packaging_share_twd: string;
+  other_share_twd: string;
+  total_cost_twd: string;
+  target_margin: string;
+  suggested_unit_price_twd: number;
+  final_price_override_twd: number | null;
+  final_unit_price_twd: number;
+  line_price_twd: number;
+  gross_profit_twd: string;
+  actual_margin: string | null;
+  price_changes: AdminQuotePriceChange[];
+};
+
+export type AdminQuote = {
+  id: number;
+  created_by: number;
+  status: AdminQuoteStatus;
+  customer_label: string;
+  internal_note: string;
+  divisor_id: number | null;
+  divisor_value: string;
+  divisor_source: string;
+  divisor_confirmed_at: string | null;
+  divisor_is_trial: boolean;
+  freight_currency: FreightCurrency | null; // null＝依分類的預設費率
+  freight_rate: string | null;
+  domestic_shipping_krw: number | null; // null＝尚未確認（不是 0）
+  packaging_twd: number | null;
+  other_cost_twd: number | null;
+  other_cost_note: string;
+  default_margin: string;
+  high_risk_margin: string;
+  margin_override: string | null;
+  deposit_rate: string;
+  tw_shipping_twd: number;
+  valid_days: number;
+  total_cost_twd: string;
+  price_twd: number;
+  gross_profit_twd: string;
+  actual_margin: string | null;
+  deposit_twd: number;
+  balance_twd: number;
+  cod_twd: number;
+  created_at: string;
+  updated_at: string;
+  confirmed_by: number | null;
+  confirmed_at: string | null;
+  valid_until: string | null;
+  cancelled_at: string | null;
+  items: AdminQuoteItem[];
+  warnings: string[];
+  confirm_blockers: string[];
+};
+
+export type AdminQuoteSummary = {
+  id: number;
+  status: AdminQuoteStatus;
+  customer_label: string;
+  item_count: number;
+  first_item_name: string;
+  price_twd: number;
+  actual_margin: string | null;
+  created_at: string;
+  updated_at: string;
+  valid_until: string | null;
+};
+
+// 只放要改的欄位；值為 null 代表清空（回到預設，或額外成本回到「尚未確認」）
+export type AdminQuoteUpdate = {
+  customer_label?: string | null;
+  internal_note?: string | null;
+  divisor_value?: string | null;
+  use_latest_divisor?: boolean;
+  freight_currency?: FreightCurrency | null;
+  freight_rate?: string | null;
+  domestic_shipping_krw?: number | null;
+  packaging_twd?: number | null;
+  other_cost_twd?: number | null;
+  other_cost_note?: string | null;
+  margin?: string | null;
+};
+
+export type AdminQuoteItemUpdate = {
+  qty?: number;
+  price_krw?: number;
+  weight?: { weight_g: number; weight_type: WeightType; weight_source?: string };
+  high_risk?: boolean;
+  spec?: string;
+};
+
+export type AdminFinalPrice = {
+  unit_price_twd: number | null; // null＝改回系統建議售價
+  reason: string;
+  allow_below_cost?: boolean;
+};
+
+export type ShippingRate = { shipping_class: ShippingClass; krw_per_kg: number; updated_at: string };
+
+export type PricingSettings = {
+  target_margin: string;
+  high_risk_margin: string;
+  deposit_rate: string;
+  tw_shipping_twd: number;
+  packaging_twd: number;
+  admin_quote_valid_days: number;
+  admin_freight_twd_per_kg: string | null; // null＝管理者報價用依分類的韓幣費率
+  updated_at: string;
+  shipping_rates: ShippingRate[];
+};
+
+export type PricingSettingsUpdate = {
+  target_margin?: string;
+  high_risk_margin?: string;
+  packaging_twd?: number;
+  admin_quote_valid_days?: number;
+  admin_freight_twd_per_kg?: string;
+  clear_admin_freight?: boolean;
 };

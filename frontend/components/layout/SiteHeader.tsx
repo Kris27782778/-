@@ -7,10 +7,12 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Cherry,
   ClipboardList,
+  FileText,
   LogOut,
   MessageCircle,
   Package,
   PackageSearch,
+  Settings,
   ShieldCheck,
   ShoppingBag,
   Store,
@@ -37,9 +39,11 @@ const SYSTEM2_LINKS: Record<Role, NavLink[]> = {
   ],
   seller: [
     { href: "/seller/orders", label: "訂單審核", Icon: ClipboardList },
+    { href: "/seller/quotes", label: "AI 報價", Icon: FileText },
     { href: "/seller/products", label: "商品管理", Icon: Store },
     { href: "/seller/requests", label: "詢價請求", Icon: PackageSearch },
     { href: "/seller/audit-logs", label: "驗證日誌", Icon: ShieldCheck },
+    { href: "/seller/settings", label: "設定", Icon: Settings },
   ],
 };
 
@@ -56,6 +60,8 @@ export default function SiteHeader() {
   const [loggingOut, setLoggingOut] = useState(false);
 
   const links = system === "system1" ? SYSTEM1_LINKS : user ? SYSTEM2_LINKS[user.role] : [];
+  // 管理者有 6 個連結：螢幕不夠寬時只顯示圖示（文字仍給螢幕閱讀器與滑鼠提示），一列放得下
+  const compact = links.length > 4;
   const tag = system ? SYSTEM_TAG[system] : null;
 
   async function onLogout() {
@@ -72,9 +78,11 @@ export default function SiteHeader() {
     <header className="border-b border-border bg-card">
       <nav
         aria-label="主要導覽"
-        className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2"
+        className={`mx-auto flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 ${
+          compact ? "max-w-[88rem]" : "max-w-5xl"
+        }`}
       >
-        {/* 品牌與系統標籤疊成兩行：管理者有 4 個連結，排成一列才放得下使用者與登出 */}
+        {/* 品牌與系統標籤疊成兩行，連結、使用者與登出才排得進同一列 */}
         <div className="flex flex-col items-start gap-0.5">
           <span className="flex items-center gap-2 font-serif text-lg leading-tight font-bold text-cherry">
             <Cherry size={22} strokeWidth={1.75} aria-hidden />
@@ -94,12 +102,13 @@ export default function SiteHeader() {
                 key={href}
                 href={href}
                 aria-current={active ? "page" : undefined}
+                title={compact ? label : undefined}
                 className={`flex min-h-11 items-center gap-1.5 rounded-md px-3 text-sm font-medium press ${
                   active ? "bg-primary-soft text-primary" : "text-foreground hover:bg-muted"
                 }`}
               >
                 <Icon size={18} strokeWidth={1.75} aria-hidden />
-                {label}
+                <span className={compact ? "sr-only xl:not-sr-only" : undefined}>{label}</span>
               </Link>
             );
           })}
@@ -111,7 +120,8 @@ export default function SiteHeader() {
               <>
                 {user.role === "customer" && <NotificationBell />}
                 <span className="whitespace-nowrap text-muted-foreground">
-                  {user.name}
+                  {/* 窄螢幕只留身分標籤，名字留給螢幕閱讀器，導覽才排得進一列 */}
+                  <span className={compact ? "max-xl:sr-only" : "max-lg:sr-only"}>{user.name}</span>
                   <span className="ml-1.5 rounded-sm bg-muted px-1.5 py-0.5 text-xs">
                     {user.role === "seller" ? "管理者" : "顧客"}
                   </span>

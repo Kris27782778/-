@@ -1,6 +1,7 @@
 "use client";
 
 import { CircleAlert, CircleCheck, ClipboardCheck, LoaderCircle } from "pulsoicon-react";
+import Link from "next/link";
 import { useId, useState } from "react";
 
 import CardItems from "@/components/system2/cards/CardItems";
@@ -13,12 +14,16 @@ type SubmitState = "idle" | "submitting" | "done" | "error";
 // 確認卡：顧客決定下單時顯示。訂單一定要由顧客自己按「確認下單」才送出，
 // AI 只能建立草稿（憲法第一條第 2 款）。按鈕呼叫的 API（POST /api/orders/{id}/confirm）
 // 由外部透過 onConfirm 傳入，這個元件不直接呼叫後端。
+// submittedLabel：讀回舊對話時，這張草稿已經送出過，傳入訂單目前的狀態文字（後端的 status_label），
+// 就不再顯示「確認下單」按鈕
 export default function OrderConfirmCard({
   card,
   onConfirm,
+  submittedLabel = null,
 }: {
   card: OrderConfirmCardData;
   onConfirm: (draftOrderId: number) => Promise<void>;
+  submittedLabel?: string | null;
 }) {
   const titleId = useId();
   const [state, setState] = useState<SubmitState>("idle");
@@ -58,7 +63,15 @@ export default function OrderConfirmCard({
       </div>
 
       <footer className="flex flex-col gap-3 border-t border-border bg-background/60 px-4 py-3">
-        {state === "done" ? (
+        {submittedLabel && state !== "done" ? (
+          <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+            <CircleCheck size={18} strokeWidth={1.75} aria-hidden className="text-success" />
+            這筆訂單已送出，目前狀態：<strong>{submittedLabel}</strong>
+            <Link href="/orders" className="font-medium text-secondary-text hover:underline">
+              查看我的訂單
+            </Link>
+          </p>
+        ) : state === "done" ? (
           <p
             role="status"
             className="animate-enter flex items-start gap-2 rounded-md bg-success-soft px-3 py-2.5 text-sm text-success"

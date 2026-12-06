@@ -52,6 +52,23 @@ def load_prompt(name: str) -> str:
     return (PROMPT_DIR / f"{name}.md").read_text(encoding="utf-8")
 
 
+def focus_messages(turn: ChatTurn) -> list[dict[str, str]]:
+    """管理者畫面上開著的報價（後端從資料庫產生的摘要）。不論分給哪個 Agent 都要知道。"""
+    if not turn.focus_note:
+        return []
+    return [
+        {
+            "role": "system",
+            "content": (
+                f"管理者畫面上開著的報價：{turn.focus_note}\n"
+                "管理者說「這張」「目前這張」或沒指定哪一張報價時，就是指這張，"
+                "查詢或修改都用上面這個 quote_id，即使對話紀錄裡最近提到的是別張；"
+                "管理者明確說了報價編號就照編號。"
+            ),
+        }
+    ]
+
+
 # ─────────────────────────── 執行紀錄 ───────────────────────────
 
 
@@ -412,6 +429,8 @@ class SpecialistRunner:
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": spec.system_prompt(ctx)},
             *history,
+            # 放在對話紀錄之後、這句話之前：小模型比較會照最近的資訊，不會被紀錄裡的舊報價帶走
+            *focus_messages(turn),
             {"role": "user", "content": turn.message},
         ]
         if retry is not None:

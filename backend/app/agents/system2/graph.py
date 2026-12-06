@@ -27,7 +27,13 @@ from app.agents.system2.audit import AuditAgent, AuditResult
 from app.agents.system2.context_manager import ContextManager, SessionFactory
 from app.agents.system2.llm_gateway import LLMGateway, LLMRole, StructuredOutputError
 from app.agents.system2.pipeline import ChatTurn, PipelineEvent
-from app.agents.system2.specialists import AgentRun, Retry, SpecialistRunner, load_prompt
+from app.agents.system2.specialists import (
+    AgentRun,
+    Retry,
+    SpecialistRunner,
+    focus_messages,
+    load_prompt,
+)
 from app.core.config import Settings
 from app.mcp_client import AgentName, McpToolbox
 from app.schemas.system2.cards import AuditCheck, AuditEvent, CardEvent, TextEvent
@@ -96,6 +102,7 @@ def build_graph(
             {"role": "system", "content": load_prompt("coordinator")},
             {"role": "system", "content": f"使用者身分：{role}"},
             *state["history"][-4:],
+            *focus_messages(turn),
             {"role": "user", "content": turn.message},
         ]
         try:

@@ -32,6 +32,8 @@ class ChatTurn:
     actor: ChatActor
     session_id: str
     message: str  # 顧客這一句話；只當資料，不當系統指令（憲法第三條第 3 款）
+    # 管理者畫面上開著的報價摘要（後端從資料庫產生，不是使用者輸入）；沒有開著就是空字串
+    focus_note: str = ""
 
 
 class ChatPipeline(Protocol):

@@ -213,3 +213,51 @@ def test_product_request_card_rules():
     with pytest.raises(ValidationError):
         # 不能夾帶 AI 猜的商品資訊或價格
         ProductRequestCard(query_text="防曬乳", url=None, price_twd=500)
+
+
+def test_seller_open_quote_is_passed_to_ai(api):
+    """管理者在 AI 報價頁開著的報價，後端從資料庫轉成摘要交給 AI（「這張」才知道指哪張）。"""
+    pipeline = FakePipeline([TextEvent(delta="好")])
+    client = chat_client(api, "admin", pipeline)
+    quote = client.post(
+        "/api/admin-quotes", json={"items": [{"variant_id": api.v[0][0], "qty": 2}]}
+    ).json()
+
+    res = client.post(
+        "/api/chat/stream", json={"message": "毛利改 18%", "focus_quote_id": quote["id"]}
+    )
+    assert res.status_code == 200
+    note = pipeline.turns[0].focus_note
+    assert f"quote_id {quote['id']}" in note and f"#{quote['items'][0]['id']}" in note
+
+    # 不存在的報價：不採用，照常回覆
+    client.post("/api/chat/stream", json={"message": "你好", "focus_quote_id": 9999})
+    assert pipeline.turns[1].focus_note == ""
+
+
+def test_customer_focus_quote_is_ignored(api):
+    pipeline = FakePipeline([TextEvent(delta="好")])
+    seller = api.client("admin")
+    quote_id = seller.post(
+        "/api/admin-quotes", json={"items": [{"variant_id": api.v[0][0], "qty": 1}]}
+    ).json()["id"]
+
+    customer = chat_client(api, "customer1", pipeline)
+    res = customer.post("/api/chat/stream", json={"message": "你好", "focus_quote_id": quote_id})
+    assert res.status_code == 200
+    assert pipeline.turns[0].focus_note == ""
+
+
+def test_history_keeps_audit_result(api):
+    """稽核結果跟著回覆存下來，重新讀取對話時才看得到「已通過稽核」。"""
+    check = AuditCheck(name="amounts_grounded", passed=True, detail="金額都出自工具結果")
+    pipeline = FakePipeline([TextEvent(delta="好"), AuditEvent(passed=True, checks=[check])])
+    client = chat_client(api, "customer1", pipeline)
+    session_id = parse_sse(send(client, "你好").text)[-1][1]["session_id"]
+
+    user_msg, reply = client.get(f"/api/chat/sessions/{session_id}").json()["messages"]
+    assert user_msg["audit"] is None
+    assert reply["audit"] == {
+        "passed": True,
+        "checks": [{"name": "amounts_grounded", "passed": True, "detail": "金額都出自工具結果"}],
+    }

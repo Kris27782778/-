@@ -3,6 +3,8 @@
 LLM 的回覆是劇本（ScriptedLLM）；MCP Server 與資料庫是真的。
 """
 
+from dataclasses import replace
+
 import pytest
 from sqlalchemy import func, select
 
@@ -187,3 +189,17 @@ async def test_only_latest_card_per_admin_quote(audited):
     run.add_card(old)
     run.add_card(old.model_copy(update={"price_twd": 1000}))
     assert len(run.cards) == 1 and run.cards[0].price_twd == 1000
+
+
+async def test_open_quote_reaches_coordinator_and_admin_prompt(audited):
+    """管理者畫面上開著的報價會放進 Coordinator 與專責 Agent 的系統訊息，「這張」才知道指哪張。"""
+    seller = audited.mcp.seller
+    sid = audited.start(seller)
+    note = "［管理者報價 quote_id 7（draft）：#21 MUCENT 背心（Black）x1，合計 NT$970］"
+    audited.llm.script = [route("admin"), reply("請問要把毛利率改成多少？")]
+    turn = replace(audited.turn(seller, "這張改一下毛利", sid), focus_note=note)
+    await collect(audited, turn)
+
+    coordinator, admin = audited.llm.requests[0], audited.llm.requests[1]
+    assert any(note in m["content"] for m in coordinator["messages"] if m["role"] == "system")
+    assert any(note in m["content"] for m in admin["messages"] if m["role"] == "system")
