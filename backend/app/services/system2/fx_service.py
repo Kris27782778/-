@@ -39,6 +39,18 @@ def get_latest_divisor(db: Session) -> FxDivisor | None:
     )
 
 
+def list_divisors(db: Session, actor: Actor, limit: int = 30) -> list[FxDivisor]:
+    """除數的確認紀錄（新到舊）。除數屬於內部成本，只有管理者能看（C5、C7）。"""
+    require(actor, Action.VIEW_INTERNAL_COST)
+    return list(
+        db.scalars(
+            select(FxDivisor)
+            .order_by(FxDivisor.confirmed_at.desc(), FxDivisor.id.desc())
+            .limit(max(1, min(limit, 200)))
+        )
+    )
+
+
 def require_latest_divisor(db: Session) -> FxDivisor:
     """詢價用：最近一次確認的除數。從來沒有確認過就不能報價。"""
     divisor = get_latest_divisor(db)

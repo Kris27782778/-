@@ -74,3 +74,26 @@ class BatchStatus(StrEnum):
 class MessageRole(StrEnum):
     USER = "user"
     ASSISTANT = "assistant"
+
+
+class AdminQuoteStatus(StrEnum):
+    """管理者報價（admin_quotes）的狀態，與顧客詢價的 QuoteStatus 分開。
+
+    P0 只開放 draft／estimated／confirmed／expired／cancelled；pending_confirmation（等顧客回覆）
+    與 locked（轉成訂單鎖價）留給代客建單（docs/07-admin-quotation-plan.md 第 4 節）。
+    """
+
+    DRAFT = "draft"  # 還缺價格或重量，算不出完整報價
+    ESTIMATED = "estimated"  # 已試算，可編輯
+    PENDING_CONFIRMATION = "pending_confirmation"  # 已傳給顧客，等顧客回覆（P1）
+    CONFIRMED = "confirmed"  # 管理者確認，不能再改
+    LOCKED = "locked"  # 已轉成訂單並鎖價（P1）
+    EXPIRED = "expired"  # 確認後超過有效天數
+    CANCELLED = "cancelled"
+
+
+class FreightCurrency(StrEnum):
+    """國際運費的計價幣別。"""
+
+    KRW = "KRW"  # ₩/kg，要除以採購除數
+    TWD = "TWD"  # NT$/kg

@@ -28,7 +28,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db_system2 import System2Base as Base
 from app.schemas.system2.enums import (
+    AdminQuoteStatus,
     BatchStatus,
+    FreightCurrency,
     MessageRole,
     OrderStatus,
     PaymentKind,
@@ -203,6 +205,11 @@ class PricingSettings(Base):
     deposit_rate: Mapped[Decimal] = mapped_column(Numeric(5, 4))  # 0.5
     tw_shipping_twd: Mapped[int] = mapped_column(Integer)  # 賣貨便 NT$38
     platform_fee_twd: Mapped[int] = mapped_column(Integer, default=0)
+    # 以下三個只用在管理者報價（docs/07-admin-quotation-plan.md）
+    packaging_twd: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    admin_quote_valid_days: Mapped[int] = mapped_column(Integer, default=3, server_default="3")
+    # 空白＝依分類用韓幣費率（shipping_rates）；填 230 就是預設 NT$230/kg
+    admin_freight_twd_per_kg: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow, onupdate=utcnow)
 
@@ -302,6 +309,159 @@ class QuoteItem(Base):
 
     quote: Mapped[Quote] = relationship(back_populates="items")
     variant: Mapped[ProductVariant] = relationship()
+
+
+# ─────────────────────────── 管理者報價 ───────────────────────────
+# 管理者用 AI 報價助手或後台做的報價，與顧客詢價（quotes）分開，不影響顧客下單流程。
+# 所有輸入與計算結果都存成快照：確認後即使改了設定或除數，這張報價也不變。
+
+
+class AdminQuote(Base):
+    __tablename__ = "admin_quotes"
+    __table_args__ = (CheckConstraint("divisor_value > 0", name="ck_admin_quote_divisor_positive"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    status: Mapped[AdminQuoteStatus] = mapped_column(
+        str_enum(AdminQuoteStatus, 25), default=AdminQuoteStatus.DRAFT, index=True
+    )
+    customer_label: Mapped[str] = mapped_column(String(80), default="")  # 顧客稱呼（備註用）
+    internal_note: Mapped[str] = mapped_column(Text, default="")  # 內部備註，不給顧客
+
+    # 採購除數快照。divisor_id 為空代表管理者輸入的試算除數，不能確認報價
+    divisor_id: Mapped[int | None] = mapped_column(ForeignKey("fx_divisors.id"), nullable=True)
+    divisor_value: Mapped[Decimal] = mapped_column(Numeric(8, 3))
+    divisor_source: Mapped[str] = mapped_column(String(100))
+    divisor_confirmed_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+
+    # 整張報價的國際運費改寫；兩個都空白時依各品項分類的設定
+    freight_currency: Mapped[FreightCurrency | None] = mapped_column(
+        str_enum(FreightCurrency, 3), nullable=True
+    )
+    freight_rate: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+
+    # 額外成本。None＝尚未確認（不能確認報價），0＝確認為零
+    domestic_shipping_krw: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    packaging_twd: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    other_cost_twd: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    other_cost_note: Mapped[str] = mapped_column(String(200), default="")
+
+    # 設定快照（建立時取自 pricing_settings）
+    default_margin: Mapped[Decimal] = mapped_column(Numeric(5, 4))
+    high_risk_margin: Mapped[Decimal] = mapped_column(Numeric(5, 4))
+    margin_override: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
+    deposit_rate: Mapped[Decimal] = mapped_column(Numeric(5, 4))
+    tw_shipping_twd: Mapped[int] = mapped_column(Integer)
+    valid_days: Mapped[int] = mapped_column(Integer)
+
+    # 計算結果（內部資料，不可給顧客，C5）
+    total_cost_twd: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal(0))
+    price_twd: Mapped[int] = mapped_column(Integer, default=0)
+    gross_profit_twd: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal(0))
+    actual_margin: Mapped[Decimal | None] = mapped_column(Numeric(6, 4), nullable=True)
+    deposit_twd: Mapped[int] = mapped_column(Integer, default=0)
+    balance_twd: Mapped[int] = mapped_column(Integer, default=0)
+    cod_twd: Mapped[int] = mapped_column(Integer, default=0)
+
+    created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow, onupdate=utcnow)
+    confirmed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    confirmed_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+    valid_until: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+
+    items: Mapped[list["AdminQuoteItem"]] = relationship(
+        back_populates="quote",
+        cascade="all, delete-orphan",
+        order_by="AdminQuoteItem.position",
+    )
+
+
+class AdminQuoteItem(Base):
+    __tablename__ = "admin_quote_items"
+    __table_args__ = (
+        CheckConstraint("qty > 0", name="ck_admin_quote_item_qty_positive"),
+        CheckConstraint(
+            "final_price_override_twd IS NULL OR final_price_override_twd > 0",
+            name="ck_admin_quote_item_override_positive",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    quote_id: Mapped[int] = mapped_column(
+        ForeignKey("admin_quotes.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    # 已建檔的規格；暫存商品為空，存進商品資料庫後補上
+    variant_id: Mapped[int | None] = mapped_column(ForeignKey("product_variants.id"), nullable=True)
+
+    # 商品資料快照（憲法第三條第 6 款：標明來源）
+    product_name: Mapped[str] = mapped_column(String(200))
+    brand: Mapped[str] = mapped_column(String(80))
+    platform: Mapped[str] = mapped_column(String(30))
+    category: Mapped[str] = mapped_column(String(50))
+    spec: Mapped[str] = mapped_column(String(120))
+    shipping_class: Mapped[ShippingClass] = mapped_column(str_enum(ShippingClass, 10))
+    high_risk: Mapped[bool] = mapped_column(Boolean, default=False)
+    source_url: Mapped[str] = mapped_column(String(500))
+    image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    checked_at: Mapped[datetime] = mapped_column(Timestamp)
+    qty: Mapped[int] = mapped_column(Integer)
+
+    # 價格與重量。None＝還沒有，報價停在 draft
+    unit_price_krw: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    price_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    price_source: Mapped[str] = mapped_column(String(100), default="")
+    unit_weight_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    weight_type: Mapped[WeightType] = mapped_column(
+        str_enum(WeightType, 15), default=WeightType.ESTIMATED
+    )
+    weight_source: Mapped[str] = mapped_column(String(200), default="")
+
+    # 這一項實際用的運費（快照）
+    freight_currency: Mapped[FreightCurrency] = mapped_column(str_enum(FreightCurrency, 3))
+    freight_rate: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+
+    # 計算結果（整列、含數量；內部資料）
+    purchase_cost_twd: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal(0))
+    intl_freight_twd: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal(0))
+    domestic_share_twd: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal(0))
+    packaging_share_twd: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal(0))
+    other_share_twd: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal(0))
+    total_cost_twd: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal(0))
+    target_margin: Mapped[Decimal] = mapped_column(Numeric(5, 4))
+    suggested_unit_price_twd: Mapped[int] = mapped_column(Integer, default=0)
+    final_price_override_twd: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    final_unit_price_twd: Mapped[int] = mapped_column(Integer, default=0)
+    line_price_twd: Mapped[int] = mapped_column(Integer, default=0)
+    gross_profit_twd: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal(0))
+    actual_margin: Mapped[Decimal | None] = mapped_column(Numeric(6, 4), nullable=True)
+
+    quote: Mapped[AdminQuote] = relationship(back_populates="items")
+    price_changes: Mapped[list["AdminQuotePriceChange"]] = relationship(
+        back_populates="item",
+        cascade="all, delete-orphan",
+        order_by="AdminQuotePriceChange.id",
+    )
+
+
+class AdminQuotePriceChange(Base):
+    """管理者自訂售價的修改紀錄（每件單價）。new_price 為空代表改回系統建議售價。"""
+
+    __tablename__ = "admin_quote_price_changes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(
+        ForeignKey("admin_quote_items.id", ondelete="CASCADE"), index=True
+    )
+    old_price_twd: Mapped[int] = mapped_column(Integer)
+    new_price_twd: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    suggested_price_twd: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(String(200))
+    changed_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    changed_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
+
+    item: Mapped[AdminQuoteItem] = relationship(back_populates="price_changes")
 
 
 # ─────────────────────────── 集運與訂單 ───────────────────────────

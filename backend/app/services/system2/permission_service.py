@@ -51,6 +51,7 @@ class Action(StrEnum):
     UPDATE_SETTINGS = "update_settings"
     VIEW_INTERNAL_COST = "view_internal_cost"  # 除數、成本、毛利（C5）
     VIEW_AUDIT_LOGS = "view_audit_logs"
+    MANAGE_ADMIN_QUOTES = "manage_admin_quotes"  # 管理者報價（AI 報價助手）
 
 
 OWNER_OR_SELLER = frozenset(

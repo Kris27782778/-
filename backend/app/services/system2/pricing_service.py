@@ -123,6 +123,10 @@ def get_pricing_settings(db: Session) -> PricingSettings:
     return settings
 
 
+def list_shipping_rates(db: Session) -> list[ShippingRate]:
+    return list(db.scalars(select(ShippingRate).order_by(ShippingRate.id)))
+
+
 def get_shipping_rates(db: Session) -> dict[ShippingClass, int]:
     return {r.shipping_class: r.krw_per_kg for r in db.scalars(select(ShippingRate))}
 
@@ -136,8 +140,16 @@ def update_pricing_settings(
     deposit_rate: Decimal | None = None,
     tw_shipping_twd: int | None = None,
     platform_fee_twd: int | None = None,
+    packaging_twd: int | None = None,
+    admin_quote_valid_days: int | None = None,
+    admin_freight_twd_per_kg: Decimal | None = None,
+    clear_admin_freight: bool = False,
 ) -> PricingSettings:
-    """後台設定頁的拉桿與欄位。只改有傳的欄位，記錄修改者。"""
+    """後台設定頁的拉桿與欄位。只改有傳的欄位，記錄修改者。
+
+    packaging_twd、admin_quote_valid_days、admin_freight_twd_per_kg 只用在管理者報價；
+    admin_freight_twd_per_kg 有值時管理者報價預設用台幣運費，clear_admin_freight 改回分類韓幣費率。
+    """
     require(actor, Action.UPDATE_SETTINGS)
     settings = get_pricing_settings(db)
     if target_margin is not None:
@@ -157,6 +169,21 @@ def update_pricing_settings(
         if platform_fee_twd < 0:
             raise ValidationFailed("平台手續費不能是負數")
         settings.platform_fee_twd = platform_fee_twd
+    if packaging_twd is not None:
+        if packaging_twd < 0:
+            raise ValidationFailed("包裝成本不能是負數")
+        settings.packaging_twd = packaging_twd
+    if admin_quote_valid_days is not None:
+        if not 1 <= admin_quote_valid_days <= 60:
+            raise ValidationFailed("報價有效天數必須在 1～60 天之間")
+        settings.admin_quote_valid_days = admin_quote_valid_days
+    if clear_admin_freight:
+        settings.admin_freight_twd_per_kg = None
+    elif admin_freight_twd_per_kg is not None:
+        rate = Decimal(str(admin_freight_twd_per_kg))
+        if rate <= 0:
+            raise ValidationFailed("國際運費必須大於 0")
+        settings.admin_freight_twd_per_kg = rate
     settings.updated_by = actor.id
     settings.updated_at = datetime.now(UTC)
     db.commit()
