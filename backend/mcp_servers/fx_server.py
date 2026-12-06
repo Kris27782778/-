@@ -12,9 +12,10 @@
 啟動：python -m mcp_servers.fx_server
 """
 
-from typing import Any
+from typing import Annotated, Any
 
 from mcp.server.mcpserver import Context, MCPServer
+from pydantic import Field
 
 from app.core.config import get_settings
 from app.services.system2 import fx_service, permission_service
@@ -55,6 +56,30 @@ def build_server(deps: ToolDeps | None = None) -> MCPServer:
                     str(divisor.source_rate) if divisor.source_rate is not None else None
                 )
             return result
+
+    @server.tool()
+    def get_divisor_history(
+        ctx: Context, limit: Annotated[int, Field(ge=1, le=60)] = 10
+    ) -> dict[str, Any]:
+        """（管理者）最近幾次確認的採購除數：數值、來源、確認時間，新的在前。
+
+        確認新除數只能由管理者在後台按按鈕，AI 不能代為確認。
+        """
+        with tool_scope(deps, ctx) as scope:
+            rows = fx_service.list_divisors(scope.db, scope.actor, limit)
+            return {
+                "divisors": [
+                    {
+                        "id": d.id,
+                        "value": str(d.value),
+                        "source": d.source,
+                        "source_rate": str(d.source_rate) if d.source_rate is not None else None,
+                        "confirmed_at": d.confirmed_at.isoformat(),
+                        "is_confirmed_today": fx_service.is_confirmed_today(d),
+                    }
+                    for d in rows
+                ]
+            }
 
     return server
 

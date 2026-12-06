@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_CEILING, ROUND_DOWN, Decimal
 from typing import Any, Final
+from urllib.parse import urlparse
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -37,6 +38,7 @@ from app.models.system2 import (
     ProductVariant,
     WeightEstimate,
 )
+from app.schemas.system2.cards import AdminQuoteCard, AdminQuoteCardLine
 from app.schemas.system2.enums import (
     AdminQuoteStatus,
     FreightCurrency,
@@ -46,6 +48,7 @@ from app.schemas.system2.enums import (
 from app.services.system2 import fx_service, pricing_service, product_service
 from app.services.system2.errors import (
     BelowCost,
+    BusinessError,
     CannotQuote,
     InvalidTransition,
     NotFound,
@@ -108,7 +111,8 @@ class ItemInput:
 
     qty: int = 1
     variant_id: int | None = None
-    # 暫存商品（variant_id 為空時必填：名稱、品牌、平台、分類、來源網址、運費分類）
+    # 暫存商品（variant_id 為空時必填：名稱、品牌、來源網址、運費分類；
+    # 平台沒填用網址的網域，分類沒填用運費分類的名稱）
     product_name: str = ""
     brand: str = ""
     platform: str = ""
@@ -453,6 +457,18 @@ def _apply_weight(db: Session, item: AdminQuoteItem, weight: WeightInput) -> Non
     item.weight_source = (source or "管理者輸入")[:200]
 
 
+DEFAULT_CATEGORY: Final = {
+    ShippingClass.APPAREL: "服飾鞋包",
+    ShippingClass.BEAUTY: "美妝雜貨",
+    ShippingClass.FOOD: "食品保健",
+}
+
+
+def _host(url: str) -> str:
+    host = urlparse(url).hostname or ""
+    return host.removeprefix("www.")[:30] or "官網"
+
+
 def _set_admin_price(item: AdminQuoteItem, price_krw: int) -> None:
     item.unit_price_krw = _check_price_krw(price_krw)
     item.price_confirmed = True
@@ -494,13 +510,17 @@ def _new_item(db: Session, quote: AdminQuote, data: ItemInput) -> AdminQuoteItem
             raise ValidationFailed("暫存商品要選運費分類（服飾鞋包／美妝雜貨／食品保健）")
         item.product_name = _text(data.product_name, "商品名稱", 200)
         item.brand = _text(data.brand, "品牌", 80)
-        item.platform = _text(data.platform, "平台", 30)
-        item.category = _text(data.category, "分類", 50)
-        item.spec = _text(data.spec, "規格", 120, required=False) or "單一規格"
         item.shipping_class = ShippingClass(data.shipping_class)
-        item.high_risk = bool(data.high_risk)
         # 憲法第三條第 6 款：商品資料要有來源網址與查詢時間
         item.source_url = product_service.validate_source_url(data.source_url)
+        # 沒填時：平台用網址的網域、分類用運費分類的名稱（都是事實，不讓 AI 猜）
+        item.platform = _text(data.platform, "平台", 30, required=False) or _host(item.source_url)
+        item.category = (
+            _text(data.category, "分類", 50, required=False)
+            or (DEFAULT_CATEGORY[item.shipping_class])
+        )
+        item.spec = _text(data.spec, "規格", 120, required=False) or "單一規格"
+        item.high_risk = bool(data.high_risk)
         item.image_url = product_service.validate_image_url(data.image_url)
         item.checked_at = data.checked_at or datetime.now(UTC)
         item.unit_price_krw = None
@@ -528,13 +548,24 @@ def create_quote(
     customer_label: str = "",
     divisor_value: Decimal | float | str | None = None,
     margin: Decimal | float | str | None = None,
+    freight_currency: FreightCurrency | str | None = None,
+    freight_rate: Decimal | float | str | None = None,
+    domestic_shipping_krw: int | None = None,
+    packaging_twd: int | None = None,
+    other_cost_twd: int | None = None,
+    other_cost_note: str = "",
 ) -> AdminQuote:
-    """建立報價草稿。除數預設用最近一次確認的；有填 divisor_value 就是試算除數。"""
+    """建立報價草稿。除數預設用最近一次確認的；有填 divisor_value 就是試算除數。
+
+    運費與額外成本可以在建立時一起給（管理者常在同一句話說）；沒給的照設定或標為尚未確認。
+    """
     require(actor, Action.MANAGE_ADMIN_QUOTES)
     if not items:
         raise ValidationFailed("至少要有一個品項")
     if len(items) > MAX_ITEMS:
         raise ValidationFailed(f"一張報價最多 {MAX_ITEMS} 個品項")
+    if (freight_currency is None) != (freight_rate is None):
+        raise ValidationFailed("國際運費的幣別與費率要一起填")
     settings = pricing_service.get_pricing_settings(db)
     quote = AdminQuote(
         created_by=actor.id,
@@ -547,10 +578,23 @@ def create_quote(
         deposit_rate=Decimal(settings.deposit_rate),
         tw_shipping_twd=settings.tw_shipping_twd,
         valid_days=settings.admin_quote_valid_days,
-        packaging_twd=settings.packaging_twd,  # 設定頁的值算已確認
-        domestic_shipping_krw=None,
-        other_cost_twd=None,
-        other_cost_note="",
+        # 包裝成本沒給時用設定頁的值（算已確認）；境內運費、其他成本沒給就是尚未確認
+        packaging_twd=(
+            settings.packaging_twd
+            if packaging_twd is None
+            else _check_cost(int(packaging_twd), "包裝成本")
+        ),
+        domestic_shipping_krw=(
+            None
+            if domestic_shipping_krw is None
+            else _check_cost(int(domestic_shipping_krw), "韓國境內運費")
+        ),
+        other_cost_twd=(
+            None if other_cost_twd is None else _check_cost(int(other_cost_twd), "其他成本")
+        ),
+        other_cost_note=_text(other_cost_note or "", "其他成本說明", 200, required=False),
+        freight_currency=FreightCurrency(freight_currency) if freight_currency else None,
+        freight_rate=_check_rate(freight_rate) if freight_rate is not None else None,
     )
     if divisor_value is None:
         _use_divisor(quote, fx_service.require_latest_divisor(db))
@@ -581,10 +625,34 @@ def _use_trial_divisor(quote: AdminQuote, value: Decimal | float | str) -> None:
     quote.divisor_confirmed_at = None
 
 
-def update_quote(
+@dataclass(frozen=True)
+class ItemChange:
+    """整批修改裡的一個品項變更。只填要改的欄位；remove=True 代表移除。"""
+
+    item_id: int
+    qty: int | None = None
+    price_krw: int | None = None
+    weight: WeightInput | None = None
+    high_risk: bool | None = None
+    spec: str | None = None
+    remove: bool = False
+
+
+@dataclass(frozen=True)
+class FinalPriceChange:
+    """自訂每件售價；unit_price_twd 為 None 代表改回系統建議售價。"""
+
+    item_id: int
+    unit_price_twd: int | None
+    reason: str
+
+
+# ── 只改記憶體、不 commit 的步驟（給單一操作與整批修改共用） ──
+
+
+def _apply_quote_changes(
     db: Session,
-    actor: Actor,
-    quote_id: int,
+    quote: AdminQuote,
     *,
     customer_label: Any = UNSET,
     internal_note: Any = UNSET,
@@ -597,9 +665,7 @@ def update_quote(
     other_cost_twd: Any = UNSET,
     other_cost_note: Any = UNSET,
     margin: Any = UNSET,
-) -> AdminQuote:
-    """修改整張報價的參數並重算。傳 None 代表清空（回到預設或「尚未確認」）。"""
-    quote = _editable(db, actor, quote_id)
+) -> None:
     if customer_label is not UNSET:
         quote.customer_label = _text(customer_label or "", "顧客稱呼", 80, required=False)
     if internal_note is not UNSET:
@@ -640,21 +706,93 @@ def update_quote(
         quote.other_cost_note = _text(other_cost_note or "", "其他成本說明", 200, required=False)
     if margin is not UNSET:
         quote.margin_override = None if margin is None else pricing_service.validate_margin(margin)
-    recalculate(quote)
-    db.commit()
-    return get_quote(db, actor, quote.id)
 
 
-def add_item(db: Session, actor: Actor, quote_id: int, data: ItemInput) -> AdminQuote:
-    quote = _editable(db, actor, quote_id)
+def _apply_item_change(db: Session, quote: AdminQuote, change: ItemChange) -> None:
+    item = _item_of(quote, change.item_id)
+    if change.remove:
+        if len(quote.items) == 1:
+            raise ValidationFailed("報價至少要有一個品項；不需要這張報價請取消")
+        quote.items.remove(item)
+        return
+    if change.qty is not None:
+        item.qty = _check_qty(change.qty)
+    if change.price_krw is not None:
+        _set_admin_price(item, change.price_krw)
+    if change.weight is not None and change.weight.given:
+        _apply_weight(db, item, change.weight)
+    if change.high_risk is not None:
+        item.high_risk = change.high_risk
+    if change.spec is not None:
+        item.spec = _text(change.spec, "規格", 120)
+
+
+def _apply_add_item(db: Session, quote: AdminQuote, data: ItemInput) -> None:
     if len(quote.items) >= MAX_ITEMS:
         raise ValidationFailed(f"一張報價最多 {MAX_ITEMS} 個品項")
     item = _new_item(db, quote, data)
     item.position = max((i.position for i in quote.items), default=-1) + 1
     quote.items.append(item)
-    recalculate(quote)
-    db.commit()
+
+
+def _apply_final_price(actor: Actor, quote: AdminQuote, change: FinalPriceChange) -> AdminQuoteItem:
+    """設定自訂售價並留紀錄（呼叫前要先 recalculate，才知道目前售價與建議售價）。"""
+    item = _item_of(quote, change.item_id)
+    if not is_complete(item):
+        raise CannotQuote(f"{_label(item)} 還缺價格或重量，算不出建議售價")
+    reason = _text(change.reason, "修改原因", 200)
+    if change.unit_price_twd is not None and not 0 < change.unit_price_twd <= MAX_PRICE_TWD:
+        raise ValidationFailed("售價不正確")
+    if change.unit_price_twd == item.final_price_override_twd:
+        raise ValidationFailed(f"{_label(item)} 的售價沒有改變")
+    item.price_changes.append(
+        AdminQuotePriceChange(
+            old_price_twd=item.final_unit_price_twd,
+            new_price_twd=change.unit_price_twd,
+            suggested_price_twd=item.suggested_unit_price_twd,
+            reason=reason,
+            changed_by=actor.id,
+        )
+    )
+    item.final_price_override_twd = change.unit_price_twd
+    return item
+
+
+def _check_below_cost(items: Sequence[AdminQuoteItem]) -> None:
+    for item in items:
+        if Decimal(item.gross_profit_twd) < 0:
+            raise BelowCost(f"{_label(item)} 的售價低於成本，確定要這樣報價嗎？", item_id=item.id)
+
+
+def _save(db: Session, actor: Actor, quote: AdminQuote, apply: Any) -> AdminQuote:
+    """執行一組修改、重算、一次 commit；任何一步失敗就整批 rollback，什麼都不存。"""
+    try:
+        apply()
+        recalculate(quote)
+        db.commit()
+    except BusinessError:
+        db.rollback()
+        raise
     return get_quote(db, actor, quote.id)
+
+
+# ── 對外的操作 ──
+
+
+def update_quote(db: Session, actor: Actor, quote_id: int, **changes: Any) -> AdminQuote:
+    """修改整張報價的參數並重算。傳 None 代表清空（回到預設或「尚未確認」）。
+
+    可用的參數見 _apply_quote_changes：customer_label、internal_note、divisor_value、
+    use_latest_divisor、freight_currency、freight_rate、domestic_shipping_krw、packaging_twd、
+    other_cost_twd、other_cost_note、margin。
+    """
+    quote = _editable(db, actor, quote_id)
+    return _save(db, actor, quote, lambda: _apply_quote_changes(db, quote, **changes))
+
+
+def add_item(db: Session, actor: Actor, quote_id: int, data: ItemInput) -> AdminQuote:
+    quote = _editable(db, actor, quote_id)
+    return _save(db, actor, quote, lambda: _apply_add_item(db, quote, data))
 
 
 def update_item(
@@ -671,31 +809,14 @@ def update_item(
 ) -> AdminQuote:
     """修改品項的數量、韓幣價格、重量、高風險標記、規格文字。"""
     quote = _editable(db, actor, quote_id)
-    item = _item_of(quote, item_id)
-    if qty is not None:
-        item.qty = _check_qty(qty)
-    if price_krw is not None:
-        _set_admin_price(item, price_krw)
-    if weight is not None and weight.given:
-        _apply_weight(db, item, weight)
-    if high_risk is not None:
-        item.high_risk = high_risk
-    if spec is not None:
-        item.spec = _text(spec, "規格", 120)
-    recalculate(quote)
-    db.commit()
-    return get_quote(db, actor, quote.id)
+    change = ItemChange(item_id, qty, price_krw, weight, high_risk, spec)
+    return _save(db, actor, quote, lambda: _apply_item_change(db, quote, change))
 
 
 def remove_item(db: Session, actor: Actor, quote_id: int, item_id: int) -> AdminQuote:
     quote = _editable(db, actor, quote_id)
-    item = _item_of(quote, item_id)
-    if len(quote.items) == 1:
-        raise ValidationFailed("報價至少要有一個品項；不需要這張報價請取消")
-    quote.items.remove(item)
-    recalculate(quote)
-    db.commit()
-    return get_quote(db, actor, quote.id)
+    change = ItemChange(item_id, remove=True)
+    return _save(db, actor, quote, lambda: _apply_item_change(db, quote, change))
 
 
 def set_final_price(
@@ -712,35 +833,46 @@ def set_final_price(
 
     低於成本時要 allow_below_cost=True 才能存（前端再確認一次）。
     """
-    quote = _editable(db, actor, quote_id)
-    item = _item_of(quote, item_id)
-    if not is_complete(item):
-        raise CannotQuote(f"{_label(item)} 還缺價格或重量，算不出建議售價")
-    reason = _text(reason, "修改原因", 200)
-    if unit_price_twd is not None and not 0 < unit_price_twd <= MAX_PRICE_TWD:
-        raise ValidationFailed("售價不正確")
-    if unit_price_twd == item.final_price_override_twd:
-        raise ValidationFailed("售價沒有改變")
-    old_price = item.final_unit_price_twd
-    item.final_price_override_twd = unit_price_twd
-    recalculate(quote)
-    if Decimal(item.gross_profit_twd) < 0 and not allow_below_cost:
-        db.rollback()
-        raise BelowCost(
-            f"{_label(item)} 的售價低於成本，確定要這樣報價嗎？",
-            item_id=item.id,
-        )
-    item.price_changes.append(
-        AdminQuotePriceChange(
-            old_price_twd=old_price,
-            new_price_twd=unit_price_twd,
-            suggested_price_twd=item.suggested_unit_price_twd,
-            reason=reason,
-            changed_by=actor.id,
-        )
+    return apply_changes(
+        db,
+        actor,
+        quote_id,
+        final_prices=[FinalPriceChange(item_id, unit_price_twd, reason)],
+        allow_below_cost=allow_below_cost,
     )
-    db.commit()
-    return get_quote(db, actor, quote.id)
+
+
+def apply_changes(
+    db: Session,
+    actor: Actor,
+    quote_id: int,
+    *,
+    quote_changes: dict[str, Any] | None = None,
+    item_changes: Sequence[ItemChange] = (),
+    add_items: Sequence[ItemInput] = (),
+    final_prices: Sequence[FinalPriceChange] = (),
+    allow_below_cost: bool = False,
+) -> AdminQuote:
+    """整批修改（AI 報價助手一句話改好幾項時用）：全部成功才存，任何一項失敗就全部不存。
+
+    順序：整張參數 → 品項修改與移除 → 新增品項 → 重算 → 自訂售價 → 重算 → 低於成本檢查。
+    """
+    quote = _editable(db, actor, quote_id)
+
+    def apply() -> None:
+        _apply_quote_changes(db, quote, **(quote_changes or {}))
+        for change in item_changes:
+            _apply_item_change(db, quote, change)
+        for data in add_items:
+            _apply_add_item(db, quote, data)
+        if final_prices:
+            recalculate(quote)  # 先算出目前的售價，改價紀錄才記得到「改之前」的價格
+            changed = [_apply_final_price(actor, quote, change) for change in final_prices]
+            recalculate(quote)
+            if not allow_below_cost:
+                _check_below_cost(changed)
+
+    return _save(db, actor, quote, apply)
 
 
 def confirm_quote(
@@ -815,3 +947,59 @@ def save_item_as_product(
     item.price_confirmed = True
     db.commit()
     return get_quote(db, actor, quote.id)
+
+
+# ─────────────────────────── 卡片 ───────────────────────────
+
+
+STATUS_LABELS: Final = {
+    AdminQuoteStatus.DRAFT: "草稿：還缺價格或重量",
+    AdminQuoteStatus.ESTIMATED: "試算完成，尚未確認",
+    AdminQuoteStatus.PENDING_CONFIRMATION: "等顧客回覆",
+    AdminQuoteStatus.CONFIRMED: "管理者已確認",
+    AdminQuoteStatus.LOCKED: "已轉成訂單並鎖價",
+    AdminQuoteStatus.EXPIRED: "已過期",
+    AdminQuoteStatus.CANCELLED: "已取消",
+}
+
+
+def build_card(quote: AdminQuote, now: datetime | None = None) -> AdminQuoteCard:
+    """AI 報價助手的卡片。只由程式從資料庫產生，LLM 不能改內容（只給管理者）。"""
+    return AdminQuoteCard(
+        quote_id=quote.id,
+        status=quote.status,
+        customer_label=quote.customer_label,
+        items=[
+            AdminQuoteCardLine(
+                item_id=i.id,
+                variant_id=i.variant_id,
+                product_name=i.product_name,
+                brand=i.brand,
+                spec=i.spec,
+                qty=i.qty,
+                unit_price_krw=i.unit_price_krw or None,
+                unit_weight_g=i.unit_weight_g or None,
+                weight_type=i.weight_type,
+                total_cost_twd=Decimal(i.total_cost_twd),
+                suggested_unit_price_twd=i.suggested_unit_price_twd,
+                final_unit_price_twd=i.final_unit_price_twd,
+                price_overridden=i.final_price_override_twd is not None,
+                line_price_twd=i.line_price_twd,
+                actual_margin=i.actual_margin,
+            )
+            for i in quote.items
+        ],
+        divisor=Decimal(quote.divisor_value),
+        divisor_is_trial=quote.divisor_id is None,
+        divisor_confirmed_at=quote.divisor_confirmed_at,
+        price_twd=quote.price_twd,
+        deposit_twd=quote.deposit_twd,
+        balance_twd=quote.balance_twd,
+        tw_shipping_twd=quote.tw_shipping_twd,
+        cod_twd=quote.cod_twd,
+        total_cost_twd=Decimal(quote.total_cost_twd),
+        gross_profit_twd=Decimal(quote.gross_profit_twd),
+        actual_margin=quote.actual_margin,
+        warnings=warnings(quote),
+        confirm_blockers=confirm_blockers(quote, now),
+    )

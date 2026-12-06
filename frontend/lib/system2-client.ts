@@ -8,8 +8,14 @@
 // 前端只負責顯示：金額、狀態流程、權限都以後端回傳為準（專案憲法第四條）。
 
 import type {
+  AdminFinalPrice,
+  AdminQuote,
+  AdminQuoteItemUpdate,
+  AdminQuoteSummary,
+  AdminQuoteUpdate,
   AuditLog,
   Cart,
+  ChatSession,
   CustomerOrder,
   FxDivisor,
   FxDivisorConfirm,
@@ -19,6 +25,8 @@ import type {
   OrderReview,
   PaymentInfo,
   PaymentProof,
+  PricingSettings,
+  PricingSettingsUpdate,
   Product,
   ProductCreate,
   ProductRequest,
@@ -29,13 +37,19 @@ import type {
   SellerOrder,
   SellerPaymentProof,
   SellerProductRequest,
+  ShippingClass,
   Storefront,
   Variant,
   VariantUpdate,
   WeightEstimate,
 } from "@/lib/system2-domain";
 import { API_BASE, ApiError, post, request } from "@/lib/system2-api";
-import type { OrderConfirmCard, OrderStatus, StreamEvent } from "@/lib/system2-types";
+import type {
+  AdminQuoteStatus,
+  OrderConfirmCard,
+  OrderStatus,
+  StreamEvent,
+} from "@/lib/system2-types";
 import { mockClient } from "@/lib/mock/system2-mock-backend";
 
 export type ProofUpload = { file: File; amount_twd: number; account_last5: string };
@@ -46,7 +60,10 @@ export type System2Client = {
     message: string,
     sessionId: string | null,
     signal?: AbortSignal,
+    // 管理者在 AI 報價頁右邊開著的報價（後端轉成摘要給 AI；顧客送了也不採用）
+    focusQuoteId?: number | null,
   ) => AsyncGenerator<StreamEvent>;
+  chatSession: (sessionId: string) => Promise<ChatSession>;
   createProductRequest: (body: ProductRequestCreate) => Promise<ProductRequest>;
   myProductRequests: () => Promise<ProductRequest[]>;
   myOrders: () => Promise<CustomerOrder[]>;
@@ -90,6 +107,33 @@ export type System2Client = {
   ) => Promise<SellerProductRequest>;
   rejectProductRequest: (requestId: number, reason: string) => Promise<SellerProductRequest>;
   auditLogs: () => Promise<AuditLog[]>;
+
+  // ── 管理者報價（AI 報價助手）與計價設定 ──
+  adminQuotes: (status?: AdminQuoteStatus) => Promise<AdminQuoteSummary[]>;
+  adminQuote: (quoteId: number) => Promise<AdminQuote>;
+  updateAdminQuote: (quoteId: number, body: AdminQuoteUpdate) => Promise<AdminQuote>;
+  updateAdminQuoteItem: (
+    quoteId: number,
+    itemId: number,
+    body: AdminQuoteItemUpdate,
+  ) => Promise<AdminQuote>;
+  removeAdminQuoteItem: (quoteId: number, itemId: number) => Promise<AdminQuote>;
+  setAdminQuoteFinalPrice: (
+    quoteId: number,
+    itemId: number,
+    body: AdminFinalPrice,
+  ) => Promise<AdminQuote>;
+  confirmAdminQuote: (quoteId: number) => Promise<AdminQuote>;
+  cancelAdminQuote: (quoteId: number) => Promise<AdminQuote>;
+  saveAdminQuoteItemAsProduct: (
+    quoteId: number,
+    itemId: number,
+    listed: boolean,
+  ) => Promise<AdminQuote>;
+  pricingSettings: () => Promise<PricingSettings>;
+  updatePricingSettings: (body: PricingSettingsUpdate) => Promise<PricingSettings>;
+  updateShippingRate: (shippingClass: ShippingClass, krwPerKg: number) => Promise<PricingSettings>;
+  divisorHistory: () => Promise<FxDivisor[]>;
 };
 
 const patch = <T>(path: string, body: unknown) =>
@@ -100,6 +144,7 @@ async function* streamChat(
   message: string,
   sessionId: string | null,
   signal?: AbortSignal,
+  focusQuoteId?: number | null,
 ): AsyncGenerator<StreamEvent> {
   let res: Response;
   try {
@@ -107,7 +152,11 @@ async function* streamChat(
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-      body: JSON.stringify(sessionId ? { message, session_id: sessionId } : { message }),
+      body: JSON.stringify({
+        message,
+        ...(sessionId ? { session_id: sessionId } : {}),
+        ...(focusQuoteId ? { focus_quote_id: focusQuoteId } : {}),
+      }),
       signal,
     });
   } catch (e) {
@@ -145,6 +194,7 @@ async function* streamChat(
 
 export const realClient: System2Client = {
   streamChat,
+  chatSession: (id) => request(`/api/chat/sessions/${encodeURIComponent(id)}`),
   createProductRequest: (body) => post("/api/product-requests", body),
   myProductRequests: () => request("/api/product-requests/me"),
   myOrders: () => request("/api/orders/me"),
@@ -198,12 +248,37 @@ export const realClient: System2Client = {
   rejectProductRequest: (id, reason) => post(`/api/product-requests/${id}/reject`, { reason }),
   // 後端還沒有查詢驗證日誌的 API（工作包 B「管理者的其他操作」），要等 B 補上再改成真的路徑
   auditLogs: () => Promise.reject(new ApiError(404, "not_implemented", "後端還沒有驗證日誌 API")),
+
+  adminQuotes: (status) => request(`/api/admin-quotes${status ? `?status=${status}` : ""}`),
+  adminQuote: (id) => request(`/api/admin-quotes/${id}`),
+  updateAdminQuote: (id, body) => patch(`/api/admin-quotes/${id}`, body),
+  updateAdminQuoteItem: (id, itemId, body) => patch(`/api/admin-quotes/${id}/items/${itemId}`, body),
+  removeAdminQuoteItem: (id, itemId) =>
+    request(`/api/admin-quotes/${id}/items/${itemId}`, { method: "DELETE" }),
+  setAdminQuoteFinalPrice: (id, itemId, body) =>
+    request(`/api/admin-quotes/${id}/items/${itemId}/final-price`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  confirmAdminQuote: (id) => post(`/api/admin-quotes/${id}/confirm`),
+  cancelAdminQuote: (id) => post(`/api/admin-quotes/${id}/cancel`),
+  saveAdminQuoteItemAsProduct: (id, itemId, listed) =>
+    post(`/api/admin-quotes/${id}/items/${itemId}/save-product`, { listed }),
+  pricingSettings: () => request("/api/settings/pricing"),
+  updatePricingSettings: (body) => patch("/api/settings/pricing", body),
+  updateShippingRate: (shippingClass, krwPerKg) =>
+    request(`/api/settings/shipping-rates/${shippingClass}`, {
+      method: "PUT",
+      body: JSON.stringify({ krw_per_kg: krwPerKg }),
+    }),
+  divisorHistory: () => request("/api/fx/divisor/history"),
 };
 
 // ★ 已接上真的後端的 API。還沒接的（不在清單裡的）繼續用假資料。
 // auditLogs：後端還沒有查詢驗證日誌的 API，等工作包 B 補上再加進來。
 const WIRED: (keyof System2Client)[] = [
   "streamChat",
+  "chatSession",
   "createProductRequest",
   "myProductRequests",
   "myOrders",
@@ -241,6 +316,19 @@ const WIRED: (keyof System2Client)[] = [
   "productRequests",
   "fulfillProductRequest",
   "rejectProductRequest",
+  "adminQuotes",
+  "adminQuote",
+  "updateAdminQuote",
+  "updateAdminQuoteItem",
+  "removeAdminQuoteItem",
+  "setAdminQuoteFinalPrice",
+  "confirmAdminQuote",
+  "cancelAdminQuote",
+  "saveAdminQuoteItemAsProduct",
+  "pricingSettings",
+  "updatePricingSettings",
+  "updateShippingRate",
+  "divisorHistory",
 ];
 
 export const client: System2Client = { ...mockClient };

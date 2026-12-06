@@ -59,8 +59,36 @@ const AUDIT_CHECK_LABELS: Record<string, string> = {
   order_owner: "訂單擁有者",
   confirm_matches_cart: "確認卡等於購物車",
   no_state_change_claim: "沒有聲稱改了狀態",
+  admin_inputs_grounded: "報價數字出處",
+  admin_quote_verified: "管理者報價重算",
+  no_confirm_claim: "沒有聲稱已確認報價",
   llm_review: "AI 審查",
   llm_review_unavailable: "AI 審查無法執行",
 };
 
 export const auditCheckLabel = (name: string) => AUDIT_CHECK_LABELS[name] ?? name;
+
+// 管理者報價的狀態（對照 backend/app/schemas/system2/enums.py 的 AdminQuoteStatus）
+const ADMIN_QUOTE_LABELS: Record<string, string> = {
+  draft: "草稿",
+  estimated: "已試算",
+  pending_confirmation: "待顧客確認",
+  confirmed: "已確認",
+  locked: "已鎖價",
+  expired: "已過期",
+  cancelled: "已取消",
+};
+
+const ADMIN_QUOTE_TONES: Record<string, BadgeTone> = {
+  draft: "warning",
+  estimated: "info",
+  pending_confirmation: "warning",
+  confirmed: "success",
+  locked: "success",
+  expired: "neutral",
+  cancelled: "danger",
+};
+
+export const adminQuoteLabel = (s: string) => ADMIN_QUOTE_LABELS[s] ?? s;
+export const adminQuoteTone = (s: string): BadgeTone => ADMIN_QUOTE_TONES[s] ?? "neutral";
+

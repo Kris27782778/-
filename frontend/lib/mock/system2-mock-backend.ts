@@ -953,7 +953,27 @@ export const mockClient: System2Client = {
     await wait();
     return clone(auditLogs);
   },
+
+  // 管理者報價與計價設定一開始就接真的後端（計價只在後端算），這裡不做假資料
+  chatSession: notMocked,
+  adminQuotes: notMocked,
+  adminQuote: notMocked,
+  updateAdminQuote: notMocked,
+  updateAdminQuoteItem: notMocked,
+  removeAdminQuoteItem: notMocked,
+  setAdminQuoteFinalPrice: notMocked,
+  confirmAdminQuote: notMocked,
+  cancelAdminQuote: notMocked,
+  saveAdminQuoteItemAsProduct: notMocked,
+  pricingSettings: notMocked,
+  updatePricingSettings: notMocked,
+  updateShippingRate: notMocked,
+  divisorHistory: notMocked,
 };
+
+function notMocked(): Promise<never> {
+  return Promise.reject(new Error("這個功能沒有假資料，請連接後端"));
+}
 
 function findProof(proofId: number) {
   for (const o of orders) {

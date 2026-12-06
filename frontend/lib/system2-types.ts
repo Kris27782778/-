@@ -110,13 +110,63 @@ export type SellerQuoteCard = {
   actual_margin: string;
 };
 
+export type AdminQuoteStatus =
+  | "draft"
+  | "estimated"
+  | "pending_confirmation"
+  | "confirmed"
+  | "locked"
+  | "expired"
+  | "cancelled";
+
+export type AdminQuoteCardLine = {
+  item_id: number;
+  variant_id: number | null; // 暫存商品為 null
+  product_name: string;
+  brand: string;
+  spec: string;
+  qty: number;
+  unit_price_krw: number | null;
+  unit_weight_g: number | null;
+  weight_type: WeightType;
+  total_cost_twd: string;
+  suggested_unit_price_twd: number;
+  final_unit_price_twd: number;
+  price_overridden: boolean;
+  line_price_twd: number;
+  actual_margin: string | null;
+};
+
+// 管理者報價（AI 報價助手）。完整可編輯明細用 GET /api/admin-quotes/{quote_id} 取得
+export type AdminQuoteCard = {
+  type: "admin_quote";
+  quote_id: number;
+  status: AdminQuoteStatus;
+  customer_label: string;
+  items: AdminQuoteCardLine[];
+  divisor: string;
+  divisor_is_trial: boolean;
+  divisor_confirmed_at: string | null;
+  price_twd: number;
+  deposit_twd: number;
+  balance_twd: number;
+  tw_shipping_twd: number;
+  cod_twd: number;
+  total_cost_twd: string;
+  gross_profit_twd: string;
+  actual_margin: string | null;
+  warnings: string[];
+  confirm_blockers: string[];
+};
+
 export type Card =
   | QuoteCard
   | OrderConfirmCard
   | OrderStatusCard
   | RuleAnswerCard
   | ProductRequestCard
-  | SellerQuoteCard;
+  | SellerQuoteCard
+  | AdminQuoteCard;
 
 // ── SSE 事件（event 名稱 → data 內容）──
 

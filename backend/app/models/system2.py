@@ -656,6 +656,8 @@ class Message(Base):
     content: Mapped[str] = mapped_column(Text)
     # 這則回覆附帶的卡片（前端顯示用；金額以卡片為準，不從文字解析）
     cards: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    # 這則回覆的稽核結果 {"passed", "checks"}，重新讀取對話時顯示；舊資料與使用者訊息為 None
+    audit: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
 
 

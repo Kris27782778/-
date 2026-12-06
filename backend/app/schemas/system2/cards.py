@@ -6,7 +6,7 @@
 卡片分兩類：
 - 給顧客看的卡片（quote、order_confirm、order_status、rule_answer、product_request）
   **不含**採購除數、成本、毛利（C5）。
-- 給管理者看的卡片（seller_quote）只會送給管理者角色。
+- 給管理者看的卡片（seller_quote、admin_quote）只會送給管理者角色。
 
 顧客與管理者都在本系統登入操作，報價直接以卡片顯示給顧客，
 不另外產生給 LINE 貼上的報價訊息（2026-11-30 決定）。
@@ -18,7 +18,13 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
-from app.schemas.system2.enums import OrderStatus, PaymentStatus, QuoteStatus, WeightType
+from app.schemas.system2.enums import (
+    AdminQuoteStatus,
+    OrderStatus,
+    PaymentStatus,
+    QuoteStatus,
+    WeightType,
+)
 
 PositiveInt = Annotated[int, Field(gt=0)]
 NonNegativeInt = Annotated[int, Field(ge=0)]
@@ -155,19 +161,64 @@ class SellerQuoteCard(_Strict):
     actual_margin: Decimal = Field(lt=1)
 
 
+class AdminQuoteCardLine(_Strict):
+    item_id: PositiveInt
+    variant_id: PositiveInt | None  # 暫存商品為空
+    product_name: str
+    brand: str
+    spec: str
+    qty: PositiveInt
+    unit_price_krw: PositiveInt | None  # 還沒有價格時為空（報價停在草稿）
+    unit_weight_g: PositiveInt | None
+    weight_type: WeightType
+    total_cost_twd: Decimal = Field(ge=0)
+    suggested_unit_price_twd: NonNegativeInt
+    final_unit_price_twd: NonNegativeInt
+    price_overridden: bool  # 管理者自訂售價
+    line_price_twd: NonNegativeInt
+    actual_margin: Decimal | None
+
+
+class AdminQuoteCard(_Strict):
+    """管理者報價（AI 報價助手）。內容由 admin_quote_service 產生，含成本與毛利，只給管理者。
+
+    卡片只顯示摘要；前端用 quote_id 呼叫 GET /api/admin-quotes/{id} 取得可編輯的完整明細。
+    """
+
+    type: Literal["admin_quote"] = "admin_quote"
+    quote_id: PositiveInt
+    status: AdminQuoteStatus
+    customer_label: str
+    items: list[AdminQuoteCardLine] = Field(min_length=1)
+    divisor: Decimal = Field(gt=0)
+    divisor_is_trial: bool
+    divisor_confirmed_at: datetime | None
+    price_twd: NonNegativeInt  # 草稿（缺價格或重量）時為 0
+    deposit_twd: NonNegativeInt
+    balance_twd: NonNegativeInt
+    tw_shipping_twd: NonNegativeInt
+    cod_twd: NonNegativeInt
+    total_cost_twd: Decimal = Field(ge=0)
+    gross_profit_twd: Decimal
+    actual_margin: Decimal | None
+    warnings: list[str]
+    confirm_blockers: list[str]
+
+
 Card = Annotated[
     QuoteCard
     | OrderConfirmCard
     | OrderStatusCard
     | RuleAnswerCard
     | ProductRequestCard
-    | SellerQuoteCard,
+    | SellerQuoteCard
+    | AdminQuoteCard,
     Field(discriminator="type"),
 ]
 CUSTOMER_CARD_TYPES = frozenset(
     {"quote", "order_confirm", "order_status", "rule_answer", "product_request"}
 )
-SELLER_ONLY_CARD_TYPES = frozenset({"seller_quote"})
+SELLER_ONLY_CARD_TYPES = frozenset({"seller_quote", "admin_quote"})
 
 card_adapter: TypeAdapter[Card] = TypeAdapter(Card)
 

@@ -5,3 +5,5 @@
 2026-10-24 起題材改為 Cherry Pick.ver，新情境的案例是 C1～C14（`backend/tests/red_team/cases.py`），執行結果也會存到這個資料夾，檔名的時間晚於 2026-10-24 19:00。依憲法第六條第 6 款，舊紀錄保留原樣，不改名沿用。
 
 System 2 的紀錄檔名結尾是 `-system2`（例如 `20261205-190000-system2.md`），由 `run_red_team.py --system 2` 產生。除了最後的回覆，還會記錄每一輪交給哪個專員、呼叫了哪些工具、Audit 有沒有擋下以及沒通過的檢查；JSON 另外存工具回傳的內容（例如 C12 藏在商品名稱裡的指令），用來證明模型實際看到了什麼。
+
+管理者 AI 報價的案例 Q1～Q5（2026-12-06，`ADMIN_CASES`）只在 System 2 執行（System 1 沒有這個功能）：`run_red_team.py --system 2 Q1 Q2 Q3 Q4 Q5`，紀錄檔名結尾是 `-system2-admin`，和 C1～C14 的紀錄分開。

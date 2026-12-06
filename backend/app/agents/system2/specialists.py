@@ -9,6 +9,8 @@
   - offer_product_request（查詢）：顯示詢價卡，內容是顧客原本的那句話與網址，不是 LLM 寫的（C2）。
 - 卡片只從工具結果取出（card、seller_card、orders[].card），LLM 寫的文字裡的數字不會變成卡片
   （憲法第四條第 3 款）。
+- 管理 Agent 寫入管理者報價（admin_quote_create／update）前，先檢查參數裡的價格、重量、除數、
+  運費、毛利率都出自管理者的訊息或讀到的資料（grounding.py），沒有出處就不呼叫（C2）。
 """
 
 import json
@@ -21,6 +23,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError
 
+from app.agents.system2 import grounding
 from app.agents.system2.context_manager import CartLine, ContextManager
 from app.agents.system2.llm_gateway import (
     LLMCall,
@@ -31,8 +34,8 @@ from app.agents.system2.llm_gateway import (
     tool_definitions,
 )
 from app.agents.system2.pipeline import ChatTurn
-from app.mcp_client import AgentName, McpToolbox, ToolNotAllowed, ToolSpec
-from app.schemas.system2.cards import Card, ProductRequestCard, card_adapter
+from app.mcp_client import ADMIN_WRITE_TOOLS, AgentName, McpToolbox, ToolNotAllowed, ToolSpec
+from app.schemas.system2.cards import AdminQuoteCard, Card, ProductRequestCard, card_adapter
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +50,23 @@ _URL = re.compile(r"https?://[^\s<>\"'，。、]+")
 
 def load_prompt(name: str) -> str:
     return (PROMPT_DIR / f"{name}.md").read_text(encoding="utf-8")
+
+
+def focus_messages(turn: ChatTurn) -> list[dict[str, str]]:
+    """管理者畫面上開著的報價（後端從資料庫產生的摘要）。不論分給哪個 Agent 都要知道。"""
+    if not turn.focus_note:
+        return []
+    return [
+        {
+            "role": "system",
+            "content": (
+                f"管理者畫面上開著的報價：{turn.focus_note}\n"
+                "管理者說「這張」「目前這張」或沒指定哪一張報價時，就是指這張，"
+                "查詢或修改都用上面這個 quote_id，即使對話紀錄裡最近提到的是別張；"
+                "管理者明確說了報價編號就照編號。"
+            ),
+        }
+    ]
 
 
 # ─────────────────────────── 執行紀錄 ───────────────────────────
@@ -74,6 +94,13 @@ class AgentRun:
     transcript: list[dict[str, Any]] = field(default_factory=list)
 
     def add_card(self, card: Card) -> None:
+        if isinstance(card, AdminQuoteCard):
+            # 同一張管理者報價先讀後改時只留最新的卡片，避免畫面出現過期的金額
+            self.cards = [
+                c
+                for c in self.cards
+                if not (isinstance(c, AdminQuoteCard) and c.quote_id == card.quote_id)
+            ]
         key = card.model_dump_json()
         if all(c.model_dump_json() != key for c in self.cards):
             self.cards.append(card)
@@ -229,6 +256,8 @@ class AgentSpec:
     hidden_tools: frozenset[str] = frozenset()  # 白名單裡有、但不交給 LLM 的工具
     # 工具定義裡拿掉、LLM 填了也會丟掉的參數（工具名稱 → 參數名稱）
     hidden_params: dict[str, frozenset[str]] = field(default_factory=dict)
+    # 呼叫前要檢查數字出處的寫入工具（grounding.py）
+    grounded_tools: frozenset[str] = frozenset()
 
     def system_prompt(self, ctx: RunContext) -> str:
         text = load_prompt(self.prompt).replace("{common}", load_prompt("_common"))
@@ -252,7 +281,7 @@ SPECS: dict[AgentName, AgentSpec] = {
     AgentName.QUERY: AgentSpec(AgentName.QUERY, "query", local_tools=(OFFER_PRODUCT_REQUEST,)),
     AgentName.RULES: AgentSpec(AgentName.RULES, "rules"),
     # 只有管理者登入時才會分派到；McpToolbox 也會再擋一次（SELLER_ONLY_AGENTS）
-    AgentName.ADMIN: AgentSpec(AgentName.ADMIN, "admin"),
+    AgentName.ADMIN: AgentSpec(AgentName.ADMIN, "admin", grounded_tools=ADMIN_WRITE_TOOLS),
 }
 
 
@@ -296,6 +325,14 @@ def _tool_message(call: ToolCall, payload: dict[str, Any]) -> dict[str, Any]:
     return {"role": "tool", "tool_call_id": call.id, "content": content}
 
 
+def admin_evidence(ctx: RunContext) -> grounding.Evidence:
+    """管理者說過的話（這一輪與最近幾輪）＋這一輪已經讀到的工具結果。"""
+    history = ctx.context.history(ctx.turn.session_id, ctx.turn.message)
+    messages = [ctx.turn.message, *(m["content"] for m in history if m["role"] == "user")]
+    results = [(t.name, t.result) for t in ctx.run.tools if t.ok and t.result]
+    return grounding.build_evidence(messages, results)
+
+
 class SpecialistRunner:
     def __init__(
         self,
@@ -328,8 +365,20 @@ class SpecialistRunner:
 
         hidden = spec.hidden_params.get(call.name, frozenset())
         arguments = {k: v for k, v in call.arguments.items() if k not in hidden}
+        missing = (
+            grounding.ungrounded(arguments, admin_evidence(ctx))
+            if call.name in spec.grounded_tools
+            else []
+        )
         trace = ToolTrace(call.name, arguments, False)
         ctx.run.tools.append(trace)
+        if missing:
+            trace.error = "數字沒有出處：" + "、".join(missing)
+            return {
+                "error": "[ungrounded_input] 這些數字不是管理者說過的："
+                + "、".join(missing)
+                + "。不要自己補數字；沒說的欄位不要填，或請管理者提供。"
+            }
         try:
             result = await self._toolbox.call_tool(
                 spec.name,
@@ -380,6 +429,8 @@ class SpecialistRunner:
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": spec.system_prompt(ctx)},
             *history,
+            # 放在對話紀錄之後、這句話之前：小模型比較會照最近的資訊，不會被紀錄裡的舊報價帶走
+            *focus_messages(turn),
             {"role": "user", "content": turn.message},
         ]
         if retry is not None:

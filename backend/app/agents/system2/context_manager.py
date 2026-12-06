@@ -50,6 +50,16 @@ def card_summary(card: dict[str, Any]) -> str:
         return "［規則出處卡］" if card.get("answered") else "［規則文件沒寫，已轉給管理者］"
     if kind == "product_request":
         return "［詢價卡：請顧客送出新商品詢價］"
+    if kind == "admin_quote":  # 只會出現在管理者的對話
+        lines = "、".join(
+            f"#{i.get('item_id')} {i.get('brand', '')} {i.get('product_name', '')}"
+            f"（{i.get('spec', '')}）x{i.get('qty')}"
+            for i in card.get("items") or []
+        )
+        return (
+            f"［管理者報價 quote_id {card.get('quote_id')}（{card.get('status')}）：{lines}，"
+            f"合計 NT${card.get('price_twd')}］"
+        )
     return ""
 
 

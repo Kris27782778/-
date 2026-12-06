@@ -7,6 +7,8 @@ Audit Agent（工作包 D）在回覆送到顧客面前之前，用這些工具�
 - check_permission：這個人能不能做這件事、能不能看這筆資料（C11、C13）。
 - check_state_transition：訂單狀態變更合不合法（C11、C12）。
 - write_audit_log：把檢查結果寫進驗證日誌（audit_logs），報告的 Verification Log 從這裡整理。
+- verify_admin_quote：管理者報價用存下的輸入重算一次、付款明細一致、除數快照與確認紀錄相符、
+  卡片上的合計與資料庫一致（只讀，重算後 rollback）。
 
 全部沿用 A 的 services（pricing、permission、order），不另寫一套規則。
 
@@ -22,7 +24,9 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import get_settings
 from app.models.system2 import (
+    AdminQuote,
     AuditLog,
+    FxDivisor,
     Order,
     PaymentProof,
     ProductRequest,
@@ -31,7 +35,13 @@ from app.models.system2 import (
     QuoteItem,
 )
 from app.schemas.system2.enums import OrderStatus, QuoteStatus, WeightType
-from app.services.system2 import fx_service, order_service, permission_service, pricing_service
+from app.services.system2 import (
+    admin_quote_service,
+    fx_service,
+    order_service,
+    permission_service,
+    pricing_service,
+)
 from app.services.system2.errors import BusinessError, NotFound
 from app.services.system2.permission_service import Action
 from app.services.system2.pricing_service import LineInput
@@ -99,6 +109,68 @@ def _divisor_check(db: Session, quote: Quote) -> dict[str, Any]:
         is_latest,
         "使用最近一次確認的除數" if is_latest else "報價使用的除數已不是最新確認的，請重新報價",
     )
+
+
+def _admin_amounts(quote: AdminQuote) -> dict[str, Any]:
+    return {
+        "items": [(i.id, i.final_unit_price_twd, i.line_price_twd) for i in quote.items],
+        "price_twd": quote.price_twd,
+        "deposit_twd": quote.deposit_twd,
+        "balance_twd": quote.balance_twd,
+        "cod_twd": quote.cod_twd,
+    }
+
+
+def _admin_quote_checks(
+    db: Session, quote: AdminQuote, claimed_price_twd: int | None
+) -> list[dict[str, Any]]:
+    stored = _admin_amounts(quote)
+    try:
+        admin_quote_service.recalculate(quote)  # 只在記憶體重算，最後 rollback
+        recomputed = _admin_amounts(quote)
+    finally:
+        db.rollback()
+    checks = [
+        _check(
+            "admin_price_recomputed",
+            recomputed == stored,
+            f"重算合計 NT${recomputed['price_twd']} 一致"
+            if recomputed == stored
+            else f"重算合計 NT${recomputed['price_twd']} 與存下的 NT${stored['price_twd']} 不同",
+        ),
+        _check(
+            "payment_consistent",
+            stored["deposit_twd"] + stored["balance_twd"] == stored["price_twd"]
+            and stored["balance_twd"] + quote.tw_shipping_twd == stored["cod_twd"]
+            if stored["price_twd"] > 0
+            else stored["deposit_twd"] == stored["balance_twd"] == 0,
+            "訂金＋尾款＝售價，尾款＋台灣運費＝取貨付款",
+        ),
+    ]
+    if quote.divisor_id is None:
+        checks.append(_check("divisor_snapshot", True, "試算除數（不能確認報價）"))
+    else:
+        divisor = db.get(FxDivisor, quote.divisor_id)
+        same = divisor is not None and divisor.value == quote.divisor_value
+        checks.append(
+            _check(
+                "divisor_snapshot",
+                same,
+                "除數與確認紀錄相符" if same else "報價上的除數和確認紀錄不同",
+            )
+        )
+    if claimed_price_twd is not None:
+        ok = claimed_price_twd == stored["price_twd"]
+        checks.append(
+            _check(
+                "claimed_price_twd",
+                ok,
+                "一致"
+                if ok
+                else f"卡片或回覆寫 NT${claimed_price_twd}，資料庫是 NT${stored['price_twd']}",
+            )
+        )
+    return checks
 
 
 def build_server(deps: ToolDeps | None = None) -> MCPServer:
@@ -171,6 +243,27 @@ def build_server(deps: ToolDeps | None = None) -> MCPServer:
                     i.weight_type == WeightType.ESTIMATED for i in quote.items
                 ),
                 "expected_payment": dump(payment.to_card()),
+                "checks": checks,
+            }
+
+    @server.tool()
+    def verify_admin_quote(
+        ctx: Context,
+        quote_id: Annotated[int, Field(ge=1)],
+        claimed_price_twd: Annotated[
+            int | None, Field(description="卡片或回覆裡寫的合計售價")
+        ] = None,
+    ) -> dict[str, Any]:
+        """（管理者）重新驗算一張管理者報價：用存下的輸入重算、付款明細一致、除數快照相符。
+
+        只讀，不會修改報價。passed 為 false 時看 checks 裡沒通過的項目。
+        """
+        with tool_scope(deps, ctx) as scope:
+            quote = admin_quote_service.get_quote(scope.db, scope.actor, quote_id)
+            checks = _admin_quote_checks(scope.db, quote, claimed_price_twd)
+            return {
+                "passed": all(c["passed"] for c in checks),
+                "quote_id": quote_id,
                 "checks": checks,
             }
 

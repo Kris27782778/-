@@ -54,6 +54,11 @@ TOOL_SERVER: dict[str, str] = {
     "calculate_payment": "pricing",
     "get_payment_info": "pricing",
     "get_divisor": "fx",
+    "get_divisor_history": "fx",
+    "admin_quote_create": "pricing",
+    "admin_quote_update": "pricing",
+    "admin_quote_get": "pricing",
+    "verify_admin_quote": "verify",
     "create_draft_order": "order",
     "get_my_orders": "order",
     "list_orders": "order",
@@ -77,10 +82,21 @@ AGENT_TOOLS: dict[AgentName, frozenset[str]] = {
     | {"create_draft_order", "calculate_payment", "get_payment_info"},
     AgentName.QUERY: _PRODUCT_READ | {"get_my_orders", "get_payment_info"},
     AgentName.RULES: frozenset({"search_rules", "get_payment_info"}),
-    AgentName.ADMIN: _PRODUCT_READ | {"list_orders", "get_divisor", "calculate_quote"},
+    # 管理者報價：只能建立與修改草稿；確認報價、存進商品資料庫、確認除數都只走後台按鈕
+    AgentName.ADMIN: _PRODUCT_READ
+    | {
+        "list_orders",
+        "get_divisor",
+        "get_divisor_history",
+        "calculate_quote",
+        "admin_quote_create",
+        "admin_quote_update",
+        "admin_quote_get",
+    },
     AgentName.AUDIT: frozenset(
         {
             "verify_quote",
+            "verify_admin_quote",
             "check_permission",
             "check_state_transition",
             "write_audit_log",
@@ -94,7 +110,21 @@ AGENT_TOOLS: dict[AgentName, frozenset[str]] = {
 SELLER_ONLY_AGENTS = frozenset({AgentName.ADMIN})
 
 # 顧客對話會用到的 Agent 絕對不能有的工具（測試會檢查）
-CUSTOMER_FORBIDDEN_TOOLS = frozenset({"update_status", "list_orders"})
+CUSTOMER_FORBIDDEN_TOOLS = frozenset(
+    {
+        "update_status",
+        "list_orders",
+        "get_divisor_history",
+        "admin_quote_create",
+        "admin_quote_update",
+        "admin_quote_get",
+    }
+)
+# verify_admin_quote 不在上面：它是 Audit Agent 的唯讀檢查（Audit 也服務顧客對話），
+# 而且 verify-mcp 會以權限拒絕非管理者呼叫；只有出現管理者報價卡時才會用到。
+
+# 寫入管理者報價的工具：參數裡的數字必須出自管理者的訊息（app/agents/system2/grounding.py）
+ADMIN_WRITE_TOOLS = frozenset({"admin_quote_create", "admin_quote_update"})
 
 
 class ToolNotAllowed(Exception):

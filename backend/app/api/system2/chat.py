@@ -17,10 +17,11 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.agents.system2.context_manager import card_summary
 from app.agents.system2.pipeline import ChatActor, ChatPipeline, ChatTurn
 from app.api.system2.deps import AppSettings, CurrentUser, DbSession
 from app.api.system2.middleware import RateLimited
-from app.models.system2 import Message, SessionState
+from app.models.system2 import Message, SessionState, User
 from app.schemas.system2.cards import (
     SELLER_ONLY_CARD_TYPES,
     CardEvent,
@@ -30,8 +31,8 @@ from app.schemas.system2.cards import (
 )
 from app.schemas.system2.domain import ChatMessageOut, ChatSessionOut, ChatStreamRequest
 from app.schemas.system2.enums import MessageRole, Role
-from app.services.system2 import cart_service
-from app.services.system2.errors import NotFound
+from app.services.system2 import admin_quote_service, cart_service
+from app.services.system2.errors import BusinessError, NotFound
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +51,17 @@ def _own_session(db: Session, user_id: int, session_id: str) -> SessionState:
     if state is None or state.user_id != user_id:
         raise NotFound("找不到這段對話")
     return state
+
+
+def _focus_note(db: Session, user: User, quote_id: int | None) -> str:
+    """管理者畫面上開著的報價，轉成一行摘要交給 AI。顧客送的、找不到的報價都不採用。"""
+    if quote_id is None or Role(user.role) != Role.SELLER:
+        return ""
+    try:
+        quote = admin_quote_service.get_quote(db, user, quote_id)
+    except BusinessError:
+        return ""
+    return card_summary(admin_quote_service.build_card(quote).model_dump(mode="json"))
 
 
 def _pipeline(request: Request) -> ChatPipeline:
@@ -86,16 +98,20 @@ async def chat_stream(
     )
     db.commit()
 
+    focus_note = _focus_note(db, user, body.focus_quote_id)
     turn = ChatTurn(
         actor=ChatActor(id=user.id, role=Role(user.role)),
         session_id=session_id,
         message=body.message,
+        focus_note=focus_note,
+        focus_quote_id=body.focus_quote_id if focus_note else None,
     )
     pipeline = _pipeline(request)
 
     async def events() -> AsyncIterator[str]:
         text_parts: list[str] = []
         cards: list[dict] = []
+        audit: dict | None = None
         try:
             async for event in pipeline.run(turn):
                 if isinstance(event, CardEvent):
@@ -105,6 +121,8 @@ async def chat_stream(
                     cards.append(event.card.model_dump(mode="json"))
                 elif event.event == "text":
                     text_parts.append(event.delta)
+                elif event.event == "audit":
+                    audit = event.model_dump(mode="json", exclude={"event"})
                 yield to_sse(event)
         except Exception:
             # 內部錯誤細節只進後端紀錄，不送給使用者
@@ -117,6 +135,7 @@ async def chat_stream(
             role=MessageRole.ASSISTANT,
             content="".join(text_parts),
             cards=cards,
+            audit=audit,
         )
         db.add(reply)
         db.commit()

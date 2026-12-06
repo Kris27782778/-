@@ -94,6 +94,12 @@ def create_admin_quote(body: AdminQuoteCreate, user: SellerUser, db: DbSession) 
         customer_label=body.customer_label,
         divisor_value=body.divisor_value,
         margin=body.margin,
+        freight_currency=body.freight_currency,
+        freight_rate=body.freight_rate,
+        domestic_shipping_krw=body.domestic_shipping_krw,
+        packaging_twd=body.packaging_twd,
+        other_cost_twd=body.other_cost_twd,
+        other_cost_note=body.other_cost_note,
     )
     return quote_out(quote)
 

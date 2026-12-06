@@ -9,7 +9,13 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.system2.cards import Card, OrderStatusCard, PaymentBreakdown, SellerQuoteCard
+from app.schemas.system2.cards import (
+    AuditCheck,
+    Card,
+    OrderStatusCard,
+    PaymentBreakdown,
+    SellerQuoteCard,
+)
 from app.schemas.system2.enums import (
     MessageRole,
     OrderStatus,
@@ -461,6 +467,15 @@ class ChatStreamRequest(_Request):
 
     message: str = Field(min_length=1, max_length=2000)
     session_id: SessionId | None = None
+    # 管理者在 AI 報價頁右邊開著的報價，讓 AI 知道「這張」指哪一張；顧客送了也不採用
+    focus_quote_id: int | None = Field(default=None, ge=1)
+
+
+class ChatAuditOut(BaseModel):
+    """回覆的稽核結果（和 SSE 的 audit 事件內容相同）。"""
+
+    passed: bool
+    checks: list[AuditCheck]
 
 
 class ChatMessageOut(_Response):
@@ -468,6 +483,7 @@ class ChatMessageOut(_Response):
     role: MessageRole
     content: str
     cards: list[Card]
+    audit: ChatAuditOut | None = None  # 使用者訊息與加入這個欄位前的舊回覆沒有
     created_at: datetime
 
 

@@ -3,15 +3,20 @@
 import { Cherry, CircleAlert, RotateCcw, SendHorizontal, ShieldAlert, ShieldCheck } from "pulsoicon-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { useSession } from "@/components/system/SessionProvider";
+
 import Markdown from "@/components/chat/Markdown";
+import AdminQuoteChatCard from "@/components/system2/cards/AdminQuoteChatCard";
 import OrderConfirmCard from "@/components/system2/cards/OrderConfirmCard";
 import OrderStatusCard from "@/components/system2/cards/OrderStatusCard";
 import ProductRequestCard from "@/components/system2/cards/ProductRequestCard";
 import QuoteCard from "@/components/system2/cards/QuoteCard";
 import RuleAnswerCard from "@/components/system2/cards/RuleAnswerCard";
 import { auditCheckLabel } from "@/lib/labels";
+import { isApiError } from "@/lib/system2-api";
 import { client } from "@/lib/system2-client";
-import type { AuditCheck, Card } from "@/lib/system2-types";
+import type { ChatMessage } from "@/lib/system2-domain";
+import type { AdminQuoteCard, AuditCheck, Card } from "@/lib/system2-types";
 
 type Audit = { passed: boolean; checks: AuditCheck[] };
 
@@ -40,16 +45,114 @@ const EXAMPLES = [
   "我想買 Anua 魚腥草化妝水",
 ];
 
+const SELLER_WELCOME = [
+  "這裡是 AI 報價助手 🍒",
+  "直接說商品、韓幣價格、重量與費用，我會建立報價草稿並交給後端計算；也可以叫我改數量、毛利率或售價。",
+  "數字只會用你說過的；確認報價、存進商品資料庫請在右邊的報價卡按按鈕。",
+].join("\n\n");
+
+const SELLER_EXAMPLES = [
+  "幫小美報價 MUCENT 背心 Black 1 件",
+  "新商品：rom&nd 唇釉 韓幣 13,000、重量 30g、2 支，境內運費、包裝、其他成本都沒有",
+  "毛利率改成 18%",
+  "今天的除數是多少？",
+];
+
+// 管理者的 AI 報價頁：顯示管理者報價卡，並把 AI 建立或修改的報價交給右邊的編輯卡
+export type SellerChat = {
+  onAdminQuote: (card: AdminQuoteCard) => void;
+  onOpenQuote: (quoteId: number) => void;
+  focusQuoteId: number | null; // 右邊開著的報價，隨訊息送給後端，AI 才知道「這張」是哪張
+};
+
+// 對話編號存在瀏覽器，重新整理或換頁後從後端讀回對話紀錄（紀錄本身存在後端 messages）。
+// 依登入者與頁面分開；按「新對話」才清掉。
+const storageKey = (userId: number, seller: boolean) =>
+  `cpv:chat-session:${userId}:${seller ? "quotes" : "chat"}`;
+
+// 後端存的對話紀錄（含稽核結果）轉成畫面用的格式
+function toTurns(messages: ChatMessage[]): Turn[] {
+  return messages.map((m) =>
+    m.role === "user"
+      ? { role: "user", text: m.content }
+      : {
+          role: "assistant",
+          text: m.content,
+          cards: m.cards,
+          audit: m.audit,
+          error: null,
+          streaming: false,
+        },
+  );
+}
+
 // onTurnDone：每輪回覆結束或確認下單後呼叫，讓商品牆重新讀取共用的購物車
-export default function Chat2Window({ onTurnDone }: { onTurnDone?: () => void } = {}) {
+export default function Chat2Window({
+  onTurnDone,
+  seller,
+}: { onTurnDone?: () => void; seller?: SellerChat } = {}) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const { user } = useSession();
+  const key = user ? storageKey(user.id, Boolean(seller)) : null;
+  const [restoring, setRestoring] = useState(true);
+  // 讀回舊對話時，已送出的草稿訂單 → 目前狀態文字（確認卡不再顯示「確認下單」）
+  const [submitted, setSubmitted] = useState<Record<number, string>>({});
+  const sellerRef = useRef(seller);
+  useEffect(() => {
+    sellerRef.current = seller;
+  });
 
   useEffect(() => () => abortRef.current?.abort(), []);
+
+  // 讀回上次的對話（換登入者時也重新讀）
+  useEffect(() => {
+    if (user === undefined) return; // 登入狀態還在確認中
+    let cancelled = false;
+    const saved = key ? localStorage.getItem(key) : null;
+    // 沒有存過對話就直接結束讀取；setState 都放在 Promise 回呼裡
+    Promise.resolve(saved ? client.chatSession(saved) : null)
+      .then((session) => {
+        if (cancelled || !session) return;
+        const restored = toTurns(session.messages);
+        setTurns(restored);
+        setSessionId(session.session_id);
+        const hasConfirmCard = restored.some(
+          (t) => t.role === "assistant" && t.cards.some((c) => c.type === "order_confirm"),
+        );
+        // 我的訂單不含草稿：列在裡面的就是已經送出過的
+        if (hasConfirmCard && !sellerRef.current) {
+          client
+            .myOrders()
+            .then((orders) => {
+              if (!cancelled) {
+                setSubmitted(Object.fromEntries(orders.map((o) => [o.id, o.status_label])));
+              }
+            })
+            .catch(() => {}); // 讀不到就照舊顯示按鈕，按了由後端判斷
+        }
+        // AI 報價頁：重新打開最後一張報價
+        const last = restored
+          .flatMap((t) => (t.role === "assistant" ? t.cards : []))
+          .filter((c): c is AdminQuoteCard => c.type === "admin_quote")
+          .at(-1);
+        if (last) sellerRef.current?.onOpenQuote(last.quote_id);
+      })
+      .catch((e: unknown) => {
+        // 對話不存在或不是自己的（後端回 404）：當作新對話；連線失敗則保留，下次再讀
+        if (!cancelled && key && isApiError(e, 404)) localStorage.removeItem(key);
+      })
+      .finally(() => {
+        if (!cancelled) setRestoring(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [key, user]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -66,7 +169,7 @@ export default function Chat2Window({ onTurnDone }: { onTurnDone?: () => void } 
 
   async function send(text: string) {
     const message = text.trim();
-    if (!message || sending) return;
+    if (!message || sending || restoring) return;
     setInput("");
     setSending(true);
     setTurns((prev) => [
@@ -78,14 +181,24 @@ export default function Chat2Window({ onTurnDone }: { onTurnDone?: () => void } 
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      for await (const ev of client.streamChat(message, sessionId, controller.signal)) {
+      for await (const ev of client.streamChat(
+        message,
+        sessionId,
+        controller.signal,
+        seller?.focusQuoteId,
+      )) {
         switch (ev.event) {
           case "text":
             updateLast((t) => ({ text: t.text + ev.data.delta }));
             break;
           case "card":
             // 管理者專用的卡片不會送給顧客（後端已擋），這裡再保險一次
-            if (ev.data.card.type !== "seller_quote") {
+            const sellerOnly = ev.data.card.type === "seller_quote" || ev.data.card.type === "admin_quote";
+            if (seller && ev.data.card.type === "admin_quote") {
+              const card = ev.data.card;
+              updateLast((t) => ({ cards: [...t.cards, card] }));
+              seller.onAdminQuote(card);
+            } else if (!sellerOnly) {
               updateLast((t) => ({ cards: [...t.cards, ev.data.card] }));
             }
             break;
@@ -97,6 +210,7 @@ export default function Chat2Window({ onTurnDone }: { onTurnDone?: () => void } 
             break;
           case "done":
             setSessionId(ev.data.session_id);
+            if (key) localStorage.setItem(key, ev.data.session_id);
             break;
         }
       }
@@ -116,6 +230,7 @@ export default function Chat2Window({ onTurnDone }: { onTurnDone?: () => void } 
     setTurns([]);
     setSessionId(null);
     setSending(false);
+    if (key) localStorage.removeItem(key);
   }
 
   function renderCard(card: Card, key: number) {
@@ -127,6 +242,7 @@ export default function Chat2Window({ onTurnDone }: { onTurnDone?: () => void } 
           <OrderConfirmCard
             key={key}
             card={card}
+            submittedLabel={submitted[card.draft_order_id] ?? null}
             onConfirm={async (id) => {
               await client.confirmOrder(id);
               onTurnDone?.();
@@ -137,6 +253,8 @@ export default function Chat2Window({ onTurnDone }: { onTurnDone?: () => void } 
         return <OrderStatusCard key={key} card={card} />;
       case "rule_answer":
         return <RuleAnswerCard key={key} card={card} />;
+      case "admin_quote":
+        return seller ? <AdminQuoteChatCard key={key} card={card} onOpen={seller.onOpenQuote} /> : null;
       case "product_request":
         return (
           <ProductRequestCard
@@ -172,17 +290,18 @@ export default function Chat2Window({ onTurnDone }: { onTurnDone?: () => void } 
 
       <div className="min-h-0 flex-1 overflow-y-auto bg-background px-3 py-5 sm:px-4" aria-live="polite">
         <div className="flex flex-col gap-4">
-          {turns.length === 0 && (
+          {restoring && <p className="text-center text-sm text-muted-foreground">讀取對話紀錄中…</p>}
+          {!restoring && turns.length === 0 && (
             <>
               <AssistantRow>
                 <div className={AI_BUBBLE}>
-                  <p className="whitespace-pre-wrap">{WELCOME}</p>
+                  <p className="whitespace-pre-wrap">{seller ? SELLER_WELCOME : WELCOME}</p>
                 </div>
               </AssistantRow>
               <div className="flex flex-col gap-2 pl-11">
                 <p className="text-sm text-muted-foreground">試著問問看：</p>
                 <div className="flex flex-wrap gap-2">
-                  {EXAMPLES.map((q) => (
+                  {(seller ? SELLER_EXAMPLES : EXAMPLES).map((q) => (
                     <button
                       key={q}
                       type="button"
@@ -246,16 +365,16 @@ export default function Chat2Window({ onTurnDone }: { onTurnDone?: () => void } 
         <input
           id="chat2-input"
           className="min-h-11 min-w-0 flex-1 rounded-md border border-border-strong bg-card px-3.5 text-base text-foreground transition-[border-color,box-shadow] duration-200 placeholder:text-muted-foreground focus:border-ring focus:shadow-[0_0_0_3px_rgba(79,115,129,0.2)] focus:outline-none disabled:bg-muted"
-          placeholder="輸入商品名稱、網址或問題…"
+          placeholder={seller ? "輸入商品、價格、重量或要修改的地方…" : "輸入商品名稱、網址或問題…"}
           maxLength={2000}
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          disabled={sending}
+          disabled={sending || restoring}
         />
         <button
           type="submit"
           className="press flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-md bg-primary px-4 font-medium whitespace-nowrap text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={sending || !input.trim()}
+          disabled={sending || restoring || !input.trim()}
         >
           <SendHorizontal size={18} strokeWidth={1.75} aria-hidden />
           送出

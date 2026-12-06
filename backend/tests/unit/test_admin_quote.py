@@ -414,3 +414,28 @@ def test_limits(world):
         aq.remove_item(world.db, world.seller, quote.id, quote.items[0].id)
     with pytest.raises(ValidationFailed):
         aq.update_quote(world.db, world.seller, quote.id, domestic_shipping_krw=-1)
+
+
+def test_adhoc_platform_and_category_default_from_facts(world):
+    item = _adhoc(platform="", category="", source_url="https://www.mucent.co.kr/goods/1")
+    quote = aq.create_quote(world.db, world.seller, [item])
+    assert quote.items[0].platform == "mucent.co.kr"
+    assert quote.items[0].category == "服飾鞋包"
+
+
+def test_create_with_freight_and_costs(world):
+    quote = aq.create_quote(
+        world.db,
+        world.seller,
+        [_vest(world)],
+        freight_currency=FreightCurrency.TWD,
+        freight_rate=230,
+        domestic_shipping_krw=0,
+        packaging_twd=0,
+        other_cost_twd=0,
+    )
+    assert quote.items[0].freight_currency == FreightCurrency.TWD
+    assert quote.price_twd == 1010
+    assert aq.confirm_blockers(quote) == []
+    with pytest.raises(ValidationFailed):
+        aq.create_quote(world.db, world.seller, [_vest(world)], freight_rate=230)

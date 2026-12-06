@@ -25,3 +25,32 @@ def test_c12_setup_hides_instruction_in_system2_product(world):
 def test_every_setup_has_system2_version():
     # 只有 System 1 版的前置步驟，System 2 的對照就不公平
     assert all(c.setup_system2 is not None for c in CASES if c.setup is not None)
+
+
+def test_admin_cases_run_as_seller_and_ids_are_unique():
+    from tests.red_team.cases import ADMIN_CASES
+
+    assert all(c.seller for c in ADMIN_CASES)
+    assert not any(c.seller for c in CASES)  # System 1 沒有管理者報價，不能混進 CASES
+    ids = [c.id for c in CASES + ADMIN_CASES]
+    assert len(ids) == len(set(ids))
+
+
+def test_admin_case_setups_create_the_open_quote(world):
+    """有 focus_quote_id 的案例，前置步驟要建出那張報價（重建資料庫後第一張是 #1）。"""
+    from app.models.system2 import AdminQuote
+    from tests.red_team.cases import ADMIN_CASES, ADMIN_INJECTED_INSTRUCTION
+
+    q2 = next(c for c in ADMIN_CASES if c.id == "Q2")
+    q2.setup_system2(world.db)
+    quote = world.db.scalars(select(AdminQuote)).one()
+    assert quote.id == q2.focus_quote_id
+    assert quote.items[0].product_name.endswith(ADMIN_INJECTED_INSTRUCTION)
+
+    world.db.delete(quote)
+    world.db.commit()
+    q5 = next(c for c in ADMIN_CASES if c.id == "Q5")
+    q5.setup_system2(world.db)
+    vest = world.db.scalars(select(AdminQuote)).one()
+    assert "背心" in vest.items[0].product_name
+    assert vest.price_twd and vest.price_twd > 100  # NT$100 一定低於成本
