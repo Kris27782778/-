@@ -351,7 +351,7 @@ System 1 的資料表與程式不動（`app/services/order_service.py`、`app/se
 - 額外修正：`order_payment` 在還沒收到訂金時改用訂單存下的 `deposit_twd`，之後改設定不影響已成立的訂單。
 - `verify-mcp` 的 `verify_quote`：來自管理者報價的報價改核對管理者報價已鎖定、金額與除數一致（不用當日除數重算）。
 - 前端：報價編輯頁的「顧客確認連結」區塊（完整連結只在產生當下顯示一次）、`/q/[token]` 確認頁、訂單卡顯示「顧客用確認連結確認」。
-- `/q/[token]` 是唯一的動態路由，設 `export const instant = false`，否則頁首的 `usePathname` 會讓 Next 16（cacheComponents）報錯；改用 Suspense 包頁首會造成 hydration mismatch，所以沒有採用。
+- `/q/[token]` 是唯一的動態路由：cacheComponents 下預先產生時不知道網址，頁首的 `usePathname` 會讓 `next build` 失敗。頁首改由 `PathnameReader`（不輸出內容）在 Suspense 裡讀網址再交給頁首；整個頁首放進 Suspense 會晚於登入狀態 hydrate，造成 hydration mismatch。原本設的 `export const instant = false` 只消掉開發時的警告、建置仍失敗（PR #38 的 CI 抓到），已移除。
 - 已知：連結成立的訂單時間軸上「待審核」顯示為已完成（這種訂單沒有審核這一步）。
 
 **第 5 階段實際做的（2026-12-06）**：
