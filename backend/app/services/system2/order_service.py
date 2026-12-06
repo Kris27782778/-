@@ -28,6 +28,7 @@ from app.models.system2 import (
     OrderItem,
     OrderStatusHistory,
     PaymentProof,
+    PricingSettings,
     ProductVariant,
     Quote,
     QuoteItem,
@@ -212,9 +213,12 @@ def deposit_received(order: Order) -> int:
     return sum(p.amount_twd for p in order.payments if p.kind == PaymentKind.DEPOSIT)
 
 
-def order_payment(db: Session, order: Order) -> Payment:
-    """這筆訂單目前的付款明細。已收訂金（可能多付）以實收為準，多付從尾款扣。"""
-    settings = pricing_service.get_pricing_settings(db)
+def order_payment(db: Session, order: Order, settings: PricingSettings | None = None) -> Payment:
+    """這筆訂單目前的付款明細。已收訂金（可能多付）以實收為準，多付從尾款扣。
+
+    一次算很多筆時（後台總覽）先讀好 settings 傳進來，不用每筆都查一次。
+    """
+    settings = settings or pricing_service.get_pricing_settings(db)
     received = deposit_received(order) or None
     return pricing_service.calculate_payment(
         order.price_twd,

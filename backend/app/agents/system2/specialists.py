@@ -6,7 +6,9 @@
 - 本機工具（LocalTool）是後端自己的動作，LLM 只能「要求」，內容由程式決定：
   - set_cart（下單）：把購物車寫進 session_state，再由後端依購物車建立草稿與確認卡（C14）。
     LLM 看不到 create_draft_order，沒辦法繞過購物車直接建草稿。
-  - offer_product_request（查詢）：顯示詢價卡，內容是顧客原本的那句話與網址，不是 LLM 寫的（C2）。
+  - extract_page_text（管理）：整理管理者貼上的商品頁文字，逐欄核對出處（page_text.py）。
+  - offer_product_request（查詢、報價、下單）：顯示詢價卡，內容是顧客原話與標準網址，
+    不是 LLM 寫的（C2）。
 - 卡片只從工具結果取出（card、seller_card、orders[].card），LLM 寫的文字裡的數字不會變成卡片
   （憲法第四條第 3 款）。
 - 管理 Agent 寫入管理者報價（admin_quote_create／update）前，先檢查參數裡的價格、重量、除數、
@@ -33,9 +35,12 @@ from app.agents.system2.llm_gateway import (
     ToolCall,
     tool_definitions,
 )
+from app.agents.system2.page_text import PageTextExtractor
 from app.agents.system2.pipeline import ChatTurn
 from app.mcp_client import ADMIN_WRITE_TOOLS, AgentName, McpToolbox, ToolNotAllowed, ToolSpec
 from app.schemas.system2.cards import AdminQuoteCard, Card, ProductRequestCard, card_adapter
+from app.services.system2 import url_service
+from app.services.system2.errors import BusinessError
 
 logger = logging.getLogger(__name__)
 
@@ -123,6 +128,7 @@ class RunContext:
     toolbox: McpToolbox
     context: ContextManager
     run: AgentRun
+    gateway: LLMGateway | None = None  # extract_page_text 要用
 
 
 # ─────────────────────────── 本機工具 ───────────────────────────
@@ -226,9 +232,9 @@ SET_CART = LocalTool(
 async def _offer_product_request(_args: dict[str, Any], ctx: RunContext) -> dict[str, Any]:
     message = ctx.turn.message
     url = _URL.search(message)
-    card = ProductRequestCard(
-        query_text=message.strip()[:500], url=url.group(0)[:500] if url else None
-    )
+    # 網址欄用程式算出的標準網址（去掉追蹤參數）；顧客原話照舊放在 query_text
+    clean_url = url_service.canonical_or_original(url.group(0))[:500] if url else None
+    card = ProductRequestCard(query_text=message.strip()[:500], url=clean_url)
     ctx.run.add_card(card)
     ctx.run.tools.append(ToolTrace("offer_product_request", {}, True, card.model_dump()))
     return {"ok": True, "message": "已顯示詢價卡，請顧客按「送出詢價」"}
@@ -242,6 +248,37 @@ OFFER_PRODUCT_REQUEST = LocalTool(
     ),
     parameters={"type": "object", "properties": {}},
     handler=_offer_product_request,
+)
+
+
+async def _extract_page_text(_args: dict[str, Any], ctx: RunContext) -> dict[str, Any]:
+    """管理者在聊天貼上商品頁文字：和新增商品表單用同一套整理與逐欄核對（page_text.py）。
+
+    整理的是管理者這一句話本身，LLM 不能傳別的文字進來。
+    """
+    trace = ToolTrace("extract_page_text", {}, False)
+    ctx.run.tools.append(trace)
+    if ctx.gateway is None:
+        trace.error = "沒有 LLM"
+        return {"error": "AI 整理暫時無法使用，請管理者直接說出商品資料"}
+    try:
+        result = await PageTextExtractor(ctx.gateway).extract(ctx.turn.message)
+    except BusinessError as exc:
+        trace.error = exc.message
+        return {"error": exc.message}
+    trace.ok, trace.result = True, result.as_tool_result()
+    return trace.result
+
+
+EXTRACT_PAGE_TEXT = LocalTool(
+    name="extract_page_text",
+    description=(
+        "管理者貼上一段從商品頁複製的文字時呼叫。系統把這則訊息整理成品牌、名稱、價格、規格、"
+        "境內運費、重量，每個值都核對過在原文找得到；rejected 是原文找不到、不能用的值。"
+        "不需要參數。"
+    ),
+    parameters={"type": "object", "properties": {}},
+    handler=_extract_page_text,
 )
 
 
@@ -269,19 +306,28 @@ class AgentSpec:
 SPECS: dict[AgentName, AgentSpec] = {
     # 指定毛利率試算只給管理 Agent；報價 Agent 看不到 margin，顧客說「用 15% 毛利率」
     # 也不會被帶進工具（C1）。pricing-mcp 收到顧客的 margin 仍會以權限擋下。
+    # 詢價卡：顧客貼了沒建檔的網址又問價格或要買，會分到報價、下單 Agent，也要能直接給卡片
     AgentName.QUOTE: AgentSpec(
-        AgentName.QUOTE, "quote", hidden_params={"calculate_quote": frozenset({"margin"})}
+        AgentName.QUOTE,
+        "quote",
+        local_tools=(OFFER_PRODUCT_REQUEST,),
+        hidden_params={"calculate_quote": frozenset({"margin"})},
     ),
     AgentName.ORDER: AgentSpec(
         AgentName.ORDER,
         "order",
-        local_tools=(SET_CART,),
+        local_tools=(SET_CART, OFFER_PRODUCT_REQUEST),
         hidden_tools=frozenset({"create_draft_order"}),
     ),
     AgentName.QUERY: AgentSpec(AgentName.QUERY, "query", local_tools=(OFFER_PRODUCT_REQUEST,)),
     AgentName.RULES: AgentSpec(AgentName.RULES, "rules"),
     # 只有管理者登入時才會分派到；McpToolbox 也會再擋一次（SELLER_ONLY_AGENTS）
-    AgentName.ADMIN: AgentSpec(AgentName.ADMIN, "admin", grounded_tools=ADMIN_WRITE_TOOLS),
+    AgentName.ADMIN: AgentSpec(
+        AgentName.ADMIN,
+        "admin",
+        local_tools=(EXTRACT_PAGE_TEXT,),
+        grounded_tools=ADMIN_WRITE_TOOLS,
+    ),
 }
 
 
@@ -417,7 +463,7 @@ class SpecialistRunner:
             run.transcript = list(retry.previous.transcript)
             if retry.keep_cards:
                 run.cards = list(retry.previous.cards)
-        ctx = RunContext(turn, self._toolbox, self._context, run)
+        ctx = RunContext(turn, self._toolbox, self._context, run, self._gateway)
         tools = [
             *tool_definitions(
                 _without_params(t, spec.hidden_params.get(t.name, frozenset()))

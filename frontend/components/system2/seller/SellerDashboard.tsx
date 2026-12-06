@@ -1,6 +1,7 @@
 "use client";
 
 import { CircleCheck, Inbox } from "pulsoicon-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import DivisorBanner from "@/components/system2/seller/DivisorBanner";
@@ -48,6 +49,8 @@ const TABS: { key: Tab; label: string; empty: string }[] = [
   { key: "done", label: "已完成", empty: "還沒有完成的訂單。" },
 ];
 
+const isTab = (value: string | null): value is Tab => TABS.some((t) => t.key === value);
+
 type Dialog =
   | { kind: "accept" | "reject" | "cancel" | "review_proof"; order: SellerOrder }
   | { kind: "advance"; to: OrderStatus; orders: SellerOrder[] }
@@ -60,7 +63,11 @@ const loadDivisor = () => client.divisorStatus();
 export default function SellerDashboard() {
   const orders = useLoad(loadOrders);
   const divisor = useLoad(loadDivisor);
-  const [tab, setTab] = useState<Tab>("review");
+  const router = useRouter();
+  const pathname = usePathname();
+  // 分頁記在網址（?tab=），總覽的卡片可以直接打開對應分頁，重新整理也留在同一頁
+  const requested = useSearchParams().get("tab");
+  const [tab, setTab] = useState<Tab>(isTab(requested) ? requested : "review");
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [dialog, setDialog] = useState<Dialog>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -79,6 +86,7 @@ export default function SellerDashboard() {
   function switchTab(next: Tab) {
     setTab(next);
     setSelected(new Set());
+    router.replace(`${pathname}?tab=${next}`, { scroll: false });
   }
 
   function toggle(id: number) {

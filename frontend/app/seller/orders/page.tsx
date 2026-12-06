@@ -1,6 +1,8 @@
+import { Suspense } from "react";
+
 import OrderTable from "@/components/seller/OrderTable";
 import SellerDashboard from "@/components/system2/seller/SellerDashboard";
-import { BySystem, RequireRole } from "@/components/system/Guards";
+import { BySystem, Loading, RequireRole } from "@/components/system/Guards";
 
 export default function SellerOrdersPage() {
   return (
@@ -13,7 +15,10 @@ export default function SellerOrdersPage() {
       }
       system2={
         <RequireRole role="seller">
-          <SellerDashboard />
+          {/* SellerDashboard 讀網址的 ?tab=（總覽的卡片會帶），需要放在 Suspense 裡 */}
+          <Suspense fallback={<Loading />}>
+            <SellerDashboard />
+          </Suspense>
         </RequireRole>
       }
     />

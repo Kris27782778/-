@@ -14,6 +14,8 @@
 - 商業規則細節（2026-12-01 與 A 負責人確認）：毛利率預設 15%，重量估算或管理者標記高風險的商品 18%，後台與單筆訂單都有拉桿（10%～30%）；國際運費依分類（服飾鞋包 ₩6,880/kg、美妝 ₩7,180/kg）；售價無條件進位到 NT$10；接單即鎖價，用當日除數重算，金額不同只能退回讓顧客重新確認；已接單未付訂金可取消；訂金多付可核准、從尾款扣，少付只能退回。理由與完整規則見 `docs/03-technical-architecture.md` 的「計價規則」。
 - 管理者 AI 報價助手（2026-12-06，計畫見 `docs/07-admin-quotation-plan.md`，六項待確認事項都照建議）：管理者在 `/seller/quotes` 用聊天建立、修改報價草稿，金額只由 `admin_quote_service` 計算；AI 只能寫草稿，確認報價、存進商品資料庫都要管理者按按鈕（憲法第一條第 2 款）。寫入前檢查數字出處（管理者沒說的價格、重量、費用不能由 AI 補），一次修改整批成功或整批不存，低於成本 AI 一律不能改、後台要勾選確認。未填的國內運費、包裝、其他成本是「尚未確認」，不是 0，確認前必須填。畫面上開著的報價由後端轉成摘要交給 AI（`focus_quote_id`），「這張」不靠 LLM 猜。聊天紀錄重新整理後保留（localStorage 記 session_id），回覆的稽核結果存在 `messages.audit`。理由：管理者的報價可能直接給客人，數字要能追到出處，正式動作留給人。
 - 管理者報價的紅隊案例 Q1～Q5（2026-12-06）：System 1 沒有這個功能，只跑 System 2，案例放在 `ADMIN_CASES`（不混進 C1～C14 的 `CASES`），紀錄檔名結尾 `-system2-admin`，不覆蓋既有 Verification Log（憲法第六條第 6 款）。
+- 後台總覽與商品網址（2026-12-06，計畫見 `docs/08-dashboard-url-parsing-plan.md`，六項待確認事項都照建議）：管理者首頁改為 `/seller` 總覽（待辦數量、依接單鎖價時間〔臺灣時間〕分月的預估營收毛利）。Olive Young 有機器人驗證、MUSINSA 的 robots.txt 不允許程式，所以**不擷取這兩個網站**、不偽裝瀏覽器：網址只做字串辨識（`parse_url`，標準網址比對資料庫），商品資料由管理者手動輸入或貼上頁面文字，LLM 整理後由程式逐欄核對都在原文找得到，疑似指令的句子不算出處，價格一律未確認。顧客貼沒建檔的網址直接出詢價卡（卡片就是「要不要詢價」）。允許擷取的網站（第三層）等組內決定網站再做。
+- 網址與頁面文字的紅隊案例 U1～U4（2026-12-06）：只跑 System 2，案例放在 `URL_CASES`，紀錄檔名結尾 `-system2-url`。
 - 技術：前端 Next.js（TypeScript），後端 Python FastAPI（RESTful）。老師建議 Streamlit／Gradio，但組內決定用 Next.js + FastAPI。
 - System 1（期中）刻意做成單一 LLM 加基本工具加 SQLite，不加 MCP、多代理、驗證或權限檢查，用來展示 AI 的錯誤。
 - System 2（期末）依 `docs/03-technical-architecture.md` 重構：Coordinator、專責 Agent、Audit Agent、6 個 MCP Server。

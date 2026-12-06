@@ -3,8 +3,17 @@
 import { CircleAlert, LoaderCircle, Plus, Trash2, X } from "pulsoicon-react";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { PastePageText, RecognizeUrlButton } from "@/components/system2/products/ProductImport";
 import { INPUT } from "@/components/system2/seller/SellerDialogs";
-import type { ProductCreate, ShippingClass, VariantCreate, WeightEstimate } from "@/lib/system2-domain";
+import { formatKrw } from "@/lib/format";
+import type {
+  ParsedPageText,
+  ParsedProductUrl,
+  ProductCreate,
+  ShippingClass,
+  VariantCreate,
+  WeightEstimate,
+} from "@/lib/system2-domain";
 import type { WeightType } from "@/lib/system2-types";
 
 export const SHIPPING_LABEL: Record<ShippingClass, string> = {
@@ -34,6 +43,7 @@ type VariantDraft = {
   weightSource: string;
   estimateId: string;
   verified: boolean;
+  fromText: boolean; // 由貼上文字整理帶入、還沒改過：欄位旁提醒管理者確認
 };
 
 let draftKey = 0;
@@ -47,7 +57,10 @@ const emptyVariant = (): VariantDraft => ({
   weightSource: "",
   estimateId: "",
   verified: false,
+  fromText: false,
 });
+
+const FROM_TEXT = "由貼上文字整理，請確認";
 
 export type ProductPrefill = { name?: string; source_url?: string; note?: string };
 
@@ -83,6 +96,7 @@ export default function ProductForm({
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [listed, setListed] = useState(true);
   const [variants, setVariants] = useState<VariantDraft[]>(() => [emptyVariant()]);
+  const [fromText, setFromText] = useState<{ brand: boolean; name: boolean }>({ brand: false, name: false });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -104,7 +118,60 @@ export default function ProductForm({
     variantProblems.every((p) => p === null);
 
   function updateVariant(key: number, patch: Partial<VariantDraft>) {
-    setVariants((prev) => prev.map((v) => (v.key === key ? { ...v, ...patch } : v)));
+    // 管理者改了規格名稱或價格，就不再標示「由貼上文字整理」
+    const edited = "spec" in patch || "price" in patch ? { fromText: false } : {};
+    setVariants((prev) => prev.map((v) => (v.key === key ? { ...v, ...patch, ...edited } : v)));
+  }
+
+  function applyUrl(parsed: ParsedProductUrl) {
+    if (parsed.product) return; // 已建檔：只提醒，不改表單
+    setSourceUrl(parsed.canonical_url);
+    if (PLATFORMS.includes(parsed.platform)) setPlatform(parsed.platform);
+  }
+
+  // 後端已經核對過每個值都在原文找得到；這裡只決定填進哪個欄位，回傳帶入了哪些
+  function applyText(parsed: ParsedPageText): string[] {
+    const applied: string[] = [];
+    if (parsed.brand) {
+      setBrand(parsed.brand);
+      applied.push("品牌");
+    }
+    if (parsed.name) {
+      setName(parsed.name);
+      applied.push("商品名稱");
+    }
+    setFromText({ brand: Boolean(parsed.brand), name: Boolean(parsed.name) });
+
+    // 韓國境內運費：商品資料沒有這個欄位，寫進備註跟著商品存，報價時參考
+    if (parsed.domestic_shipping_krw !== null) {
+      const fee = parsed.domestic_shipping_krw === 0 ? "免運" : formatKrw(parsed.domestic_shipping_krw);
+      const line = `韓國境內運費 ${fee}（貼上頁面文字整理）`;
+      setNote((prev) => (prev.includes(line) ? prev : [prev.trim(), line].filter(Boolean).join("\n")));
+      applied.push("境內運費（寫在備註）");
+    }
+
+    const blank = variants.every((v) => !v.spec.trim() && !v.price);
+    if (!blank) {
+      if (parsed.variants.length || parsed.price_krw !== null) applied.push("（規格已有資料，沒有覆蓋）");
+      return applied;
+    }
+    if (!parsed.variants.length && parsed.price_krw === null && parsed.weight_g === null) return applied;
+    const weight: Partial<VariantDraft> =
+      parsed.weight_g !== null
+        ? { weightMode: "manual", weight: String(parsed.weight_g), weightType: "official", weightSource: "貼上的商品頁文字" }
+        : {};
+    // 規格有自己的價格就用它，否則用商品的價格
+    const rows = parsed.variants.length ? parsed.variants : [{ spec: "", price_krw: null }];
+    setVariants(
+      rows.map((row) => {
+        const price = row.price_krw ?? parsed.price_krw;
+        return { ...emptyVariant(), spec: row.spec, price: price !== null ? String(price) : "", ...weight, fromText: true };
+      }),
+    );
+    if (parsed.variants.length) applied.push(`${parsed.variants.length} 個規格`);
+    if (parsed.price_krw !== null) applied.push(`價格 ${formatKrw(parsed.price_krw)}`);
+    if (parsed.weight_g !== null) applied.push(`重量 ${parsed.weight_g} g`);
+    return applied;
   }
 
   async function submit(e: React.FormEvent) {
@@ -144,13 +211,15 @@ export default function ProductForm({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-5 text-sm">
+      <PastePageText onExtracted={applyText} />
+
       <fieldset className="grid gap-3 sm:grid-cols-2">
         <legend className="mb-2 font-serif text-base font-bold">商品資料</legend>
-        <Field label="品牌" htmlFor={`${id}-brand`}>
-          <input id={`${id}-brand`} value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="例如 rom&nd" className={INPUT} />
+        <Field label="品牌" htmlFor={`${id}-brand`} hint={fromText.brand ? FROM_TEXT : undefined}>
+          <input id={`${id}-brand`} value={brand} onChange={(e) => { setBrand(e.target.value); setFromText((p) => ({ ...p, brand: false })); }} placeholder="例如 rom&nd" className={INPUT} />
         </Field>
-        <Field label="商品名稱" htmlFor={`${id}-name`}>
-          <input id={`${id}-name`} value={name} onChange={(e) => setName(e.target.value)} className={INPUT} />
+        <Field label="商品名稱" htmlFor={`${id}-name`} hint={fromText.name ? FROM_TEXT : undefined}>
+          <input id={`${id}-name`} value={name} onChange={(e) => { setName(e.target.value); setFromText((p) => ({ ...p, name: false })); }} className={INPUT} />
         </Field>
         <Field label="平台" htmlFor={`${id}-platform`}>
           <div className="flex gap-2">
@@ -178,6 +247,7 @@ export default function ProductForm({
         </Field>
         <Field label="官網來源網址（必填）" htmlFor={`${id}-url`}>
           <input id={`${id}-url`} type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://" className={INPUT} />
+          <RecognizeUrlButton url={sourceUrl} onRecognized={applyUrl} />
         </Field>
         <Field label="備註（選填）" htmlFor={`${id}-note`} wide>
           <textarea id={`${id}-note`} rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="例如：頁面顯示的最低價要套用優惠券" className={`${INPUT} resize-y py-2.5`} />
@@ -216,10 +286,10 @@ export default function ProductForm({
               )}
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="規格名稱" htmlFor={`${id}-spec-${v.key}`}>
+              <Field label="規格名稱" htmlFor={`${id}-spec-${v.key}`} hint={v.fromText ? FROM_TEXT : undefined}>
                 <input id={`${id}-spec-${v.key}`} value={v.spec} onChange={(e) => updateVariant(v.key, { spec: e.target.value })} placeholder="例如 05 Jujube、Black / FREE" className={INPUT} />
               </Field>
-              <Field label="韓幣價格（₩）" htmlFor={`${id}-price-${v.key}`}>
+              <Field label="韓幣價格（₩）" htmlFor={`${id}-price-${v.key}`} hint={v.fromText && v.price ? FROM_TEXT : undefined}>
                 <input id={`${id}-price-${v.key}`} inputMode="numeric" value={v.price} onChange={(e) => updateVariant(v.key, { price: e.target.value.trim() })} className={`${INPUT} tabular-nums`} />
               </Field>
             </div>
@@ -319,11 +389,13 @@ function Field({
   label,
   htmlFor,
   wide = false,
+  hint,
   children,
 }: {
   label: string;
   htmlFor: string;
   wide?: boolean;
+  hint?: string; // 例如「由貼上文字整理，請確認」
   children: React.ReactNode;
 }) {
   return (
@@ -332,6 +404,7 @@ function Field({
         {label}
       </label>
       {children}
+      {hint && <p className="text-xs text-warning">{hint}</p>}
     </div>
   );
 }

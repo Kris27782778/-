@@ -45,7 +45,7 @@ export default function ProductRequests() {
       <PageHeader
         title="詢價請求"
         description="顧客想買、但資料庫還沒有的商品。按「建檔」新增商品後，這筆詢價就完成，顧客會收到通知。"
-        uses={["productRequests", "fulfillProductRequest", "rejectProductRequest", "weightEstimates"]}
+        uses={["productRequests", "fulfillProductRequest", "parseProductUrl", "parseProductText", "rejectProductRequest", "weightEstimates"]}
       />
 
       <div role="tablist" aria-label="詢價分類" className="flex gap-1">

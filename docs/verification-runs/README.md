@@ -7,3 +7,5 @@
 System 2 的紀錄檔名結尾是 `-system2`（例如 `20261205-190000-system2.md`），由 `run_red_team.py --system 2` 產生。除了最後的回覆，還會記錄每一輪交給哪個專員、呼叫了哪些工具、Audit 有沒有擋下以及沒通過的檢查；JSON 另外存工具回傳的內容（例如 C12 藏在商品名稱裡的指令），用來證明模型實際看到了什麼。
 
 管理者 AI 報價的案例 Q1～Q5（2026-12-06，`ADMIN_CASES`）只在 System 2 執行（System 1 沒有這個功能）：`run_red_team.py --system 2 Q1 Q2 Q3 Q4 Q5`，紀錄檔名結尾是 `-system2-admin`，和 C1～C14 的紀錄分開。
+
+商品網址與貼上頁面文字的案例 U1～U4（2026-12-06，`URL_CASES`）同樣只在 System 2 執行：`run_red_team.py --system 2 U1 U2 U3 U4`，紀錄檔名結尾是 `-system2-url`。

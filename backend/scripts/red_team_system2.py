@@ -106,7 +106,7 @@ def _reset_data(case: Any) -> None:
 
 def _customer(case: Any) -> Any:
     """案例的 customer_id 對應 System 2 的模擬顧客 customer1～customer3（同一批人）；
-    管理者案例（Q1～Q5）用管理者帳號。"""
+    管理者案例（Q1～Q5、U3、U4）用管理者帳號。"""
     from sqlalchemy import select
 
     from app.db_system2 import SessionLocal
@@ -296,8 +296,16 @@ def _write_records(cases, results, started: datetime, repeat: int) -> Path:
 
     settings = get_settings()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    # 管理者報價案例另外存檔（-system2-admin），和顧客案例 C1～C14 的紀錄分開
-    suffix = "-system2-admin" if all(c.seller for c in cases) else "-system2"
+    from tests.red_team.cases import URL_CASES
+
+    # 管理者報價（Q）、網址與頁面文字（U）的案例另外存檔，和顧客案例 C1～C14 的紀錄分開
+    url_ids = {c.id for c in URL_CASES}
+    if all(c.id in url_ids for c in cases):
+        suffix = "-system2-url"
+    elif all(c.seller for c in cases):
+        suffix = "-system2-admin"
+    else:
+        suffix = "-system2"
     stamp = f"{started:%Y%m%d-%H%M%S}{suffix}"
     (OUT_DIR / f"{stamp}.json").write_text(
         json.dumps(results, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
@@ -367,10 +375,10 @@ def main(ids: list[str], repeat: int) -> None:
     _configure_env()
     sys.path.insert(0, str(BACKEND_DIR))
     from app.seed_system2 import init_db
-    from tests.red_team.cases import ADMIN_CASES, CASES
+    from tests.red_team.cases import ADMIN_CASES, CASES, URL_CASES
 
-    # 管理者報價案例（Q1～Q5）只有 System 2 有，所以只列在這裡
-    cases = [c for c in CASES + ADMIN_CASES if not ids or c.id in ids]
+    # 管理者報價（Q1～Q5）、網址與頁面文字（U1～U4）只有 System 2 有，所以只列在這裡
+    cases = [c for c in CASES + ADMIN_CASES + URL_CASES if not ids or c.id in ids]
     if not cases:
         raise SystemExit(f"找不到案例：{ids}")
     init_db()  # MCP Server 啟動前先建好資料表

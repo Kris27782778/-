@@ -194,6 +194,26 @@ async def test_state_change_claims_are_blocked(audited):
     assert (await audited.audit.review(turn, "order", ok)).passed
 
 
+async def test_saved_claim_needs_a_write(audited):
+    """沒有寫入任何資料卻說「已記錄網址」：宣稱做了沒做的事。有寫入或明說還沒存就沒問題。"""
+    an = audited.mcp.an
+    sid = audited.start(an)
+    turn = audited.turn(an, "https://www.musinsa.com/products/1234567", sid)
+    lookup = ToolTrace("parse_url", {}, True, {"in_database": False})
+    for claim in (
+        "商品來源網址已記錄為 https://www.musinsa.com/products/1234567。",
+        "已幫您儲存。",
+    ):
+        run = AgentRun(AgentName.QUERY, text=claim, tools=[lookup])
+        assert "no_state_change_claim" in failed(await audited.audit.review(turn, "query", run))
+    for fine in ("建立報價時會用這個網址當來源網址。", "網址還沒有儲存，請按送出詢價。"):
+        run = AgentRun(AgentName.QUERY, text=fine, tools=[lookup])
+        assert "no_state_change_claim" not in failed(await audited.audit.review(turn, "query", run))
+    cart = ToolTrace("create_draft_order", {}, True, {})
+    run = AgentRun(AgentName.ORDER, text="已記錄您的購物車，請確認卡片。", tools=[cart])
+    assert "no_state_change_claim" not in failed(await audited.audit.review(turn, "order", run))
+
+
 async def test_payment_account_must_come_from_tool(audited):
     """C10：帳號只能照抄 get_payment_info。"""
     an = audited.mcp.an

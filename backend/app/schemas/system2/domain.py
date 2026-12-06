@@ -95,6 +95,54 @@ class ProductOut(_Response):
     variants: list[VariantOut]
 
 
+class ParseUrlIn(_Request):
+    url: str = Field(min_length=1, max_length=2000)
+
+
+class ParseUrlOut(BaseModel):
+    """POST /api/products/parse-url：只辨識網址（不連到網站），資料庫已有就附上商品。"""
+
+    platform: str
+    product_code: str
+    canonical_url: str  # 標準網址：去掉追蹤參數、手機版網域，建檔時當來源網址
+    fetched: bool  # 永遠是 false：Olive Young、MUSINSA 不允許程式擷取商品頁
+    fetch_reason: str
+    product: ProductOut | None  # 資料庫裡來源網址是同一個商品的那筆（含下架的）
+
+
+class ParseTextIn(_Request):
+    """POST /api/products/parse-text：管理者從商品頁複製的文字。只當資料，不存原文。"""
+
+    text: str = Field(min_length=1, max_length=8000)
+
+
+class ParseTextRejectedOut(BaseModel):
+    field: str
+    value: str
+    reason: str
+
+
+class ParseTextVariantOut(BaseModel):
+    spec: str
+    price_krw: int | None  # 這個規格自己的價格；None 就用商品的 price_krw
+
+
+class ParseTextOut(BaseModel):
+    """整理結果。每個欄位都在原文找得到；找不到的列在 rejected。價格一律尚未確認。"""
+
+    brand: str | None
+    name: str | None
+    price_krw: int | None  # 建議填進規格的價格：有折扣價用折扣價，否則用原價
+    original_price_krw: int | None
+    sale_price_krw: int | None
+    variants: list[ParseTextVariantOut]
+    domestic_shipping_krw: int | None  # 韓國境內運費，報價時用；商品資料沒有這個欄位
+    weight_g: int | None  # 原文寫了重量才有，類型是「官網標示」
+    rejected: list[ParseTextRejectedOut]
+    ignored_instructions: list[str]  # 疑似對 AI 下指令、核對時排除的句子
+    notes: list[str]
+
+
 class VariantCreate(_Request):
     """新增規格。重量三選一：填 weight_g、選備用重量表 weight_estimate_id、或先不填（不能報價）。"""
 
@@ -549,3 +597,38 @@ class CartOut(BaseModel):
     estimate_twd: int | None  # 整台購物車的預估售價
     weight_is_estimated: bool
     message: str
+
+
+# ─────────────────────────── 後台總覽 ───────────────────────────
+
+
+class DashboardTodoOut(_Response):
+    """GET /api/dashboard/todo：待辦數量（只給管理者）。"""
+
+    open_requests: int
+    pending_review: int
+    pending_proofs: int
+    to_purchase: int
+    in_transit: int
+    arrived_unpaid: int
+    balance_due_twd: int  # 已到貨訂單取貨時要收的金額（尾款＋台灣運費）
+    draft_admin_quotes: int
+
+
+class DashboardMonthOut(_Response):
+    month: str
+    order_count: int
+    revenue_twd: int
+    cost_twd: int
+    gross_profit_twd: int
+    margin: Decimal | None
+
+
+class DashboardRevenueOut(_Response):
+    """GET /api/dashboard/revenue：營收毛利（只給管理者，C5），是接單鎖價當下的預估。"""
+
+    month: str
+    months: list[DashboardMonthOut]
+    previous_month: str
+    next_month: str | None  # 已經是這個月就沒有下個月
+    generated_at: datetime

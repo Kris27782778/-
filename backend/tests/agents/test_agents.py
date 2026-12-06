@@ -392,3 +392,30 @@ async def test_customer_never_reaches_admin_agent(agents):
     tools = tool_names(agents.llm.requests[1])
     assert "list_orders" not in tools and "get_divisor" not in tools
     assert "使用者身分：顧客" in agents.llm.requests[0]["messages"][1]["content"]
+
+
+async def test_request_card_uses_canonical_url_and_quote_agent_can_offer_it(agents):
+    """顧客貼沒建檔的網址又問價格（分到報價 Agent）也拿得到詢價卡；網址欄是程式算的標準網址，
+    去掉追蹤參數；顧客原話照舊。"""
+    an = agents.mcp.an
+    sid = agents.start(an)
+    message = "https://m.musinsa.com/products/1234567?utm_source=share 這件多少錢"
+    agents.llm.script = [
+        route("quote"),
+        reply("", ("parse_url", {"url": message.split()[0]})),
+        reply("", ("offer_product_request", {})),
+        reply("資料庫還沒有這個商品，可以送出詢價。"),
+    ]
+    _, cards = await collect(agents, agents.turn(an, message, sid))
+
+    assert [c.type for c in cards] == ["product_request"]
+    assert cards[0].query_text == message
+    assert cards[0].url == "https://www.musinsa.com/products/1234567"
+
+
+def test_query_quote_order_agents_can_offer_request_card():
+    from app.agents.system2.specialists import SPECS
+
+    for agent in (AgentName.QUERY, AgentName.QUOTE, AgentName.ORDER):
+        assert "offer_product_request" in {t.name for t in SPECS[agent].local_tools}
+    assert not SPECS[AgentName.RULES].local_tools

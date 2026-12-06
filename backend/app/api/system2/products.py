@@ -6,13 +6,18 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, File, Query, UploadFile, status
+from fastapi import APIRouter, File, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse
 
 from app.api.system2 import uploads
 from app.api.system2.deps import AppSettings, CurrentUser, DbSession, SellerUser
+from app.api.system2.middleware import RateLimited
 from app.models.system2 import Product, ProductVariant, WeightEstimate
 from app.schemas.system2.domain import (
+    ParseTextIn,
+    ParseTextOut,
+    ParseUrlIn,
+    ParseUrlOut,
     ProductCreate,
     ProductOut,
     ProductUpdate,
@@ -22,7 +27,7 @@ from app.schemas.system2.domain import (
     WeightEstimateOut,
 )
 from app.schemas.system2.enums import Role
-from app.services.system2 import product_service
+from app.services.system2 import product_service, url_service
 from app.services.system2.errors import NotFound
 from app.services.system2.product_service import VariantInput
 
@@ -59,6 +64,38 @@ def list_products(
 @router.post("/api/products", response_model=ProductOut, status_code=status.HTTP_201_CREATED)
 def create_product(body: ProductCreate, user: SellerUser, db: DbSession) -> Product:
     return product_service.create_product(db, user, **product_kwargs(body))
+
+
+@router.post("/api/products/parse-url", response_model=ParseUrlOut)
+def parse_url(body: ParseUrlIn, _user: SellerUser, db: DbSession) -> ParseUrlOut:
+    """辨識商品網址（新增商品表單的「辨識網址」）。只解析網址字串，不連到網站。"""
+    parsed = url_service.parse_product_url(body.url)
+    product = url_service.find_product(db, parsed, listed_only=False)
+    return ParseUrlOut(
+        platform=parsed.platform,
+        product_code=parsed.product_code,
+        canonical_url=parsed.canonical_url,
+        fetched=False,
+        fetch_reason=url_service.FETCH_NOT_ALLOWED,
+        product=ProductOut.model_validate(product) if product else None,
+    )
+
+
+@router.post("/api/products/parse-text", response_model=ParseTextOut)
+async def parse_text(
+    body: ParseTextIn, request: Request, user: SellerUser, settings: AppSettings
+) -> ParseTextOut:
+    """把管理者貼上的商品頁文字整理成表單欄位（docs/08 第 2.2 節）。
+
+    LLM 整理後由程式逐欄核對：每個值都要在原文找得到，否則丟掉並列出原因。原文不存。
+    """
+    wait = request.app.state.rate_limiter.hit(
+        f"parse-text:user:{user.id}", settings.chat_rate_limit_per_minute
+    )
+    if wait is not None:
+        raise RateLimited("整理太頻繁，請稍後再試", retry_after=wait)
+    result = await request.app.state.page_text_extractor.extract(body.text)
+    return ParseTextOut.model_validate(result.as_tool_result())
 
 
 @router.patch("/api/products/{product_id}", response_model=ProductOut)

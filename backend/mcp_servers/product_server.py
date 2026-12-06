@@ -13,7 +13,9 @@
 「能不能報價」的判斷沿用 pricing_service.load_quotable_variants（價格已確認、有重量），
 不另寫一套規則。每次都查資料庫，管理者新建檔的商品立刻查得到。
 
-網址解析 parse_url 是可選項目，尚未實作。
+- 顧客或管理者貼商品網址 → parse_url 只解析網址字串（不連到網站，Olive Young、MUSINSA 都不允許
+  程式擷取），認出資料庫已建檔的商品就回傳規格；沒有建檔就照實說拿不到商品頁的資料，
+  不讓 AI 自己猜網頁內容（C2）。規則在 url_service。
 
 啟動：python -m mcp_servers.product_server
 """
@@ -30,8 +32,8 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.models.system2 import Product, ProductVariant
-from app.schemas.system2.enums import WeightType
-from app.services.system2 import pricing_service, product_service
+from app.schemas.system2.enums import Role, WeightType
+from app.services.system2 import pricing_service, product_service, url_service
 from app.services.system2.errors import CannotQuote, NotFound
 from mcp_servers.common import DATA_NOT_INSTRUCTIONS, ToolDeps, default_deps, run, tool_scope
 
@@ -257,6 +259,46 @@ def build_server(deps: ToolDeps | None = None) -> MCPServer:
                 "message": f"這個商品沒有「{variant}」這個規格",
                 "candidates": [v.spec for v in variants],
             }
+
+    @server.tool()
+    def parse_url(
+        ctx: Context,
+        url: Annotated[
+            str,
+            Field(
+                min_length=1,
+                max_length=url_service.MAX_URL_LENGTH,
+                description="使用者貼的 Olive Young 或 MUSINSA 商品網址，原樣填入",
+            ),
+        ],
+    ) -> dict[str, Any]:
+        """辨識商品網址：平台、商品編號、標準網址，以及資料庫裡是不是已經有這個商品。
+
+        不會連到網站，所以拿不到網頁上的名稱、價格、重量（fetched 永遠是 false）。
+        in_database 為 true 時用 product 與 variants 回答或報價；為 false 時不可自己猜商品內容：
+        顧客端請顧客送出詢價，管理者端用 canonical_url 當來源網址，其餘資料請管理者提供。
+        """
+        with tool_scope(deps, ctx) as scope:
+            parsed = url_service.parse_product_url(url)
+            seller = Role(scope.actor.role) == Role.SELLER
+            product = url_service.find_product(scope.db, parsed, listed_only=not seller)
+            result: dict[str, Any] = {
+                "platform": parsed.platform,
+                "product_code": parsed.product_code,
+                "canonical_url": parsed.canonical_url,
+                "fetched": False,
+                "fetch_reason": url_service.FETCH_NOT_ALLOWED,
+                "in_database": product is not None,
+            }
+            if product is None:
+                return result
+            result["product"] = _product_out(product)
+            if seller:
+                result["product"]["listed"] = product.listed
+            result["variants"] = [
+                _variant_out(scope.db, v) for v in sorted(product.variants, key=lambda v: v.id)
+            ]
+            return result
 
     return server
 
