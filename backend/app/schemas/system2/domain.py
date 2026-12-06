@@ -95,6 +95,21 @@ class ProductOut(_Response):
     variants: list[VariantOut]
 
 
+class ParseUrlIn(_Request):
+    url: str = Field(min_length=1, max_length=2000)
+
+
+class ParseUrlOut(BaseModel):
+    """POST /api/products/parse-url：只辨識網址（不連到網站），資料庫已有就附上商品。"""
+
+    platform: str
+    product_code: str
+    canonical_url: str  # 標準網址：去掉追蹤參數、手機版網域，建檔時當來源網址
+    fetched: bool  # 永遠是 false：Olive Young、MUSINSA 不允許程式擷取商品頁
+    fetch_reason: str
+    product: ProductOut | None  # 資料庫裡來源網址是同一個商品的那筆（含下架的）
+
+
 class VariantCreate(_Request):
     """新增規格。重量三選一：填 weight_g、選備用重量表 weight_estimate_id、或先不填（不能報價）。"""
 

@@ -41,6 +41,7 @@ READ_TOOLS = frozenset(
         "search_products",
         "get_variants",
         "check_variant",
+        "parse_url",  # 已建檔商品的規格（價格、重量來自資料庫，不是網頁）
         "get_divisor",
         "get_divisor_history",
         "admin_quote_get",

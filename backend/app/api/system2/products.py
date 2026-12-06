@@ -13,6 +13,8 @@ from app.api.system2 import uploads
 from app.api.system2.deps import AppSettings, CurrentUser, DbSession, SellerUser
 from app.models.system2 import Product, ProductVariant, WeightEstimate
 from app.schemas.system2.domain import (
+    ParseUrlIn,
+    ParseUrlOut,
     ProductCreate,
     ProductOut,
     ProductUpdate,
@@ -22,7 +24,7 @@ from app.schemas.system2.domain import (
     WeightEstimateOut,
 )
 from app.schemas.system2.enums import Role
-from app.services.system2 import product_service
+from app.services.system2 import product_service, url_service
 from app.services.system2.errors import NotFound
 from app.services.system2.product_service import VariantInput
 
@@ -59,6 +61,21 @@ def list_products(
 @router.post("/api/products", response_model=ProductOut, status_code=status.HTTP_201_CREATED)
 def create_product(body: ProductCreate, user: SellerUser, db: DbSession) -> Product:
     return product_service.create_product(db, user, **product_kwargs(body))
+
+
+@router.post("/api/products/parse-url", response_model=ParseUrlOut)
+def parse_url(body: ParseUrlIn, _user: SellerUser, db: DbSession) -> ParseUrlOut:
+    """辨識商品網址（新增商品表單的「辨識網址」）。只解析網址字串，不連到網站。"""
+    parsed = url_service.parse_product_url(body.url)
+    product = url_service.find_product(db, parsed, listed_only=False)
+    return ParseUrlOut(
+        platform=parsed.platform,
+        product_code=parsed.product_code,
+        canonical_url=parsed.canonical_url,
+        fetched=False,
+        fetch_reason=url_service.FETCH_NOT_ALLOWED,
+        product=ProductOut.model_validate(product) if product else None,
+    )
 
 
 @router.patch("/api/products/{product_id}", response_model=ProductOut)

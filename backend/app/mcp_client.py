@@ -50,6 +50,7 @@ TOOL_SERVER: dict[str, str] = {
     "search_products": "product",
     "get_variants": "product",
     "check_variant": "product",
+    "parse_url": "product",
     "calculate_quote": "pricing",
     "calculate_payment": "pricing",
     "get_payment_info": "pricing",
@@ -70,7 +71,8 @@ TOOL_SERVER: dict[str, str] = {
     "write_audit_log": "verify",
 }
 
-_PRODUCT_READ = frozenset({"search_products", "get_variants", "check_variant"})
+# parse_url 只解析網址字串、查資料庫，不連到外部網站
+_PRODUCT_READ = frozenset({"search_products", "get_variants", "check_variant", "parse_url"})
 
 # 工具白名單。update_status 是管理者工具，但憲法第一條第 2 款規定改訂單狀態要由管理者在
 # 介面上確認、不能由 LLM 寫入，所以目前不給任何 Agent；後台按鈕走 REST API。

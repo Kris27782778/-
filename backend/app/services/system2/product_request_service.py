@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models.system2 import Product, ProductRequest
 from app.schemas.system2.enums import ProductRequestStatus, ShippingClass
-from app.services.system2 import notification_service, product_service
+from app.services.system2 import notification_service, product_service, url_service
 from app.services.system2.errors import InvalidTransition, NotFound, ValidationFailed
 from app.services.system2.permission_service import Action, Actor, require
 from app.services.system2.product_service import VariantInput
@@ -51,6 +51,8 @@ def submit_request(
     if len(query_text) > MAX_QUERY_LEN:
         raise ValidationFailed(f"商品描述不能超過 {MAX_QUERY_LEN} 字")
     clean_url = product_service.validate_source_url(url) if url and url.strip() else None
+    if clean_url:  # 支援的商品網址存標準網址，同一商品不同人詢價比對得出來
+        clean_url = url_service.canonical_or_original(clean_url)
     req = ProductRequest(
         user_id=actor.id,
         session_id=session_id,

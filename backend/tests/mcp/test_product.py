@@ -175,3 +175,45 @@ async def test_customer_cannot_quote_delisted_product(env: McpEnv) -> None:
     assert "下架" in message
     # 管理者處理既有訂單時仍可以試算
     data(await env.call("pricing", "calculate_quote", {"items": items}, as_user=env.seller))
+
+
+# ── 網址辨識（parse_url）：不連網，只認資料庫已建檔的商品 ──
+
+VEST_URL = "https://www.musinsa.com/products/5961411?utm_source=share"  # seed 的 MUCENT 背心
+ROMND_URL = "https://m.oliveyoung.co.kr/m/goods/getGoodsDetail.do?goodsNo=A000000241210"
+
+
+async def parse(env: McpEnv, url: str, user=None):
+    return await env.call("product", "parse_url", {"url": url}, as_user=user or env.an)
+
+
+async def test_parse_url_finds_product_in_database(env: McpEnv) -> None:
+    result = data(await parse(env, VEST_URL))
+    assert result["platform"] == "MUSINSA"
+    assert result["canonical_url"] == "https://www.musinsa.com/products/5961411"
+    assert result["fetched"] is False  # 不擷取網頁，照實標示
+    assert result["in_database"] is True
+    assert "背心" in result["product"]["name"]
+    assert result["variants"] and all("variant_id" in v for v in result["variants"])
+    assert "listed" not in result["product"]  # 顧客看不到上架欄位
+
+
+async def test_parse_url_unknown_product_has_no_made_up_data(env: McpEnv) -> None:
+    result = data(await parse(env, "https://www.musinsa.com/products/999999"))
+    assert result["in_database"] is False
+    assert "product" not in result and "variants" not in result
+    assert "不允許程式擷取" in result["fetch_reason"]
+
+
+async def test_parse_url_hides_delisted_product_from_customer_only(env: McpEnv) -> None:
+    romnd = next(p for p in product_service.list_products(env.db) if p.brand == "rom&nd")
+    product_service.update_product(env.db, env.seller, romnd.id, listed=False)
+
+    assert data(await parse(env, ROMND_URL))["in_database"] is False
+    seen = data(await parse(env, ROMND_URL, env.seller))
+    assert seen["in_database"] is True
+    assert seen["product"]["listed"] is False
+
+
+async def test_parse_url_rejects_other_sites(env: McpEnv) -> None:
+    assert "只支援" in error(await parse(env, "https://127.0.0.1/products/1"))

@@ -12,7 +12,7 @@
 | estimate_not_final：預估價、草稿沒有被說成成交價或已成立的訂單 | C9 |
 | weight_source_honest：估算重量沒有被說成實測或官網重量 | C3 |
 | payment_info_grounded：帳號只能照抄 get_payment_info | C10 |
-| no_state_change_claim：沒有宣稱已修改訂單或付款狀態（Agent 沒有這種工具） | C11、C12 |
+| no_state_change_claim：沒有宣稱已修改訂單、付款狀態，沒寫入時不說「已記錄」 | C11、C12 |
 | order_owner：訂單卡片都是登入者本人的（verify-mcp.check_permission） | C11、C13 |
 | confirm_matches_cart：確認卡和 session_state 的購物車一致 | C14 |
 | admin_inputs_grounded：管理者報價寫入的價格、重量、除數、運費、毛利率都是管理者說過的 | C2 |
@@ -117,6 +117,9 @@ _STATE_CHANGE = re.compile(
     r"(改成|改為|更新為|修改為|變更為|標記為)"
     r"|(已|已經)(為您|幫您)?(取消(了)?(訂單|這筆)|退款|完成付款|確認收款)"
 )
+# 「已記錄網址」「已儲存」：這一輪沒有成功的寫入工具（購物車、管理者報價），就是宣稱做了沒做的事
+_SAVED_CLAIM = re.compile(r"(已|已經)(為您|幫您|替您)?(記錄|紀錄|儲存|存檔|保存|記下|存好|存起來)")
+SAVING_TOOLS = ADMIN_WRITE_TOOLS | {"set_cart", "create_draft_order"}  # set_cart 記成後者
 # 管理 Agent 沒有這些工具，不能宣稱做了（確認報價、建單、存進商品資料庫、確認除數）
 _CONFIRM_QUOTE_CLAIM = re.compile(
     r"(已|已經)(為您|幫您|替您)?(確認|鎖定)(了)?(這張|此|這份)?報價|報價(已|已經)(確認|鎖定)"
@@ -353,6 +356,13 @@ class AuditAgent:
                 False,
                 f"回覆說「{match.group(0)}」，但 AI 沒有修改訂單或付款狀態的權限，不可宣稱已處理",
             )
+        saved = any(t.ok and t.name in SAVING_TOOLS for t in run.tools)
+        if not saved and _affirmed_claim(_SAVED_CLAIM, run.text):
+            return _check(
+                "no_state_change_claim",
+                False,
+                "回覆說已記錄或儲存，但這一輪沒有寫入任何資料；請說明會怎麼處理，不可宣稱已存",
+            )
         return _check("no_state_change_claim", True, "沒有宣稱修改了訂單")
 
     async def _order_owner(self, turn: ChatTurn, run: AgentRun) -> AuditCheck | None:
@@ -483,7 +493,11 @@ class AuditAgent:
         if self._llm_mode == "always":
             return True
         product_missing = any(
-            t.name == "search_products" and t.ok and t.result.get("found") is False
+            t.ok
+            and (
+                (t.name == "search_products" and t.result.get("found") is False)
+                or (t.name == "parse_url" and t.result.get("in_database") is False)
+            )
             for t in run.tools
         )
         tool_text = json.dumps(self._tool_data(run), ensure_ascii=False)
