@@ -14,8 +14,8 @@ import { useLoad } from "@/lib/use-load";
 
 type Filter = "active" | "done";
 
-// 已結束的訂單（取消、已付清）放到「已結束」，其他都是進行中。只是分頁顯示，不影響流程。
-const isDone = (o: CustomerOrder) => o.status === "cancelled" || o.payment_status === "paid";
+// 已結束的訂單（取消、已完成）放到「已結束」，其他都是進行中。只是分頁顯示，不影響流程。
+const isDone = (o: CustomerOrder) => o.status === "cancelled" || o.status === "completed";
 
 const loadOrders = () => client.myOrders();
 const loadPaymentInfo = () => client.paymentInfo();

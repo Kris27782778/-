@@ -4,37 +4,38 @@ import { Hourglass, MessageSquareWarning, Receipt } from "pulsoicon-react";
 
 import Badge from "@/components/ui/Badge";
 import { formatTwd } from "@/lib/format";
-import { paymentLabel, paymentTone, statusLabel, statusTone } from "@/lib/labels";
+import { logisticsLabel, logisticsTone, paymentTone, statusTone } from "@/lib/labels";
 import type { SellerOrder } from "@/lib/system2-domain";
-import type { OrderStatus } from "@/lib/system2-types";
+import type { LogisticsStatus } from "@/lib/system2-types";
 
 // 管理者在一筆訂單上能按的按鈕。全部由後端給的欄位推出來：
-// allowed_transitions（能改成哪些狀態）、has_pending_proof、can_record_balance。
+// allowed_transitions（能改成哪些訂單狀態）、allowed_logistics（物流能往後改成哪些）、
+// has_pending_proof、can_record_balance、can_complete。
 export type SellerAction =
   | { kind: "accept" }
   | { kind: "reject" }
   | { kind: "cancel" }
   | { kind: "review_proof" }
   | { kind: "record_balance" }
-  | { kind: "advance"; to: OrderStatus };
-
-const SHIPPING: OrderStatus[] = ["ordered", "kr_received", "awaiting_consolidation", "shipped_tw", "arrived"];
+  | { kind: "complete" }
+  | { kind: "advance"; to: LogisticsStatus };
 
 export function actionsOf(order: SellerOrder): SellerAction[] {
   const actions: SellerAction[] = [];
   const allowed = order.allowed_transitions;
   if (order.has_pending_proof) actions.push({ kind: "review_proof" });
-  if (allowed.includes("accepted")) actions.push({ kind: "accept" });
-  for (const to of allowed) if (SHIPPING.includes(to)) actions.push({ kind: "advance", to });
+  if (allowed.includes("confirmed")) actions.push({ kind: "accept" });
+  const next = advanceTarget(order);
+  if (next) actions.push({ kind: "advance", to: next });
   if (order.can_record_balance) actions.push({ kind: "record_balance" });
+  if (order.can_complete) actions.push({ kind: "complete" });
   if (allowed.includes("rejected")) actions.push({ kind: "reject" });
   if (allowed.includes("cancelled")) actions.push({ kind: "cancel" });
   return actions;
 }
 
-// 只能往下一步的物流狀態（可以多筆一起更新）
-export const advanceTarget = (order: SellerOrder): OrderStatus | null =>
-  order.allowed_transitions.find((s) => SHIPPING.includes(s)) ?? null;
+// 物流的下一步（可以多筆一起更新）；要跳過幾步用卡片上的「跳到…」
+export const advanceTarget = (order: SellerOrder): LogisticsStatus | null => order.allowed_logistics[0] ?? null;
 
 export function actionLabel(action: SellerAction, order?: SellerOrder) {
   switch (action.kind) {
@@ -47,9 +48,11 @@ export function actionLabel(action: SellerAction, order?: SellerOrder) {
     case "review_proof":
       return "核對匯款證明";
     case "record_balance":
-      return order ? `登記尾款 ${formatTwd(order.payment.cod_twd)}` : "登記尾款";
+      return order ? `登記尾款入帳 ${formatTwd(order.payment.cod_twd)}` : "登記尾款入帳";
+    case "complete":
+      return "標記完成";
     case "advance":
-      return `更新為「${statusLabel(action.to)}」`;
+      return `更新為「${logisticsLabel(action.to)}」`;
   }
 }
 
@@ -79,7 +82,10 @@ export default function SellerOrderCard({
   const isLocked = quote.status === "locked";
   const actions = actionsOf(order);
   const days = waitingDays(order.status_changed_at);
-  const finished = order.status === "cancelled" || order.payment_status === "paid";
+  const finished = order.status === "cancelled" || order.status === "completed";
+  // 可以一次跳過幾步：下一步以外的選項放在下拉選單
+  const jumps = order.allowed_logistics.slice(1);
+  const showLogistics = order.status === "confirmed" || order.status === "processing" || order.status === "completed";
 
   return (
     <article
@@ -104,8 +110,9 @@ export default function SellerOrderCard({
           <Badge tone={statusTone(order.status)} withIcon>
             {order.status_label}
           </Badge>
-          <Badge tone={paymentTone(order.payment_status)}>{paymentLabel(order.payment_status)}</Badge>
-          {order.has_pending_proof && <Badge tone="info">訂金待核對</Badge>}
+          <Badge tone={paymentTone(order.payment_status)}>{order.payment_label}</Badge>
+          {showLogistics && <Badge tone={logisticsTone(order.logistics_status)}>{order.logistics_label}</Badge>}
+          {order.source !== "website" && <Badge tone="neutral">{order.source === "line" ? "LINE" : "其他管道"}</Badge>}
         </span>
         {!finished && days > 0 && (
           <span
@@ -179,7 +186,27 @@ export default function SellerOrderCard({
       )}
 
       {actions.length > 0 && (
-        <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
+          {jumps.length > 0 && (
+            <label className="mr-auto flex items-center gap-2 text-sm text-muted-foreground">
+              跳到
+              <select
+                value=""
+                onChange={(e) => {
+                  if (e.target.value) onAction({ kind: "advance", to: e.target.value as LogisticsStatus });
+                }}
+                aria-label={`訂單 ${order.id} 的物流一次更新到`}
+                className="min-h-11 cursor-pointer rounded-md border border-border-strong bg-card px-2 text-sm text-foreground"
+              >
+                <option value="">選擇物流狀態…</option>
+                {jumps.map((s) => (
+                  <option key={s} value={s}>
+                    {logisticsLabel(s)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {actions.map((action) => (
             <button
               key={action.kind + ("to" in action ? action.to : "")}

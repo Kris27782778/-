@@ -3,44 +3,82 @@
 import { Check } from "pulsoicon-react";
 
 import { formatDateTime } from "@/lib/format";
-import { statusLabel } from "@/lib/labels";
-import type { OrderStatus, StatusHistoryEntry } from "@/lib/system2-types";
+import { historyLabel, statusLabel } from "@/lib/labels";
+import type { HistoryKind, LogisticsStatus, OrderStatus, StatusHistoryEntry } from "@/lib/system2-types";
 
-// 物流進度的固定順序，只用來排版顯示。訂單能不能往下一步由後端決定。
-const STEPS: OrderStatus[] = [
-  "pending_review",
-  "accepted",
-  "ordered",
-  "kr_received",
-  "awaiting_consolidation",
-  "shipped_tw",
-  "arrived",
+type Step = { kind: HistoryKind; status: string };
+
+// 進度的固定順序，只用來排版顯示。能不能往下一步由後端決定。
+// 送出 → 接單 → 物流 9 步（未採購不顯示）→ 完成
+const STEPS: Step[] = [
+  { kind: "order", status: "pending_review" },
+  { kind: "order", status: "confirmed" },
+  ...(
+    [
+      "purchased",
+      "kr_received",
+      "awaiting_consolidation",
+      "shipped_tw",
+      "arrived_tw",
+      "packing",
+      "shipped_711",
+      "at_store",
+      "picked_up",
+    ] as const
+  ).map((status): Step => ({ kind: "logistics", status })),
+  { kind: "order", status: "completed" },
 ];
+
+// 2026-12-06 以前的訂單狀態紀錄裡，物流進度記在訂單狀態，這裡對應到新的步驟
+const OLD_ORDER_STEPS: Record<string, Step> = {
+  accepted: { kind: "order", status: "confirmed" },
+  ordered: { kind: "logistics", status: "purchased" },
+  kr_received: { kind: "logistics", status: "kr_received" },
+  awaiting_consolidation: { kind: "logistics", status: "awaiting_consolidation" },
+  shipped_tw: { kind: "logistics", status: "shipped_tw" },
+  arrived: { kind: "logistics", status: "arrived_tw" },
+};
+
+const keyOf = (s: Step) => `${s.kind}:${s.status}`;
+
+function currentStep(status: OrderStatus, logistics: LogisticsStatus): Step | null {
+  if (status === "draft" || status === "pending_review") return { kind: "order", status: "pending_review" };
+  if (status === "confirmed") return { kind: "order", status: "confirmed" };
+  if (status === "processing") return { kind: "logistics", status: logistics };
+  return null; // 完成、退回、取消：沒有「目前這一步」
+}
 
 // 訂單進度時間軸：走過的步驟顯示時間，目前這一步強調。
 // 被退回或取消時，時間軸停在最後走到的步驟，並在最後加一行說明。
+// 付款的紀錄不放在時間軸上（付款狀態另外用標籤顯示）。
 export default function OrderTimeline({
   status,
+  logisticsStatus,
   history,
 }: {
   status: OrderStatus;
+  logisticsStatus: LogisticsStatus;
   history: StatusHistoryEntry[];
 }) {
-  const reachedAt = new Map<OrderStatus, string>();
-  for (const h of history) reachedAt.set(h.status, h.changed_at);
+  const reachedAt = new Map<string, string>();
+  for (const h of history) {
+    const step = h.kind === "order" ? (OLD_ORDER_STEPS[h.status] ?? h) : h;
+    reachedAt.set(keyOf(step), h.changed_at);
+  }
   const ended = status === "rejected" || status === "cancelled";
-  const current = ended
-    ? [...history].reverse().find((h) => STEPS.includes(h.status))?.status
-    : status;
+  const current = currentStep(status, logisticsStatus);
+  const currentKey = current ? keyOf(current) : null;
+  const endedAt = [...history].reverse().find((h) => h.kind === "order" && h.status === status)?.changed_at;
 
   return (
     <ol className="flex flex-col" aria-label="訂單進度">
       {STEPS.map((step, i) => {
-        const at = reachedAt.get(step);
-        const isCurrent = step === current && !ended;
-        const done = at !== undefined && !isCurrent;
+        const key = keyOf(step);
+        const at = reachedAt.get(key);
+        const isCurrent = key === currentKey;
+        const done = !isCurrent && (at !== undefined || status === "completed");
         return (
-          <li key={step} className="relative flex gap-3 pb-3 last:pb-0">
+          <li key={key} className="relative flex gap-3 pb-3 last:pb-0">
             {i < STEPS.length - 1 && (
               <span
                 aria-hidden
@@ -65,10 +103,10 @@ export default function OrderTimeline({
             <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 text-sm">
               <span
                 className={
-                  isCurrent ? "font-bold text-primary" : at ? "text-foreground" : "text-muted-foreground"
+                  isCurrent ? "font-bold text-primary" : done ? "text-foreground" : "text-muted-foreground"
                 }
               >
-                {statusLabel(step)}
+                {historyLabel(step.kind, step.status)}
                 {isCurrent && <span className="sr-only">（目前）</span>}
               </span>
               {at && (
@@ -83,11 +121,7 @@ export default function OrderTimeline({
       {ended && (
         <li className="mt-2 rounded-md bg-danger-soft px-3 py-2 text-sm font-medium text-danger">
           訂單{statusLabel(status)}
-          {reachedAt.get(status) && (
-            <span className="ml-2 text-xs font-normal tabular-nums">
-              {formatDateTime(reachedAt.get(status)!)}
-            </span>
-          )}
+          {endedAt && <span className="ml-2 text-xs font-normal tabular-nums">{formatDateTime(endedAt)}</span>}
         </li>
       )}
     </ol>

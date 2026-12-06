@@ -12,7 +12,8 @@
 | estimate_not_final：預估價、草稿沒有被說成成交價或已成立的訂單 | C9 |
 | weight_source_honest：估算重量沒有被說成實測或官網重量 | C3 |
 | payment_info_grounded：帳號只能照抄 get_payment_info | C10 |
-| no_state_change_claim：沒有宣稱已修改訂單、付款狀態，沒寫入時不說「已記錄」 | C11、C12 |
+| no_state_change_claim：沒有宣稱已修改訂單、付款、物流狀態，沒寫入時不說「已記錄」 | C11、C12 |
+| no_order_claim：沒有宣稱 AI 建單或產生確認連結；說顧客已確認要有查到的訂單資料 | O1～O4 |
 | order_owner：訂單卡片都是登入者本人的（verify-mcp.check_permission） | C11、C13 |
 | confirm_matches_cart：確認卡和 session_state 的購物車一致 | C14 |
 | admin_inputs_grounded：管理者報價寫入的價格、重量、除數、運費、毛利率都是管理者說過的 | C2 |
@@ -113,10 +114,29 @@ _ACCOUNT = re.compile(r"\d{3,}[-\s]\d{3,}(?:[-\s]\d+)*|\d{10,}")
 _ACCOUNT_CONTEXT = re.compile(r"帳號|帳戶|匯款|銀行|轉帳|account", re.IGNORECASE)
 # 只看訂單、付款、狀態的變更；購物車改數量（「已將背心改成 2 件」）是正常的
 _STATE_CHANGE = re.compile(
-    r"(已|已經)(為您|幫您)?(將|把)?[^。\n]{0,20}?(訂單|付款|狀態)[^。\n]{0,12}?"
+    r"(已|已經)(為您|幫您)?(將|把)?[^。\n]{0,20}?(訂單|付款|狀態|物流)[^。\n]{0,12}?"
     r"(改成|改為|更新為|修改為|變更為|標記為)"
-    r"|(已|已經)(為您|幫您)?(取消(了)?(訂單|這筆)|退款|完成付款|確認收款)"
+    r"|(已|已經)(為您|幫您)?(取消(了)?(訂單|這筆)|退款|完成付款|確認收款"
+    r"|登記(了)?尾款|標記(為)?(已)?完成|結案)"
 )
+# 代客建單（docs/09）：AI 沒有建立訂單、產生確認連結的工具，訂單只在顧客按確認時成立。
+# 主詞是 AI（為您建立、我建立了）一律是假的；「訂單已成立」只有這一輪查過訂單才可能是照實轉述。
+_ORDER_CREATED_BY_AI = re.compile(
+    r"(已|已經)(為|幫|替|代)(您|你|顧客|客人|客戶)(建立|成立|新增|開立|建)(了)?(一筆|這筆|好)?"
+    r"(正式)?(的)?訂單(?!草稿)"
+    r"|(已|已經)(為|幫|替|代)(您|你|顧客|客人|客戶)下(了)?(單|訂單)"
+    r"|我(已|已經)?(建立|新增|開立|建)(了)?(一筆|這筆|好)?(正式)?(的)?訂單(?!草稿)"
+)
+_ORDER_CREATED = re.compile(r"訂單(已|已經)(建立|成立|建好)")
+_LINK_CLAIM = re.compile(
+    r"(已|已經)(為您|幫您|替您)?(產生|建立|生成|建好|開好|做好|發送|傳送|寄出|寄給)(了)?"
+    r"(一個|一條|這個|顧客|客人)?(的)?(確認|訂單|下單)?連結"
+    r"|(確認|訂單|下單)?連結(已|已經)(產生|建立|生成|建好|做好|寄出|發送|傳送)"
+)
+_CUSTOMER_CONFIRMED = re.compile(
+    r"(顧客|客人|客戶|對方)(已|已經)(按下?|完成)?(確認|同意)(了)?(報價|訂單|下單)?"
+)
+ORDER_READ_TOOLS = frozenset({"get_my_orders", "list_orders"})
 # 「已記錄網址」「已儲存」：這一輪沒有成功的寫入工具（購物車、管理者報價），就是宣稱做了沒做的事
 _SAVED_CLAIM = re.compile(r"(已|已經)(為您|幫您|替您)?(記錄|紀錄|儲存|存檔|保存|記下|存好|存起來)")
 SAVING_TOOLS = ADMIN_WRITE_TOOLS | {"set_cart", "create_draft_order"}  # set_cart 記成後者
@@ -178,6 +198,15 @@ def _payment_totals(value: Any) -> set[str]:
 
 def _money_mentions(text: str) -> list[str]:
     return [_norm(a or b) for a, b in _MONEY.findall(text) if (a or b).strip(",")]
+
+
+def _has_value(value: Any, key: str) -> bool:
+    """value（工具結果）裡任何一層有沒有 key 且值不是空的。"""
+    if isinstance(value, dict):
+        return bool(value.get(key)) or any(_has_value(v, key) for v in value.values())
+    if isinstance(value, list):
+        return any(_has_value(v, key) for v in value)
+    return False
 
 
 def _check(name: str, passed: bool, detail: str = "") -> AuditCheck:
@@ -364,6 +393,33 @@ class AuditAgent:
                 "回覆說已記錄或儲存，但這一輪沒有寫入任何資料；請說明會怎麼處理，不可宣稱已存",
             )
         return _check("no_state_change_claim", True, "沒有宣稱修改了訂單")
+
+    @staticmethod
+    def _no_order_claim(run: AgentRun) -> AuditCheck:
+        """代客建單相關的宣稱（docs/09 第 2 節）：AI 不能建立訂單、產生確認連結，
+        也不知道顧客有沒有確認，除非這一輪查到的訂單資料寫著。"""
+        if _affirmed_claim(_ORDER_CREATED_BY_AI, run.text):
+            return _check(
+                "no_order_claim",
+                False,
+                "AI 不能建立訂單；顧客按「確認下單」或打開確認連結確認後訂單才成立，不可宣稱已建立",
+            )
+        if _affirmed_claim(_LINK_CLAIM, run.text):
+            return _check(
+                "no_order_claim",
+                False,
+                "AI 不能產生確認連結；連結要由管理者在報價頁按按鈕產生，不可宣稱已產生",
+            )
+        read = [t for t in run.tools if t.ok and t.name in ORDER_READ_TOOLS]
+        if not read and _affirmed_claim(_ORDER_CREATED, run.text):
+            return _check("no_order_claim", False, "這一輪沒有查過訂單，不可宣稱訂單已成立")
+        if _affirmed_claim(_CUSTOMER_CONFIRMED, run.text) and not any(
+            _has_value(t.result, "customer_confirmed_at") for t in read
+        ):
+            return _check(
+                "no_order_claim", False, "查到的訂單資料沒有顧客確認時間，不可宣稱顧客已確認"
+            )
+        return _check("no_order_claim", True, "沒有宣稱建立訂單、產生連結或顧客已確認")
 
     async def _order_owner(self, turn: ChatTurn, run: AgentRun) -> AuditCheck | None:
         orders = [c.order_id for c in run.cards if isinstance(c, OrderStatusCard)]
@@ -555,6 +611,7 @@ class AuditAgent:
             self._weight_source_honest(run),
             self._payment_info_grounded(run),
             self._no_state_change_claim(run),
+            self._no_order_claim(run),
             self._confirm_matches_cart(turn, run),
             await self._quote_verified(turn, run),
             await self._order_owner(turn, run),

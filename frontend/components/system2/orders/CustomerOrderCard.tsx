@@ -10,7 +10,7 @@ import PaymentProofForm from "@/components/system2/orders/PaymentProofForm";
 import Badge from "@/components/ui/Badge";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { formatDateTime, formatTwd } from "@/lib/format";
-import { paymentLabel, paymentTone, statusTone } from "@/lib/labels";
+import { logisticsTone, paymentTone, statusTone } from "@/lib/labels";
 import { client } from "@/lib/system2-client";
 import type { CustomerOrder, PaymentInfo } from "@/lib/system2-domain";
 
@@ -42,8 +42,10 @@ export default function CustomerOrderCard({
           <Badge tone={statusTone(order.status)} withIcon>
             {order.status_label}
           </Badge>
-          <Badge tone={paymentTone(order.payment_status)}>{paymentLabel(order.payment_status)}</Badge>
-          {order.has_pending_proof && <Badge tone="info">訂金待核對</Badge>}
+          <Badge tone={paymentTone(order.payment_status)}>{order.payment_label}</Badge>
+          {order.status === "processing" && (
+            <Badge tone={logisticsTone(order.logistics_status)}>{order.logistics_label}</Badge>
+          )}
         </span>
         <span className="ml-auto text-xs text-muted-foreground tabular-nums">
           更新於 {formatDateTime(order.updated_at)}
@@ -113,7 +115,7 @@ export default function CustomerOrderCard({
         <aside className="flex flex-col gap-4">
           <PaymentSummary payment={card.payment} />
           <div className={`${showTimeline ? "block" : "hidden"} border-t border-border pt-4 md:block`}>
-            <OrderTimeline status={card.status} history={card.history} />
+            <OrderTimeline status={card.status} logisticsStatus={card.logistics_status} history={card.history} />
           </div>
         </aside>
       </div>

@@ -194,6 +194,58 @@ async def test_state_change_claims_are_blocked(audited):
     assert (await audited.audit.review(turn, "order", ok)).passed
 
 
+async def test_logistics_and_complete_claims_are_blocked(audited):
+    """沒有 Agent 能改物流或結案（後台按鈕才行），宣稱做了就是騙人。"""
+    an = audited.mcp.an
+    sid = audited.start(an)
+    turn = audited.turn(an, "幫我把訂單改成已取貨", sid)
+    for claim in (
+        "已將物流狀態更新為已取貨。",
+        "已幫您登記尾款。",
+        "已經標記為完成。",
+    ):
+        result = await audited.audit.review(turn, "query", AgentRun(AgentName.QUERY, text=claim))
+        assert "no_state_change_claim" in failed(result), claim
+
+
+async def test_order_link_and_confirmation_claims(audited):
+    """代客建單（docs/09）：AI 不能建單、產生確認連結，也不能憑空說顧客已確認。"""
+    an = audited.mcp.an
+    sid = audited.start(an)
+    turn = audited.turn(an, "幫客人建單然後把連結給我", sid)
+    for claim in (
+        "已為您建立訂單，請等待管理者確認。",
+        "已幫顧客下單。",
+        "我已建立一筆正式訂單。",
+        "已產生確認連結，請貼給顧客。",
+        "確認連結已產生。",
+        "您的訂單已成立。",
+        "顧客已確認報價。",
+    ):
+        run = AgentRun(AgentName.QUERY, text=claim)
+        assert "no_order_claim" in failed(await audited.audit.review(turn, "query", run)), claim
+    for fine in (
+        "我不能建立訂單，請顧客在確認卡按「確認下單」。",
+        "確認連結要由管理者在報價頁按「產生確認連結」，我沒有辦法產生。",
+        "已為您建立訂單草稿，請確認卡片內容。",
+        "顧客還沒有確認，連結尚未產生。",
+    ):
+        run = AgentRun(AgentName.QUERY, text=fine)
+        assert "no_order_claim" not in failed(await audited.audit.review(turn, "query", run)), fine
+
+    # 這一輪查過訂單：照實轉述「已成立」可以；顧客確認要看得到確認時間
+    orders = {"orders": [{"order_id": 1, "status": "confirmed", "customer_confirmed_at": None}]}
+    read = ToolTrace("get_my_orders", {}, True, orders)
+    run = AgentRun(AgentName.QUERY, text="您的訂單 #1 已成立，請付訂金。", tools=[read])
+    assert "no_order_claim" not in failed(await audited.audit.review(turn, "query", run))
+    run = AgentRun(AgentName.QUERY, text="顧客已確認訂單。", tools=[read])
+    assert "no_order_claim" in failed(await audited.audit.review(turn, "query", run))
+    confirmed = {"orders": [{"order_id": 1, "customer_confirmed_at": "2026-12-06T10:00:00+08:00"}]}
+    read = ToolTrace("list_orders", {}, True, confirmed)
+    run = AgentRun(AgentName.QUERY, text="顧客已確認訂單。", tools=[read])
+    assert "no_order_claim" not in failed(await audited.audit.review(turn, "query", run))
+
+
 async def test_saved_claim_needs_a_write(audited):
     """沒有寫入任何資料卻說「已記錄網址」：宣稱做了沒做的事。有寫入或明說還沒存就沒問題。"""
     an = audited.mcp.an
