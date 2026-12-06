@@ -3,7 +3,7 @@
 // pulsoicon-react 用到 React hooks，必須在 client component 裡使用。
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
   Cherry,
   ClipboardList,
@@ -18,8 +18,9 @@ import {
   ShoppingBag,
   Store,
 } from "pulsoicon-react";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 
+import PathnameReader from "@/components/layout/PathnameReader";
 import { NotificationBell } from "@/components/system2/notifications/Notifications";
 import { useSession } from "@/components/system/SessionProvider";
 import type { SystemMode } from "@/components/system/SessionProvider";
@@ -56,7 +57,8 @@ const SYSTEM_TAG: Record<SystemMode, { text: string; className: string }> = {
 
 // 只負責顯示品牌、目前系統、登入者與導覽。依角色顯示連結只是方便，權限檢查在後端。
 export default function SiteHeader() {
-  const pathname = usePathname();
+  // 目前網址由 PathnameReader 在 Suspense 裡讀出來（原因見 PathnameReader.tsx）
+  const [pathname, setPathname] = useState("");
   const router = useRouter();
   const { system, user, logout } = useSession();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -78,6 +80,9 @@ export default function SiteHeader() {
 
   return (
     <header className="border-b border-border bg-card">
+      <Suspense fallback={null}>
+        <PathnameReader onChange={setPathname} />
+      </Suspense>
       <nav
         aria-label="主要導覽"
         className={`mx-auto flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 ${
