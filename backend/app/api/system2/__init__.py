@@ -11,6 +11,7 @@ from app.api.system2 import (
     admin_quotes,
     auth,
     chat,
+    dashboard,
     fx,
     middleware,
     notifications,
@@ -37,6 +38,7 @@ def register(app: FastAPI, settings: Settings) -> None:
         fx,
         notifications,
         admin_quotes,
+        dashboard,
     ):
         app.include_router(module.router)
 

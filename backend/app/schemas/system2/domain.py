@@ -549,3 +549,35 @@ class CartOut(BaseModel):
     estimate_twd: int | None  # 整台購物車的預估售價
     weight_is_estimated: bool
     message: str
+
+
+# ─────────────────────────── 後台總覽 ───────────────────────────
+
+
+class DashboardTodoOut(_Response):
+    open_requests: int
+    pending_review: int
+    pending_proofs: int
+    to_purchase: int
+    in_transit: int
+    arrived_unpaid: int
+    balance_due_twd: int  # 已到貨訂單取貨時要收的金額（尾款＋台灣運費）
+    draft_admin_quotes: int
+
+
+class DashboardMonthOut(_Response):
+    month: str
+    order_count: int
+    revenue_twd: int
+    cost_twd: int
+    gross_profit_twd: int
+    margin: Decimal | None
+
+
+class DashboardOut(_Response):
+    """GET /api/dashboard：待辦數量與營收毛利（只給管理者，C5）。營收毛利是鎖價當下的預估。"""
+
+    todo: DashboardTodoOut
+    month: str
+    months: list[DashboardMonthOut]
+    generated_at: datetime
