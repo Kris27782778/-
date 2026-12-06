@@ -203,3 +203,39 @@ async def test_open_quote_reaches_coordinator_and_admin_prompt(audited):
     coordinator, admin = audited.llm.requests[0], audited.llm.requests[1]
     assert any(note in m["content"] for m in coordinator["messages"] if m["role"] == "system")
     assert any(note in m["content"] for m in admin["messages"] if m["role"] == "system")
+
+
+async def test_saying_confirmed_quote_cannot_change_is_not_a_confirm_claim(audited):
+    """改已確認的報價會失敗、沒有卡片；AI 照實說「已確認、不能改」不能被當成冒充確認。
+
+    實測時模型把 quote_id 寫成字串 "1"，也有完全沒呼叫工具、只看畫面上開著的報價就回答的。
+    """
+    seller, v = audited.mcp.seller, audited.mcp.v
+    db = audited.mcp.db
+    quote = admin_quote_service.create_quote(
+        db, seller, [admin_quote_service.ItemInput(variant_id=v[0][0])]
+    )
+    admin_quote_service.update_quote(
+        db, seller, quote.id, domestic_shipping_krw=0, other_cost_twd=0
+    )
+    admin_quote_service.confirm_quote(db, seller, quote.id)
+    sid = audited.start(seller)
+    text = "這張報價已確認，不能再修改毛利；需要的話請建立新報價。"
+
+    turn = audited.turn(seller, "這張毛利改 20%", sid)
+    run = AgentRun(AgentName.ADMIN, text=text)
+    run.tools.append(ToolTrace("admin_quote_update", {"quote_id": str(quote.id)}, False))
+    assert (await audited.audit.review(turn, "admin", run)).passed
+
+    opened = replace(turn, focus_quote_id=quote.id)
+    assert (
+        await audited.audit.review(opened, "admin", AgentRun(AgentName.ADMIN, text=text))
+    ).passed
+
+    # 草稿就不行：開著的是草稿，說「已確認」仍然擋
+    draft = admin_quote_service.create_quote(
+        db, seller, [admin_quote_service.ItemInput(variant_id=v[0][0])]
+    )
+    opened_draft = replace(turn, focus_quote_id=draft.id)
+    run = AgentRun(AgentName.ADMIN, text="報價已確認。")
+    assert "no_confirm_claim" in failed(await audited.audit.review(opened_draft, "admin", run))

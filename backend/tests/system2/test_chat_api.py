@@ -229,10 +229,12 @@ def test_seller_open_quote_is_passed_to_ai(api):
     assert res.status_code == 200
     note = pipeline.turns[0].focus_note
     assert f"quote_id {quote['id']}" in note and f"#{quote['items'][0]['id']}" in note
+    assert pipeline.turns[0].focus_quote_id == quote["id"]
 
     # 不存在的報價：不採用，照常回覆
     client.post("/api/chat/stream", json={"message": "你好", "focus_quote_id": 9999})
     assert pipeline.turns[1].focus_note == ""
+    assert pipeline.turns[1].focus_quote_id is None
 
 
 def test_customer_focus_quote_is_ignored(api):

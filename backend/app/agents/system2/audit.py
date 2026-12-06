@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 
 from app.agents.system2 import grounding
 from app.agents.system2.context_manager import ContextManager, SessionFactory, card_summary
@@ -44,6 +45,7 @@ from app.agents.system2.llm_gateway import (
 from app.agents.system2.pipeline import ChatTurn
 from app.agents.system2.specialists import AgentRun, load_prompt
 from app.mcp_client import ADMIN_WRITE_TOOLS, AgentName, McpToolbox
+from app.models.system2 import AdminQuote
 from app.schemas.system2.cards import (
     AdminQuoteCard,
     AuditCheck,
@@ -58,6 +60,8 @@ logger = logging.getLogger(__name__)
 
 AuditLLMMode = Literal["auto", "always", "never"]
 # 檢查的是卡片本身（報價、訂單、確認卡），沒通過時卡片不能再送出
+# 管理者按過「確認報價」的狀態（過期也是確認過的）：AI 照實說「已確認」沒問題
+_CONFIRMED_BY_SELLER = frozenset({AdminQuoteStatus.CONFIRMED, AdminQuoteStatus.EXPIRED})
 CARD_CHECKS = frozenset(
     {"quote_verified", "order_owner", "confirm_matches_cart", "admin_quote_verified"}
 )
@@ -430,15 +434,34 @@ class AuditAgent:
             return _check("admin_quote_verified", False, "；".join(problems))
         return _check("admin_quote_verified", True, "管理者報價重新驗算一致")
 
-    @staticmethod
-    def _no_confirm_claim(run: AgentRun) -> AuditCheck | None:
+    def _already_confirmed(self, turn: ChatTurn, run: AgentRun) -> bool:
+        """這次提到的報價（卡片、工具參數裡的 quote_id、畫面上開著的報價）在資料庫裡
+        是不是管理者已經確認過。
+
+        修改已確認的報價會失敗、不會有卡片，AI 照實說「這張已確認，不能再改」也不能被當成冒充確認。
+        """
+        if any(
+            isinstance(c, AdminQuoteCard) and c.status in _CONFIRMED_BY_SELLER for c in run.cards
+        ):
+            return True
+        # 模型有時把 quote_id 寫成字串（"1"），工具會自動轉型，這裡也要認得
+        ids = {
+            int(value)
+            for t in run.tools
+            if (value := t.arguments.get("quote_id")) is not None and str(value).isdigit()
+        }
+        if turn.focus_quote_id is not None:
+            ids.add(turn.focus_quote_id)
+        if not ids:
+            return False
+        with self._session_factory() as db:
+            statuses = db.scalars(select(AdminQuote.status).where(AdminQuote.id.in_(ids)))
+            return any(s in _CONFIRMED_BY_SELLER for s in statuses)
+
+    def _no_confirm_claim(self, turn: ChatTurn, run: AgentRun) -> AuditCheck | None:
         if run.agent != AgentName.ADMIN:
             return None
-        already_confirmed = any(
-            isinstance(c, AdminQuoteCard)
-            and c.status in {AdminQuoteStatus.CONFIRMED, AdminQuoteStatus.EXPIRED}
-            for c in run.cards
-        )
+        already_confirmed = self._already_confirmed(turn, run)
         claims = [_OTHER_ACTION_CLAIM]
         if not already_confirmed:  # 管理者自己按過確認的報價，AI 照實說「已確認」沒問題
             claims.append(_CONFIRM_QUOTE_CLAIM)
@@ -523,7 +546,7 @@ class AuditAgent:
             await self._order_owner(turn, run),
             self._admin_inputs_grounded(turn, run),
             await self._admin_quote_verified(turn, run),
-            self._no_confirm_claim(run),
+            self._no_confirm_claim(turn, run),
         ]
         result = AuditResult([c for c in checks if c is not None])
         programmatic_ok = result.passed

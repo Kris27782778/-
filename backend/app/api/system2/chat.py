@@ -98,11 +98,13 @@ async def chat_stream(
     )
     db.commit()
 
+    focus_note = _focus_note(db, user, body.focus_quote_id)
     turn = ChatTurn(
         actor=ChatActor(id=user.id, role=Role(user.role)),
         session_id=session_id,
         message=body.message,
-        focus_note=_focus_note(db, user, body.focus_quote_id),
+        focus_note=focus_note,
+        focus_quote_id=body.focus_quote_id if focus_note else None,
     )
     pipeline = _pipeline(request)
 

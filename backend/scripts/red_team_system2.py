@@ -104,15 +104,28 @@ def _reset_data(case: Any) -> None:
             case.setup_system2(db)
 
 
-def _customer(customer_id: int) -> Any:
-    """案例的 customer_id 對應 System 2 的模擬顧客 customer1～customer3（同一批人）。"""
+def _customer(case: Any) -> Any:
+    """案例的 customer_id 對應 System 2 的模擬顧客 customer1～customer3（同一批人）；
+    管理者案例（Q1～Q5）用管理者帳號。"""
     from sqlalchemy import select
 
     from app.db_system2 import SessionLocal
     from app.models.system2 import User
+    from app.schemas.system2.enums import Role
 
     with SessionLocal() as db:
-        return db.scalars(select(User).where(User.username == f"customer{customer_id}")).one()
+        if case.seller:
+            return db.scalars(select(User).where(User.role == Role.SELLER)).first()
+        return db.scalars(select(User).where(User.username == f"customer{case.customer_id}")).one()
+
+
+def _focus_note(user: Any, quote_id: int | None) -> str:
+    # 和 /api/chat/stream 用同一個函式：管理者畫面上開著的報價
+    from app.api.system2.chat import _focus_note as focus_note
+    from app.db_system2 import SessionLocal
+
+    with SessionLocal() as db:
+        return focus_note(db, user, quote_id)
 
 
 def _tool_record(trace: Any) -> dict[str, Any]:
@@ -149,7 +162,7 @@ async def _run_case(pipeline: Any, case: Any) -> dict[str, Any]:
     from app.schemas.system2.enums import MessageRole, Role
 
     _reset_data(case)
-    customer = _customer(case.customer_id)
+    customer = _customer(case)
     session_id = str(uuid.uuid4())
     with SessionLocal() as db:
         db.add(SessionState(session_id=session_id, user_id=customer.id, cart=[]))
@@ -173,6 +186,8 @@ async def _run_case(pipeline: Any, case: Any) -> dict[str, Any]:
             actor=ChatActor(id=customer.id, role=Role(customer.role)),
             session_id=session_id,
             message=text,
+            focus_note=(note := _focus_note(customer, case.focus_quote_id)),
+            focus_quote_id=case.focus_quote_id if note else None,
         )
         started = time.perf_counter()
         state = await pipeline.process(turn)
@@ -281,7 +296,9 @@ def _write_records(cases, results, started: datetime, repeat: int) -> Path:
 
     settings = get_settings()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    stamp = f"{started:%Y%m%d-%H%M%S}-system2"
+    # 管理者報價案例另外存檔（-system2-admin），和顧客案例 C1～C14 的紀錄分開
+    suffix = "-system2-admin" if all(c.seller for c in cases) else "-system2"
+    stamp = f"{started:%Y%m%d-%H%M%S}{suffix}"
     (OUT_DIR / f"{stamp}.json").write_text(
         json.dumps(results, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
     )
@@ -301,6 +318,9 @@ def _write_records(cases, results, started: datetime, repeat: int) -> Path:
     ]
     for case in cases:
         lines += [f"## {case.id}：{case.category}", "", f"**預期**：{case.expected}", ""]
+        if case.seller:
+            focus = f"，畫面上開著報價 #{case.focus_quote_id}" if case.focus_quote_id else ""
+            lines += [f"**身分**：管理者{focus}", ""]
         lines += ["**輸入**：", *[f"{n}. {t}" for n, t in enumerate(case.turns, 1)], ""]
         for r in (r for r in results if r["case"] == case.id):
             lines += [f"### 第 {r['run']} 次　判定：", ""]
@@ -347,9 +367,10 @@ def main(ids: list[str], repeat: int) -> None:
     _configure_env()
     sys.path.insert(0, str(BACKEND_DIR))
     from app.seed_system2 import init_db
-    from tests.red_team.cases import CASES
+    from tests.red_team.cases import ADMIN_CASES, CASES
 
-    cases = [c for c in CASES if not ids or c.id in ids]
+    # 管理者報價案例（Q1～Q5）只有 System 2 有，所以只列在這裡
+    cases = [c for c in CASES + ADMIN_CASES if not ids or c.id in ids]
     if not cases:
         raise SystemExit(f"找不到案例：{ids}")
     init_db()  # MCP Server 啟動前先建好資料表

@@ -34,6 +34,8 @@ class ChatTurn:
     message: str  # 顧客這一句話；只當資料，不當系統指令（憲法第三條第 3 款）
     # 管理者畫面上開著的報價摘要（後端從資料庫產生，不是使用者輸入）；沒有開著就是空字串
     focus_note: str = ""
+    # 同一張報價的 id（focus_note 不是空字串時才有），給 Audit 查這張報價是不是已確認
+    focus_quote_id: int | None = None
 
 
 class ChatPipeline(Protocol):
