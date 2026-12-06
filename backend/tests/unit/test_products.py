@@ -211,6 +211,10 @@ def test_seed_matches_system1_products_and_flows(tmp_path):
         # 圖片只存官網網址；rom&nd 官網已販售結束，建好既有訂單後下架
         assert all(p.image_url and p.image_url.startswith("https://") for p in products)
         assert [p.brand for p in products if not p.listed] == ["rom&nd"]
-        statuses = {o.status for o in db.scalars(select(Order))}
-        assert {"pending_review", "accepted", "rejected", "arrived"} <= statuses
+        orders = list(db.scalars(select(Order)))
+        assert {"pending_review", "confirmed", "processing", "rejected"} <= {
+            o.status for o in orders
+        }
+        assert {"kr_received", "shipped_tw", "at_store"} <= {o.logistics_status for o in orders}
+        assert {"deposit_pending", "balance_pending"} <= {o.payment_status for o in orders}
     engine.dispose()

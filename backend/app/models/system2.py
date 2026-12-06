@@ -31,7 +31,10 @@ from app.schemas.system2.enums import (
     AdminQuoteStatus,
     BatchStatus,
     FreightCurrency,
+    HistoryKind,
+    LogisticsStatus,
     MessageRole,
+    OrderSource,
     OrderStatus,
     PaymentKind,
     PaymentStatus,
@@ -284,6 +287,9 @@ class Quote(Base):
     )
     locked_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     locked_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+    # 由管理者報價複製出來的成交報價（顧客用確認連結確認時建立）；
+    # 金額照管理者報價，不用顧客詢價的公式
+    admin_quote_id: Mapped[int | None] = mapped_column(ForeignKey("admin_quotes.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
 
     items: Mapped[list["QuoteItem"]] = relationship(
@@ -304,7 +310,12 @@ class QuoteItem(Base):
     unit_price_krw: Mapped[int] = mapped_column(Integer)
     unit_weight_g: Mapped[int] = mapped_column(Integer)
     weight_type: Mapped[WeightType] = mapped_column(str_enum(WeightType, 15))
-    shipping_krw_per_kg: Mapped[int] = mapped_column(Integer)
+    # 顧客詢價一律是韓幣費率；由管理者報價複製的品項照管理者報價的幣別與費率，這一欄為空
+    shipping_krw_per_kg: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    freight_currency: Mapped[FreightCurrency | None] = mapped_column(
+        str_enum(FreightCurrency, 3), nullable=True
+    )
+    freight_rate: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     target_margin: Mapped[Decimal] = mapped_column(Numeric(5, 4))
 
     quote: Mapped[Quote] = relationship(back_populates="items")
@@ -369,6 +380,17 @@ class AdminQuote(Base):
     confirmed_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
     valid_until: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
     cancelled_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+
+    # 顧客確認連結（docs/09 第 2 節）：只存 SHA-256 雜湊，完整連結只在產生時回傳一次
+    link_token_hash: Mapped[str | None] = mapped_column(
+        String(64), unique=True, index=True, nullable=True
+    )
+    link_source: Mapped[OrderSource | None] = mapped_column(
+        str_enum(OrderSource, 10), nullable=True
+    )
+    link_note: Mapped[str] = mapped_column(Text, default="")  # 成立後寫進訂單備註，不給顧客
+    link_created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    link_created_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
 
     items: Mapped[list["AdminQuoteItem"]] = relationship(
         back_populates="quote",
@@ -493,6 +515,17 @@ class Order(Base):
     payment_status: Mapped[PaymentStatus] = mapped_column(
         str_enum(PaymentStatus, 15), default=PaymentStatus.UNPAID
     )
+    logistics_status: Mapped[LogisticsStatus] = mapped_column(
+        str_enum(LogisticsStatus, 25), default=LogisticsStatus.NOT_PURCHASED
+    )
+    source: Mapped[OrderSource] = mapped_column(
+        str_enum(OrderSource, 10), default=OrderSource.WEBSITE
+    )
+    # 代客建單：來自哪一張管理者報價、顧客何時用確認連結確認
+    admin_quote_id: Mapped[int | None] = mapped_column(ForeignKey("admin_quotes.id"), nullable=True)
+    customer_confirmed_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+    note: Mapped[str] = mapped_column(Text, default="")  # 內部備註，不給顧客
+    completed_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
     # 金額由 pricing_service 計算後寫入，台灣運費與商品收入分開記錄
     price_twd: Mapped[int] = mapped_column(Integer)
     deposit_twd: Mapped[int] = mapped_column(Integer)
@@ -540,10 +573,10 @@ class OrderStatusHistory(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"))
-    from_status: Mapped[OrderStatus | None] = mapped_column(
-        str_enum(OrderStatus, 30), nullable=True
-    )
-    to_status: Mapped[OrderStatus] = mapped_column(str_enum(OrderStatus, 30))
+    # 訂單、付款、物流三種狀態共用這張表；狀態值存成字串，2026-12-06 前的舊值照樣保留
+    kind: Mapped[HistoryKind] = mapped_column(str_enum(HistoryKind, 10), default=HistoryKind.ORDER)
+    from_status: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    to_status: Mapped[str] = mapped_column(String(30))
     changed_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     changed_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
     note: Mapped[str] = mapped_column(Text, default="")

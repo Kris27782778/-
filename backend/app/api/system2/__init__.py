@@ -19,6 +19,7 @@ from app.api.system2 import (
     payment_proofs,
     product_requests,
     products,
+    quote_links,
     storefront,
 )
 from app.core.config import Settings
@@ -39,6 +40,7 @@ def register(app: FastAPI, settings: Settings) -> None:
         fx,
         notifications,
         admin_quotes,
+        quote_links,
         dashboard,
     ):
         app.include_router(module.router)

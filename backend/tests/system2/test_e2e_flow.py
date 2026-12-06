@@ -9,6 +9,18 @@
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 
+LOGISTICS = (
+    "purchased",
+    "kr_received",
+    "awaiting_consolidation",
+    "shipped_tw",
+    "arrived_tw",
+    "packing",
+    "shipped_711",
+    "at_store",
+    "picked_up",
+)
+
 
 def test_order_lifecycle_through_api(api, tmp_path):
     settings = {"system2_upload_dir": tmp_path / "uploads"}
@@ -61,7 +73,7 @@ def test_order_lifecycle_through_api(api, tmp_path):
     preview = seller.get(f"/api/orders/{order_id}/review-preview").json()
     assert preview["can_accept"] is True
     accepted = seller.post(f"/api/orders/{order_id}/review", json={"decision": "accept"}).json()
-    assert accepted["status"] == "accepted"
+    assert accepted["status"] == "confirmed"
     assert accepted["quote"]["status"] == "locked"
     deposit = accepted["payment"]["deposit_twd"]
     assert f"請匯訂金 NT${deposit}" in latest_notice()
@@ -84,29 +96,43 @@ def test_order_lifecycle_through_api(api, tmp_path):
     assert mine()["payment_status"] == "deposit_paid"
     assert "已確認收款" in latest_notice()
 
-    # 8. 依序更新物流狀態到到貨
-    for step in ("ordered", "kr_received", "awaiting_consolidation", "shipped_tw", "arrived"):
-        res = seller.patch(f"/api/orders/{order_id}/status", json={"to_status": step})
+    # 8. 依序更新物流狀態到取貨門市
+    for step in LOGISTICS[:-1]:
+        res = seller.patch(f"/api/orders/{order_id}/logistics", json={"to_status": step})
         assert res.status_code == 200, res.text
-        assert mine()["status"] == step
+        assert mine()["logistics_status"] == step
+    assert mine()["status"] == "processing"
+    assert mine()["payment_status"] == "balance_pending"
     cod = mine()["card"]["payment"]["cod_twd"]
-    assert f"貨到付款 NT${cod}" in latest_notice()
+    assert f"取貨時請付 NT${cod}" in latest_notice()
 
-    # 9. 取貨後登記尾款
+    # 9. 取貨不等於付清：登記尾款入帳後才能完成
+    seller.patch(f"/api/orders/{order_id}/logistics", json={"to_status": "picked_up"})
+    assert mine()["payment_status"] == "balance_pending"
     paid = seller.post(f"/api/orders/{order_id}/payments").json()
     assert paid["payment_status"] == "paid"
-    assert mine()["payment_status"] == "paid"
     assert "訂單已付清" in latest_notice()
+    done = seller.post(f"/api/orders/{order_id}/complete").json()
+    assert mine()["status"] == "completed"
+    assert "已完成" in latest_notice()
 
     # 狀態歷程完整、沒有跳關
-    assert [h["to_status"] for h in paid["history"]] == [
-        "pending_review",
-        "rejected",
-        "pending_review",
-        "accepted",
-        "ordered",
-        "kr_received",
-        "awaiting_consolidation",
-        "shipped_tw",
-        "arrived",
-    ]
+    assert (
+        [(h["kind"], h["to_status"]) for h in done["history"]]
+        == [
+            ("order", "pending_review"),
+            ("order", "rejected"),
+            ("order", "pending_review"),
+            ("order", "confirmed"),
+            ("payment", "deposit_pending"),
+            ("payment", "unpaid"),  # 第一次匯款證明被退回
+            ("payment", "deposit_pending"),
+            ("payment", "deposit_paid"),
+            ("order", "processing"),
+            *[("logistics", s) for s in LOGISTICS[:7]],
+            ("payment", "balance_pending"),
+            *[("logistics", s) for s in LOGISTICS[7:]],
+            ("payment", "paid"),
+            ("order", "completed"),
+        ]
+    )

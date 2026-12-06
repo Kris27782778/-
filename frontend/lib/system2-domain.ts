@@ -7,6 +7,8 @@ import type {
   AdminQuoteStatus,
   AuditCheck,
   Card,
+  HistoryKind,
+  LogisticsStatus,
   OrderStatus,
   OrderStatusCard,
   PaymentBreakdown,
@@ -130,11 +132,14 @@ export type ProductRequestFulfill = { product_id: number } | { product: ProductC
 // ── 訂單 ──
 
 export type StatusHistory = {
-  from_status: OrderStatus | null;
-  to_status: OrderStatus;
+  kind: HistoryKind;
+  from_status: string | null; // 字串：2026-12-06 前的舊值照樣保留
+  to_status: string;
   changed_at: string;
   note: string;
 };
+
+export type OrderSource = "website" | "line" | "other";
 
 export type PaymentProof = {
   id: number;
@@ -164,6 +169,10 @@ export type CustomerOrder = {
   status: OrderStatus;
   status_label: string;
   payment_status: PaymentStatus;
+  payment_label: string;
+  logistics_status: LogisticsStatus;
+  logistics_label: string;
+  source: OrderSource;
   card: OrderStatusCard;
   reject_reason: string | null;
   has_pending_proof: boolean;
@@ -177,7 +186,8 @@ export type CustomerOrder = {
 
 // 管理者後台的訂單（GET /api/orders）：含內部成本與毛利，只回傳給管理者。
 // allowed_transitions 是「現在能把訂單改成哪些狀態」，由後端算好：
-// accepted／rejected 用 review、cancelled 用 cancel、物流狀態用 PATCH status。
+// confirmed／rejected 用 review、cancelled 用 cancel、completed 用 complete。
+// 物流另外看 allowed_logistics（PATCH logistics，只能往後）。
 export type SellerOrder = {
   id: number;
   user_id: number;
@@ -185,6 +195,12 @@ export type SellerOrder = {
   status: OrderStatus;
   status_label: string;
   payment_status: PaymentStatus;
+  payment_label: string;
+  logistics_status: LogisticsStatus;
+  logistics_label: string;
+  source: OrderSource;
+  note: string; // 內部備註
+  customer_confirmed_at: string | null;
   quote: SellerQuoteCard;
   payment: PaymentBreakdown;
   margin_override: string | null;
@@ -192,6 +208,8 @@ export type SellerOrder = {
   has_pending_proof: boolean;
   latest_proof: PaymentProof | null;
   allowed_transitions: OrderStatus[];
+  allowed_logistics: LogisticsStatus[];
+  can_complete: boolean;
   can_record_balance: boolean;
   history: StatusHistory[];
   status_changed_at: string;
@@ -413,6 +431,51 @@ export type AdminQuote = {
   items: AdminQuoteItem[];
   warnings: string[];
   confirm_blockers: string[];
+  link: QuoteLinkInfo;
+};
+
+// 顧客確認連結（代客建單，docs/09 第 2 節）。完整連結只在產生時回傳一次，這裡沒有
+export type QuoteLinkInfo = {
+  active: boolean; // 有一條等顧客確認的連結
+  source: OrderSource | null;
+  note: string; // 成立後寫進訂單備註，不給顧客
+  created_at: string | null;
+  blockers: string[]; // 不能產生連結的原因；空的才能產生
+  order_id: number | null; // 顧客確認後成立的訂單
+  customer_name: string | null;
+  customer_username: string | null;
+  customer_confirmed_at: string | null;
+};
+
+export type QuoteLinkCreate = { source: "line" | "other"; note: string };
+export type QuoteLinkCreated = { quote: AdminQuote; link_path: string };
+
+// 顧客打開確認連結看到的內容：只有要付的金額，沒有成本、毛利、除數
+export type QuoteLinkLine = {
+  product_name: string;
+  brand: string;
+  spec: string;
+  qty: number;
+  unit_price_twd: number;
+  line_price_twd: number;
+  weight_type: "official" | "estimated" | "measured";
+};
+
+export type QuoteLinkView = {
+  state: "open" | "expired" | "cancelled" | "confirmed";
+  message: string;
+  can_confirm: boolean; // 只有顧客能確認；管理者只能預覽
+  order_id: number | null; // 已確認時只有本人拿得到
+  quote: {
+    items: QuoteLinkLine[];
+    price_twd: number;
+    deposit_twd: number;
+    balance_twd: number;
+    tw_shipping_twd: number;
+    cod_twd: number;
+    valid_until: string | null;
+    weight_is_estimated: boolean;
+  } | null;
 };
 
 export type AdminQuoteSummary = {
@@ -489,8 +552,8 @@ export type DashboardTodo = {
   pending_proofs: number;
   to_purchase: number;
   in_transit: number;
-  arrived_unpaid: number;
-  balance_due_twd: number; // 已到貨訂單取貨時要收的金額（尾款＋台灣運費）
+  arrived_unpaid: number; // 尾款待收的訂單（7-ELEVEN 寄出後、管理者登記入帳前）
+  balance_due_twd: number; // 這些訂單取貨時要收的金額（尾款＋台灣運費）
   draft_admin_quotes: number;
 };
 

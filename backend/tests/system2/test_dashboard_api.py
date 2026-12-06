@@ -9,7 +9,7 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from app.models.system2 import Order, Quote
-from app.schemas.system2.enums import OrderStatus
+from app.schemas.system2.enums import LogisticsStatus, OrderStatus
 from app.services.system2 import (
     admin_quote_service,
     order_service,
@@ -17,18 +17,14 @@ from app.services.system2 import (
     product_request_service,
 )
 
-TO_ARRIVED = (
-    OrderStatus.ORDERED,
-    OrderStatus.KR_RECEIVED,
-    OrderStatus.AWAITING_CONSOLIDATION,
-    OrderStatus.SHIPPED_TW,
-    OrderStatus.ARRIVED,
-)
+# 運送中：已採購；待收尾款：到取貨門市（7-ELEVEN 寄出後付款是「尾款待收」）
+IN_TRANSIT = (LogisticsStatus.PURCHASED,)
+TO_ARRIVED = (LogisticsStatus.PURCHASED, LogisticsStatus.AT_STORE)
 
 
 def _advance(api, order, steps):
     for status in steps:
-        order_service.update_status(api.db, api.seller, order.id, status)
+        order_service.update_logistics(api.db, api.seller, order.id, status)
     return order
 
 
@@ -48,7 +44,7 @@ def test_counts_follow_the_definitions(api):
     waiting = api.accepted()
     _proof(api, waiting)  # 待核對訂金（還不算已付訂金）
     api.deposit_paid()  # 待採購
-    _advance(api, api.deposit_paid(), TO_ARRIVED[:1])  # 運送中
+    _advance(api, api.deposit_paid(), IN_TRANSIT)  # 運送中
     arrived = _advance(api, api.deposit_paid(), TO_ARRIVED)  # 已到貨、待收尾款
     cancelled = api.accepted()
     order_service.cancel_order(api.db, api.seller, cancelled.id, "顧客不要了")

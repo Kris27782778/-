@@ -26,18 +26,31 @@ TEMPLATES: dict[str, str] = {
         "訂單 #{order_id} 已接單，成交價 NT${price_twd}，請匯訂金 NT${deposit_twd} 後上傳匯款證明。"
     ),
     "order_cancelled": "訂單 #{order_id} 已取消。{reason}",
-    "order_ordered": "訂單 #{order_id} 已在韓國完成訂購。",
-    "order_kr_received": "訂單 #{order_id} 的商品已送達韓國集運倉。",
-    "order_awaiting_consolidation": "訂單 #{order_id} 正在等待集運出貨。",
-    "order_shipped_tw": "訂單 #{order_id} 已寄往台灣。",
-    "order_arrived": (
-        "訂單 #{order_id} 已到貨，取貨時請以賣貨便貨到付款 NT${cod_twd}（尾款＋台灣運費）。"
+    "order_completed": "訂單 #{order_id} 已完成，謝謝您的購買。",
+    # 代客建單：顧客用確認連結確認管理者報價，訂單直接成立（docs/09 第 2 節）
+    "order_confirmed_by_link": (
+        "訂單 #{order_id} 已成立。請依付款說明支付訂金 NT${deposit_twd}，"
+        "並在「我的訂單」上傳匯款證明。"
     ),
+    # 物流（order_service.update_logistics，只通知最後一步）
+    "logistics_purchased": "訂單 #{order_id} 已在韓國完成訂購。",
+    "logistics_kr_received": "訂單 #{order_id} 的商品已送達韓國集運倉。",
+    "logistics_awaiting_consolidation": "訂單 #{order_id} 正在等待集運出貨。",
+    "logistics_shipped_tw": "訂單 #{order_id} 已寄往台灣。",
+    "logistics_arrived_tw": "訂單 #{order_id} 已抵達台灣，我們會盡快打包寄出。",
+    "logistics_packing": "訂單 #{order_id} 正在打包。",
+    "logistics_shipped_711": (
+        "訂單 #{order_id} 已用 7-ELEVEN 賣貨便寄出，取貨時請付 NT${cod_twd}（尾款＋台灣運費）。"
+    ),
+    "logistics_at_store": (
+        "訂單 #{order_id} 已到取貨門市，取貨時請付 NT${cod_twd}（尾款＋台灣運費）。"
+    ),
+    "logistics_picked_up": "訂單 #{order_id} 已取貨，謝謝您。",
     # 付款
     "proof_submitted": "已收到訂單 #{order_id} 的匯款證明（NT${amount_twd}），等待管理者核對。",
     "proof_approved": "訂單 #{order_id} 的訂金 NT${amount_twd} 已確認收款，我們會開始採購。",
     "proof_rejected": "訂單 #{order_id} 的匯款證明被退回：{reason}。請重新上傳。",
-    "balance_paid": "訂單 #{order_id} 的尾款已登記，訂單已付清，謝謝您。",
+    "balance_paid": "訂單 #{order_id} 的尾款已入帳，訂單已付清，謝謝您。",
     # 新商品詢價
     "request_fulfilled": "您詢問的「{query_text}」已建檔，可以報價了：{product_name}。",
     "request_rejected": "很抱歉，「{query_text}」目前無法代購：{reason}。",

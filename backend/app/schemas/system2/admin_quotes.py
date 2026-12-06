@@ -6,11 +6,17 @@
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.system2.enums import AdminQuoteStatus, FreightCurrency, ShippingClass, WeightType
+from app.schemas.system2.enums import (
+    AdminQuoteStatus,
+    FreightCurrency,
+    OrderSource,
+    ShippingClass,
+    WeightType,
+)
 
 PositiveInt = Annotated[int, Field(gt=0)]
 Margin = Annotated[Decimal, Field(ge=Decimal("0.10"), le=Decimal("0.30"))]
@@ -215,6 +221,35 @@ class AdminQuoteOut(_Response):
     items: list[AdminQuoteItemOut]
     warnings: list[str]  # 不擋操作的提醒（低於目標毛利、估算重量、試算除數）
     confirm_blockers: list[str]  # 確認前必須解決的問題；空的才能按「確認報價」
+    link: "QuoteLinkInfo"
+
+
+class QuoteLinkInfo(_Response):
+    """顧客確認連結的狀態（docs/09 第 2 節）。完整連結只在產生時回傳一次，這裡沒有。"""
+
+    active: bool  # 有一條等顧客確認的連結
+    source: OrderSource | None
+    note: str  # 成立後寫進訂單備註，不給顧客
+    created_at: datetime | None
+    blockers: list[str]  # 不能產生連結的原因；空的才能按「產生顧客確認連結」
+    # 顧客確認後：成立的訂單與確認的帳號
+    order_id: int | None
+    customer_name: str | None
+    customer_username: str | None
+    customer_confirmed_at: datetime | None
+
+
+class QuoteLinkCreate(_Request):
+    source: Literal[OrderSource.LINE, OrderSource.OTHER]
+    note: str = Field(default="", max_length=500)
+
+
+class QuoteLinkCreated(_Response):
+    quote: AdminQuoteOut
+    link_path: str  # 只出現這一次，例如 /q/xxxx；前端加上網域後給管理者複製
+
+
+AdminQuoteOut.model_rebuild()
 
 
 class AdminQuoteSummaryOut(_Response):

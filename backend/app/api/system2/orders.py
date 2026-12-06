@@ -1,4 +1,4 @@
-"""訂單 API：顧客確認、重新確認、取消；管理者審核、更新物流狀態、登記尾款。
+"""訂單 API：顧客確認、重新確認、取消；管理者審核、更新物流、標記完成、登記尾款。
 
 這些操作都由使用者在畫面上按按鈕觸發，不經過 LLM（憲法第一條第 2 款）。
 每支都只做三件事：檢查登入與角色（deps）→ 呼叫 order_service／payment_service → 轉成回應格式。
@@ -8,20 +8,22 @@
 from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 
 from app.api.system2 import presenters
 from app.api.system2.deps import CurrentUser, DbSession, SellerUser
 from app.schemas.system2.domain import (
     BalancePayment,
     CustomerOrderOut,
+    LogisticsUpdate,
     OrderCancel,
+    OrderComplete,
     OrderReview,
     OrderStatusUpdate,
     ReviewPreviewOut,
     SellerOrderOut,
 )
-from app.schemas.system2.enums import OrderStatus, PaymentStatus, Role
+from app.schemas.system2.enums import LogisticsStatus, OrderStatus, PaymentStatus, Role
 from app.services.system2 import cart_service, order_service, payment_service
 from app.services.system2.errors import ValidationFailed
 from app.services.system2.pricing_service import LineInput
@@ -74,10 +76,16 @@ def all_orders(
     db: DbSession,
     status: OrderStatus | None = None,
     payment_status: PaymentStatus | None = None,
+    logistics_status: LogisticsStatus | None = None,
     user_id: Annotated[int | None, Query(gt=0)] = None,
 ) -> list[SellerOrderOut]:
     orders = order_service.list_orders(
-        db, user, status=status, payment_status=payment_status, user_id=user_id
+        db,
+        user,
+        status=status,
+        payment_status=payment_status,
+        logistics_status=logistics_status,
+        user_id=user_id,
     )
     return presenters.seller_orders(db, user, orders)
 
@@ -124,12 +132,48 @@ def review(order_id: int, body: OrderReview, user: SellerUser, db: DbSession) ->
     return presenters.seller_order(db, user, order)
 
 
-@router.patch("/{order_id}/status", response_model=SellerOrderOut)
-def update_status(
-    order_id: int, body: OrderStatusUpdate, user: SellerUser, db: DbSession
+@router.patch("/{order_id}/logistics", response_model=SellerOrderOut)
+def update_logistics(
+    order_id: int, body: LogisticsUpdate, user: SellerUser, db: DbSession
 ) -> SellerOrderOut:
-    """更新物流狀態，只能往下一步；跳關或倒退回 409。"""
-    order = order_service.update_status(db, user, order_id, body.to_status, body.note)
+    """更新物流狀態：只能往後，可以跳過幾步；倒退、未付訂金就採購回 409。"""
+    order = order_service.update_logistics(db, user, order_id, body.to_status, body.note)
+    return presenters.seller_order(db, user, order)
+
+
+@router.post("/{order_id}/complete", response_model=SellerOrderOut)
+def complete(
+    order_id: int, user: SellerUser, db: DbSession, body: OrderComplete | None = None
+) -> SellerOrderOut:
+    """標記完成：已取貨且尾款已入帳才可以，否則 409。"""
+    order = order_service.complete_order(db, user, order_id, body.note if body else "")
+    return presenters.seller_order(db, user, order)
+
+
+# 2026-12-06 前的物流值（存在 orders.status）對應到新的物流狀態
+_OLD_LOGISTICS = {
+    "ordered": LogisticsStatus.PURCHASED,
+    "kr_received": LogisticsStatus.KR_RECEIVED,
+    "awaiting_consolidation": LogisticsStatus.AWAITING_CONSOLIDATION,
+    "shipped_tw": LogisticsStatus.SHIPPED_TW,
+    "arrived": LogisticsStatus.ARRIVED_TW,
+}
+
+
+@router.patch("/{order_id}/status", response_model=SellerOrderOut, deprecated=True)
+def update_status(
+    order_id: int, body: OrderStatusUpdate, user: SellerUser, db: DbSession, response: Response
+) -> SellerOrderOut:
+    """（已停用，改用 PATCH /logistics）舊的物流值對應成新的物流狀態，之後移除。"""
+    response.headers["Deprecation"] = "true"
+    response.headers["Link"] = f'</api/orders/{order_id}/logistics>; rel="successor-version"'
+    target = _OLD_LOGISTICS.get(body.to_status)
+    if target is None:
+        try:
+            target = LogisticsStatus(body.to_status)
+        except ValueError:
+            raise ValidationFailed("這裡只能更新物流狀態，請改用 PATCH /logistics") from None
+    order = order_service.update_logistics(db, user, order_id, target, body.note)
     return presenters.seller_order(db, user, order)
 
 
@@ -137,7 +181,7 @@ def update_status(
 def record_balance(
     order_id: int, user: SellerUser, db: DbSession, body: BalancePayment | None = None
 ) -> SellerOrderOut:
-    """到貨後登記尾款。金額由系統帶入；訂金一律經由匯款證明核對，不在這裡登記。"""
+    """登記尾款入帳（到店或取貨後）。金額由系統帶入；訂金一律經由匯款證明核對，不在這裡登記。"""
     payment_service.record_balance(db, user, order_id, body.note if body else "")
     order = order_service.load_order(db, order_id)
     return presenters.seller_order(db, user, order)

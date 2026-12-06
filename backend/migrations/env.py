@@ -38,9 +38,22 @@ def run_migrations_offline() -> None:
 
 
 def _run(connection: Connection) -> None:
+    # SQLite 的 batch 模式會重建資料表（建新表 → 複製 → 刪舊表）。外鍵開著時刪舊表會觸發
+    # ON DELETE CASCADE，把子資料表（例如 order_items、admin_quote_items）一起刪掉，
+    # 所以遷移期間關掉外鍵，結束後用 foreign_key_check 確認沒有壞掉的參照，再打開。
+    sqlite = connection.dialect.name == "sqlite"
+    if sqlite:
+        connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+        connection.commit()
     _configure(connection=connection)
     with context.begin_transaction():
         context.run_migrations()
+    if sqlite:
+        broken = connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
+        connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+        connection.commit()
+        if broken:
+            raise RuntimeError(f"遷移後有 {len(broken)} 筆外鍵參照不存在：{broken[:5]}")
 
 
 def run_migrations_online() -> None:

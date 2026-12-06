@@ -200,7 +200,7 @@ def test_pending_order_can_still_be_accepted_after_delist(api):
     _delist(api, 0)
     res = api.client("admin").post(f"/api/orders/{order.id}/review", json={"decision": "accept"})
     assert res.status_code == 200, res.text
-    assert res.json()["status"] == "accepted"
+    assert res.json()["status"] == "confirmed"
 
 
 # ─────────────────────────── 商品圖片 ───────────────────────────

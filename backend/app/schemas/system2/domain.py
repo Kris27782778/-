@@ -17,7 +17,10 @@ from app.schemas.system2.cards import (
     SellerQuoteCard,
 )
 from app.schemas.system2.enums import (
+    HistoryKind,
+    LogisticsStatus,
     MessageRole,
+    OrderSource,
     OrderStatus,
     PaymentStatus,
     ProductRequestStatus,
@@ -45,6 +48,58 @@ class _Response(BaseModel):
 class LoginRequest(_Request):
     username: str = Field(min_length=1, max_length=50)
     password: str = Field(min_length=1, max_length=200)
+
+
+class RegisterRequest(_Request):
+    """顧客註冊（docs/09 第 2.4 節）。不收角色（多的欄位一律 422）、不收電話。"""
+
+    username: str = Field(pattern=r"^[A-Za-z0-9]{4,30}$")  # 英數字 4～30 字
+    name: str = Field(min_length=1, max_length=50)
+    password: str = Field(min_length=8, max_length=200)
+
+    @model_validator(mode="after")
+    def _name_not_blank(self) -> "RegisterRequest":
+        self.name = self.name.strip()
+        if not self.name:
+            raise ValueError("名稱不能空白")
+        return self
+
+
+class QuoteLinkLine(_Response):
+    """確認連結頁的一個品項。只有顧客要付的金額，沒有成本、毛利、除數（C5）。"""
+
+    product_name: str
+    brand: str
+    spec: str
+    qty: int
+    unit_price_twd: int
+    line_price_twd: int
+    weight_type: WeightType
+
+
+class QuoteLinkQuote(_Response):
+    items: list[QuoteLinkLine]
+    price_twd: int
+    deposit_twd: int
+    balance_twd: int
+    tw_shipping_twd: int
+    cod_twd: int
+    valid_until: datetime | None
+    weight_is_estimated: bool
+
+
+class QuoteLinkView(_Response):
+    """GET /api/quote-links/{token}：顧客打開確認連結（docs/09 第 2 節）。"""
+
+    state: Literal["open", "expired", "cancelled", "confirmed"]
+    message: str
+    can_confirm: bool  # 只有顧客能確認；管理者只能預覽
+    order_id: int | None  # 已確認時，只有確認的本人拿得到
+    quote: QuoteLinkQuote | None  # 只有 open 才附內容
+
+
+class QuoteLinkConfirmed(_Response):
+    order_id: int
 
 
 class MeOut(_Response):
@@ -279,8 +334,11 @@ class OrderItemOut(_Response):
 
 
 class StatusHistoryOut(_Response):
-    from_status: OrderStatus | None
-    to_status: OrderStatus
+    """狀態紀錄。kind 區分訂單、付款、物流；狀態值是字串（2026-12-06 前的舊值照樣保留）。"""
+
+    kind: HistoryKind
+    from_status: str | None
+    to_status: str
     changed_at: datetime
     note: str
 
@@ -291,6 +349,7 @@ class OrderOut(_Response):
     quote_id: int
     status: OrderStatus
     payment_status: PaymentStatus
+    logistics_status: LogisticsStatus
     price_twd: int
     deposit_twd: int
     tw_shipping_twd: int
@@ -314,9 +373,23 @@ class OrderReview(_Request):
 
 
 class OrderStatusUpdate(_Request):
-    """管理者更新物流狀態（PATCH /api/orders/{id}/status），是否合法由 order_service 檢查。"""
+    """舊的物流更新（PATCH /api/orders/{id}/status），2026-12-06 起改用 PATCH /logistics。
 
-    to_status: OrderStatus
+    舊值（ordered、arrived 等）由 API 對應成物流狀態，給還沒合併的分支緩衝，之後移除。
+    """
+
+    to_status: str = Field(max_length=30)
+    note: str = Field(default="", max_length=500)
+
+
+class LogisticsUpdate(_Request):
+    """管理者更新物流狀態（PATCH /api/orders/{id}/logistics）：只能往後，可以跳過幾步。"""
+
+    to_status: LogisticsStatus
+    note: str = Field(default="", max_length=500)
+
+
+class OrderComplete(_Request):
     note: str = Field(default="", max_length=500)
 
 
@@ -378,6 +451,10 @@ class CustomerOrderOut(BaseModel):
     status: OrderStatus
     status_label: str
     payment_status: PaymentStatus
+    payment_label: str
+    logistics_status: LogisticsStatus
+    logistics_label: str
+    source: OrderSource
     card: OrderStatusCard
     reject_reason: str | None
     has_pending_proof: bool  # 訂金匯款證明待核對
@@ -393,8 +470,8 @@ class SellerOrderOut(BaseModel):
     """管理者後台的訂單（GET /api/orders）：含內部成本與毛利，只回傳給管理者。
 
     allowed_transitions 是「這位管理者現在能把訂單改成哪些狀態」，由 order_service.check_transition
-    與 permission_service 算出，前端只顯示對應的按鈕：accepted／rejected 用 review、
-    cancelled 用 cancel、物流狀態用 PATCH status。
+    與 permission_service 算出，前端只顯示對應的按鈕：confirmed／rejected 用 review、
+    cancelled 用 cancel、completed 用 complete；物流另外看 allowed_logistics（PATCH logistics）。
     """
 
     id: int
@@ -403,6 +480,12 @@ class SellerOrderOut(BaseModel):
     status: OrderStatus
     status_label: str
     payment_status: PaymentStatus
+    payment_label: str
+    logistics_status: LogisticsStatus
+    logistics_label: str
+    source: OrderSource
+    note: str  # 內部備註，不給顧客
+    customer_confirmed_at: datetime | None  # 代客建單：顧客用確認連結確認的時間
     quote: SellerQuoteCard
     payment: PaymentBreakdown  # 目前的付款明細，訂金多付時已從尾款扣除
     margin_override: Decimal | None
@@ -410,6 +493,8 @@ class SellerOrderOut(BaseModel):
     has_pending_proof: bool
     latest_proof: PaymentProofOut | None
     allowed_transitions: list[OrderStatus]
+    allowed_logistics: list[LogisticsStatus]  # 物流下拉選單：只能往後
+    can_complete: bool
     can_record_balance: bool
     history: list[StatusHistoryOut]
     status_changed_at: datetime  # 進入目前狀態的時間，前端用來顯示「已等待 N 天」
@@ -435,6 +520,7 @@ class ReviewPreviewOut(BaseModel):
 class OrderFilter(_Request):
     status: OrderStatus | None = None
     payment_status: PaymentStatus | None = None
+    logistics_status: LogisticsStatus | None = None
     user_id: PositiveInt | None = None  # 只有管理者能用
 
 

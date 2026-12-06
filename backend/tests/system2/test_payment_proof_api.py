@@ -254,7 +254,8 @@ def test_approve_marks_deposit_paid(api, upload_dir):
     assert res.json()["status"] == "approved"
     row = seller.get("/api/orders").json()[0]
     assert row["payment_status"] == "deposit_paid"
-    assert row["allowed_transitions"] == ["ordered"]
+    assert row["allowed_transitions"] == []  # 處理中由物流帶動，不是按鈕
+    assert row["allowed_logistics"][0] == "purchased"
     # 重複核准
     assert seller.post(f"/api/payment-proofs/{proof_id}/approve").status_code == 409
 

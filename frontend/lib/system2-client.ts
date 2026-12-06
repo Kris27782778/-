@@ -13,6 +13,9 @@ import type {
   AdminQuoteItemUpdate,
   AdminQuoteSummary,
   AdminQuoteUpdate,
+  QuoteLinkCreate,
+  QuoteLinkCreated,
+  QuoteLinkView,
   AuditLog,
   Cart,
   ChatSession,
@@ -51,7 +54,7 @@ import { API_BASE, ApiError, post, request } from "@/lib/system2-api";
 import type {
   AdminQuoteStatus,
   OrderConfirmCard,
-  OrderStatus,
+  LogisticsStatus,
   StreamEvent,
 } from "@/lib/system2-types";
 import { mockClient } from "@/lib/mock/system2-mock-backend";
@@ -89,7 +92,9 @@ export type System2Client = {
   sellerOrders: () => Promise<SellerOrder[]>;
   reviewPreview: (orderId: number, marginOverride: string | null) => Promise<ReviewPreview>;
   reviewOrder: (orderId: number, body: OrderReview) => Promise<SellerOrder>;
-  updateOrderStatus: (orderId: number, to: OrderStatus, note?: string) => Promise<SellerOrder>;
+  // 物流只能往後；處理中由物流帶動，完成要已取貨＋已付清（後端判斷）
+  updateLogistics: (orderId: number, to: LogisticsStatus, note?: string) => Promise<SellerOrder>;
+  completeOrder: (orderId: number, note?: string) => Promise<SellerOrder>;
   sellerCancelOrder: (orderId: number, reason: string) => Promise<SellerOrder>;
   recordBalance: (orderId: number, note?: string) => Promise<SellerOrder>;
   paymentProofs: () => Promise<SellerPaymentProof[]>;
@@ -136,6 +141,11 @@ export type System2Client = {
     itemId: number,
     listed: boolean,
   ) => Promise<AdminQuote>;
+  // 代客建單：產生／撤回顧客確認連結（管理者），打開／確認連結（登入者）
+  createQuoteLink: (quoteId: number, body: QuoteLinkCreate) => Promise<QuoteLinkCreated>;
+  revokeQuoteLink: (quoteId: number) => Promise<AdminQuote>;
+  quoteLink: (token: string) => Promise<QuoteLinkView>;
+  confirmQuoteLink: (token: string) => Promise<{ order_id: number }>;
   pricingSettings: () => Promise<PricingSettings>;
   updatePricingSettings: (body: PricingSettingsUpdate) => Promise<PricingSettings>;
   updateShippingRate: (shippingClass: ShippingClass, krwPerKg: number) => Promise<PricingSettings>;
@@ -232,7 +242,8 @@ export const realClient: System2Client = {
       `/api/orders/${id}/review-preview${margin ? `?margin_override=${encodeURIComponent(margin)}` : ""}`,
     ),
   reviewOrder: (id, body) => post(`/api/orders/${id}/review`, body),
-  updateOrderStatus: (id, to, note = "") => patch(`/api/orders/${id}/status`, { to_status: to, note }),
+  updateLogistics: (id, to, note = "") => patch(`/api/orders/${id}/logistics`, { to_status: to, note }),
+  completeOrder: (id, note = "") => post(`/api/orders/${id}/complete`, { note }),
   sellerCancelOrder: (id, reason) => post(`/api/orders/${id}/cancel`, { reason }),
   recordBalance: (id, note = "") => post(`/api/orders/${id}/payments`, { note }),
   paymentProofs: () => request("/api/payment-proofs"),
@@ -272,6 +283,10 @@ export const realClient: System2Client = {
     }),
   confirmAdminQuote: (id) => post(`/api/admin-quotes/${id}/confirm`),
   cancelAdminQuote: (id) => post(`/api/admin-quotes/${id}/cancel`),
+  createQuoteLink: (id, body) => post(`/api/admin-quotes/${id}/link`, body),
+  revokeQuoteLink: (id) => request(`/api/admin-quotes/${id}/link`, { method: "DELETE" }),
+  quoteLink: (token) => request(`/api/quote-links/${encodeURIComponent(token)}`),
+  confirmQuoteLink: (token) => post(`/api/quote-links/${encodeURIComponent(token)}/confirm`),
   saveAdminQuoteItemAsProduct: (id, itemId, listed) =>
     post(`/api/admin-quotes/${id}/items/${itemId}/save-product`, { listed }),
   pricingSettings: () => request("/api/settings/pricing"),
@@ -315,7 +330,8 @@ const WIRED: (keyof System2Client)[] = [
   "sellerOrders",
   "reviewPreview",
   "reviewOrder",
-  "updateOrderStatus",
+  "updateLogistics",
+  "completeOrder",
   "sellerCancelOrder",
   "recordBalance",
   "paymentProofs",
@@ -344,6 +360,10 @@ const WIRED: (keyof System2Client)[] = [
   "confirmAdminQuote",
   "cancelAdminQuote",
   "saveAdminQuoteItemAsProduct",
+  "createQuoteLink",
+  "revokeQuoteLink",
+  "quoteLink",
+  "confirmQuoteLink",
   "pricingSettings",
   "updatePricingSettings",
   "updateShippingRate",

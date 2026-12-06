@@ -24,10 +24,13 @@ import type {
   Variant,
   WeightEstimate,
 } from "@/lib/system2-domain";
-import { statusLabel } from "@/lib/labels";
+import { logisticsLabel, paymentLabel, statusLabel } from "@/lib/labels";
 import { ApiError } from "@/lib/system2-api";
+import { LOGISTICS_FLOW } from "@/lib/system2-types";
 import type {
   CardLine,
+  HistoryKind,
+  LogisticsStatus,
   OrderStatus,
   PaymentBreakdown,
   PaymentStatus,
@@ -193,6 +196,7 @@ type MockOrder = {
   customer_name: string;
   status: OrderStatus;
   payment_status: PaymentStatus;
+  logistics_status: LogisticsStatus;
   items: CardLine[];
   price_twd: number;
   cost_twd: number;
@@ -222,14 +226,24 @@ function paymentOf(price: number): PaymentBreakdown {
   };
 }
 
-function historyOf(steps: [OrderStatus, number][]): StatusHistory[] {
-  return steps.map(([to, days], i) => ({
-    from_status: i === 0 ? null : steps[i - 1][0],
-    to_status: to,
-    changed_at: daysAgo(days),
-    note: "",
-  }));
+// 歷程的每一步：值本身就看得出是哪一種狀態（三種狀態的值沒有重複）
+type Step = [string, number];
+const PAYMENT_VALUES = new Set<string>(["unpaid", "deposit_pending", "deposit_paid", "balance_pending", "paid", "refund_pending", "refunded"]);
+const kindOf = (value: string): HistoryKind =>
+  (LOGISTICS_FLOW as readonly string[]).includes(value) ? "logistics" : PAYMENT_VALUES.has(value) ? "payment" : "order";
+
+function historyOf(steps: Step[]): StatusHistory[] {
+  const last: Partial<Record<HistoryKind, string>> = {};
+  return steps.map(([to, days]) => {
+    const kind = kindOf(to);
+    const entry = { kind, from_status: last[kind] ?? null, to_status: to, changed_at: daysAgo(days), note: "" };
+    last[kind] = to;
+    return entry;
+  });
 }
+
+const lastOf = (history: StatusHistory[], kind: HistoryKind) =>
+  [...history].reverse().find((h) => h.kind === kind)?.to_status;
 
 function makeOrder(
   id: number,
@@ -237,7 +251,7 @@ function makeOrder(
   items: CardLine[],
   price: number,
   cost: number,
-  steps: [OrderStatus, number][],
+  steps: Step[],
   extra: Partial<MockOrder> = {},
 ): MockOrder {
   const history = historyOf(steps);
@@ -246,8 +260,9 @@ function makeOrder(
     id,
     user_id: customer.id,
     customer_name: customer.name,
-    status: last.to_status,
-    payment_status: "unpaid",
+    status: lastOf(history, "order") as OrderStatus,
+    payment_status: (lastOf(history, "payment") ?? "unpaid") as PaymentStatus,
+    logistics_status: (lastOf(history, "logistics") ?? "not_purchased") as LogisticsStatus,
     items,
     price_twd: price,
     cost_twd: cost,
@@ -276,10 +291,10 @@ const orders: MockOrder[] = [
   makeOrder(3, CHEN, [lineOf(5, 1)], 4420, 3760, [["draft", 1], ["pending_review", 1]], {
     price_changed: true,
   }),
-  makeOrder(4, ME, [lineOf(7, 2)], 620, 527, [["draft", 3], ["pending_review", 3], ["accepted", 2]], {
+  makeOrder(4, ME, [lineOf(7, 2)], 620, 527, [["draft", 3], ["pending_review", 3], ["confirmed", 2], ["deposit_pending", 1]], {
     locked: true,
   }),
-  makeOrder(5, LIN, [lineOf(8, 1)], 450, 382, [["draft", 6], ["pending_review", 6], ["accepted", 5]], {
+  makeOrder(5, LIN, [lineOf(8, 1)], 450, 382, [["draft", 6], ["pending_review", 6], ["confirmed", 5]], {
     locked: true,
   }),
   makeOrder(
@@ -288,8 +303,8 @@ const orders: MockOrder[] = [
     [lineOf(13, 1)],
     1980,
     1624,
-    [["draft", 12], ["pending_review", 12], ["accepted", 11], ["ordered", 9], ["kr_received", 6], ["awaiting_consolidation", 4], ["shipped_tw", 1]],
-    { locked: true, payment_status: "deposit_paid" },
+    [["draft", 12], ["pending_review", 12], ["confirmed", 11], ["deposit_pending", 10], ["deposit_paid", 10], ["processing", 9], ["purchased", 9], ["kr_received", 6], ["awaiting_consolidation", 4], ["shipped_tw", 1]],
+    { locked: true },
   ),
   makeOrder(
     7,
@@ -297,8 +312,8 @@ const orders: MockOrder[] = [
     [lineOf(2, 2)],
     2560,
     2176,
-    [["draft", 20], ["pending_review", 20], ["accepted", 19], ["ordered", 17], ["kr_received", 13], ["awaiting_consolidation", 10], ["shipped_tw", 7], ["arrived", 2]],
-    { locked: true, payment_status: "deposit_paid" },
+    [["draft", 20], ["pending_review", 20], ["confirmed", 19], ["deposit_pending", 18], ["deposit_paid", 18], ["processing", 17], ["purchased", 17], ["kr_received", 13], ["awaiting_consolidation", 10], ["shipped_tw", 7], ["arrived_tw", 4], ["packing", 3], ["shipped_711", 3], ["balance_pending", 3], ["at_store", 2]],
+    { locked: true },
   ),
   makeOrder(8, ME, [lineOf(8, 1)], 450, 382, [["draft", 3], ["pending_review", 3], ["rejected", 2]], {
     reject_reason: "03 Bare Grape 目前缺貨，已改成 05 Jujube（₩13,000），金額有調整，請確認。",
@@ -309,8 +324,8 @@ const orders: MockOrder[] = [
     [lineOf(1, 1)],
     1280,
     1088,
-    [["draft", 30], ["pending_review", 30], ["accepted", 29], ["ordered", 27], ["kr_received", 24], ["awaiting_consolidation", 21], ["shipped_tw", 18], ["arrived", 14]],
-    { locked: true, payment_status: "paid" },
+    [["draft", 30], ["pending_review", 30], ["confirmed", 29], ["deposit_pending", 28], ["deposit_paid", 28], ["processing", 27], ["purchased", 27], ["kr_received", 24], ["awaiting_consolidation", 21], ["shipped_tw", 18], ["arrived_tw", 16], ["packing", 15], ["shipped_711", 15], ["balance_pending", 15], ["at_store", 14], ["picked_up", 14], ["paid", 13], ["completed", 13]],
+    { locked: true },
   ),
 ];
 
@@ -345,33 +360,69 @@ const myOrder = (id: number) => {
 const latestProof = (o: MockOrder) => o.proofs[o.proofs.length - 1] ?? null;
 const hasPendingProof = (o: MockOrder) => latestProof(o)?.status === "pending";
 
-const NEXT_SHIPPING: Partial<Record<OrderStatus, OrderStatus>> = {
-  ordered: "kr_received",
-  kr_received: "awaiting_consolidation",
-  awaiting_consolidation: "shipped_tw",
-  shipped_tw: "arrived",
-};
-
 // 模擬後端算的 allowed_transitions（正式版由 order_service 決定）
 function allowedTransitions(o: MockOrder): OrderStatus[] {
   switch (o.status) {
     case "pending_review":
-      return ["accepted", "cancelled", "rejected"];
-    case "accepted":
-      return o.payment_status === "deposit_paid" ? ["ordered"] : hasPendingProof(o) ? [] : ["cancelled"];
+      return ["rejected", "confirmed", "cancelled"];
+    case "confirmed":
+      return o.payment_status === "unpaid" && !hasPendingProof(o) ? ["cancelled"] : [];
     case "rejected":
       return ["cancelled"];
-    default: {
-      const next = NEXT_SHIPPING[o.status];
-      return next ? [next] : [];
-    }
+    case "processing":
+      return canComplete(o) ? ["completed"] : [];
+    default:
+      return [];
   }
 }
 
-function moveTo(o: MockOrder, to: OrderStatus, note = "") {
-  o.history.push({ from_status: o.status, to_status: to, changed_at: now(), note });
-  o.status = to;
+const canComplete = (o: MockOrder) =>
+  o.status === "processing" && o.logistics_status === "picked_up" && o.payment_status === "paid";
+
+function allowedLogistics(o: MockOrder): LogisticsStatus[] {
+  if (o.status !== "confirmed" && o.status !== "processing") return [];
+  if (o.status === "confirmed" && o.payment_status !== "deposit_paid") return [];
+  return LOGISTICS_FLOW.slice(LOGISTICS_FLOW.indexOf(o.logistics_status) + 1);
+}
+
+const canRecordBalance = (o: MockOrder) =>
+  o.payment_status === "balance_pending" && (o.logistics_status === "at_store" || o.logistics_status === "picked_up");
+
+function record(o: MockOrder, kind: HistoryKind, from: string, to: string, note = "") {
+  o.history.push({ kind, from_status: from, to_status: to, changed_at: now(), note });
   o.status_changed_at = now();
+}
+
+function moveTo(o: MockOrder, to: OrderStatus, note = "") {
+  record(o, "order", o.status, to, note);
+  o.status = to;
+}
+
+function setPayment(o: MockOrder, to: PaymentStatus, note = "") {
+  if (o.payment_status === to) return;
+  record(o, "payment", o.payment_status, to, note);
+  o.payment_status = to;
+}
+
+function statusCard(o: MockOrder) {
+  return {
+    type: "order_status" as const,
+    order_id: o.id,
+    status: o.status,
+    payment_status: o.payment_status,
+    logistics_status: o.logistics_status,
+    status_label: statusLabel(o.status),
+    payment_label: paymentLabel(o.payment_status),
+    logistics_label: logisticsLabel(o.logistics_status),
+    items: o.items,
+    payment: paymentOf(o.price_twd),
+    history: o.history.map((h) => ({
+      kind: h.kind,
+      status: h.to_status,
+      label: h.kind === "payment" ? paymentLabel(h.to_status) : h.kind === "logistics" ? logisticsLabel(h.to_status) : statusLabel(h.to_status),
+      changed_at: h.changed_at,
+    })),
+  };
 }
 
 function toCustomer(o: MockOrder): CustomerOrder {
@@ -381,21 +432,17 @@ function toCustomer(o: MockOrder): CustomerOrder {
     status: o.status,
     status_label: statusLabel(o.status),
     payment_status: o.payment_status,
-    card: {
-      type: "order_status",
-      order_id: o.id,
-      status: o.status,
-      payment_status: o.payment_status,
-      items: o.items,
-      payment: paymentOf(o.price_twd),
-      history: o.history.map((h) => ({ status: h.to_status, changed_at: h.changed_at })),
-    },
+    payment_label: paymentLabel(o.payment_status),
+    logistics_status: o.logistics_status,
+    logistics_label: logisticsLabel(o.logistics_status),
+    source: "website",
+    card: statusCard(o),
     reject_reason: o.reject_reason,
     has_pending_proof: pending,
     latest_proof: latestProof(o),
-    can_upload_proof: o.status === "accepted" && o.payment_status === "unpaid" && !pending,
+    can_upload_proof: o.status === "confirmed" && o.payment_status === "unpaid" && !pending,
     can_cancel:
-      ["pending_review", "rejected", "accepted"].includes(o.status) &&
+      ["pending_review", "rejected", "confirmed"].includes(o.status) &&
       o.payment_status === "unpaid" &&
       !pending,
     can_reconfirm: o.status === "rejected",
@@ -414,6 +461,12 @@ function toSeller(o: MockOrder): SellerOrder {
     status: o.status,
     status_label: statusLabel(o.status),
     payment_status: o.payment_status,
+    payment_label: paymentLabel(o.payment_status),
+    logistics_status: o.logistics_status,
+    logistics_label: logisticsLabel(o.logistics_status),
+    source: "website",
+    note: "",
+    customer_confirmed_at: null,
     quote: {
       type: "seller_quote",
       quote_id: o.quote_id,
@@ -432,7 +485,9 @@ function toSeller(o: MockOrder): SellerOrder {
     has_pending_proof: hasPendingProof(o),
     latest_proof: latestProof(o),
     allowed_transitions: allowedTransitions(o),
-    can_record_balance: o.status === "arrived" && o.payment_status === "deposit_paid",
+    allowed_logistics: allowedLogistics(o),
+    can_complete: canComplete(o),
+    can_record_balance: canRecordBalance(o),
     history: o.history,
     status_changed_at: o.status_changed_at,
     created_at: o.created_at,
@@ -442,7 +497,7 @@ function toSeller(o: MockOrder): SellerOrder {
 // ─────────────────────────── 通知 ───────────────────────────
 
 const notifications: Notification[] = [
-  { id: 1, kind: "order_shipped_tw", order_id: 6, product_request_id: null, message: "訂單 #6 已寄往台灣。", read_at: null, created_at: daysAgo(1, 11) },
+  { id: 1, kind: "logistics_shipped_tw", order_id: 6, product_request_id: null, message: "訂單 #6 已寄往台灣。", read_at: null, created_at: daysAgo(1, 11) },
   { id: 2, kind: "order_rejected", order_id: 8, product_request_id: null, message: "訂單 #8 需要您重新確認：03 Bare Grape 目前缺貨，已改成 05 Jujube（₩13,000），金額有調整，請確認。請到「我的訂單」查看修正後的內容。", read_at: null, created_at: daysAgo(2, 16) },
   { id: 3, kind: "order_accepted", order_id: 4, product_request_id: null, message: "訂單 #4 已接單，成交價 NT$620，請匯訂金 NT$310 後上傳匯款證明。", read_at: daysAgo(2, 12), created_at: daysAgo(2, 11) },
   { id: 4, kind: "request_fulfilled", order_id: null, product_request_id: 1, message: "您詢問的「3CE 絲絨唇釉 #Taupe」已建檔，可以報價了：3CE 絲絨唇釉。", read_at: daysAgo(4, 9), created_at: daysAgo(5, 17) },
@@ -709,6 +764,7 @@ export const mockClient: System2Client = {
       reviewed_at: null,
     };
     o.proofs.push(proof);
+    setPayment(o, "deposit_pending");
     proofImages.set(proof.id, URL.createObjectURL(file));
     notify(o.user_id, "proof_submitted", `已收到訂單 #${o.id} 的匯款證明（NT$${amount_twd}），等待管理者核對。`, { order_id: o.id });
     return clone(proof);
@@ -783,7 +839,7 @@ export const mockClient: System2Client = {
         o.price_twd = Math.ceil(o.cost_twd / (1 - Number(body.margin_override)) / 10) * 10;
       }
       o.locked = true;
-      moveTo(o, "accepted");
+      moveTo(o, "confirmed");
       const p = paymentOf(o.price_twd);
       notify(o.user_id, "order_accepted", `訂單 #${o.id} 已接單，成交價 NT$${p.price_twd}，請匯訂金 NT$${p.deposit_twd} 後上傳匯款證明。`, { order_id: o.id });
     } else {
@@ -795,14 +851,28 @@ export const mockClient: System2Client = {
     }
     return toSeller(o);
   },
-  async updateOrderStatus(id, to, note = "") {
+  async updateLogistics(id, to, note = "") {
     await wait();
     const o = findOrder(id);
-    if (!allowedTransitions(o).includes(to) || to === "accepted" || to === "rejected" || to === "cancelled") {
-      fail(409, "不能跳關或倒退");
+    if (!allowedLogistics(o).includes(to)) fail(409, "物流只能往後，而且要先付訂金才能採購");
+    if (o.status === "confirmed") moveTo(o, "processing");
+    const start = LOGISTICS_FLOW.indexOf(o.logistics_status);
+    for (const step of LOGISTICS_FLOW.slice(start + 1, LOGISTICS_FLOW.indexOf(to) + 1)) {
+      record(o, "logistics", o.logistics_status, step, step === to ? note : `一次更新到「${logisticsLabel(to)}」`);
+      o.logistics_status = step;
     }
-    moveTo(o, to, note);
-    notify(o.user_id, `order_${to}`, `訂單 #${o.id} 已更新為「${statusLabel(to)}」。`, { order_id: o.id });
+    if (LOGISTICS_FLOW.indexOf(to) >= LOGISTICS_FLOW.indexOf("shipped_711") && o.payment_status === "deposit_paid") {
+      setPayment(o, "balance_pending");
+    }
+    notify(o.user_id, `logistics_${to}`, `訂單 #${o.id} 已更新為「${logisticsLabel(to)}」。`, { order_id: o.id });
+    return toSeller(o);
+  },
+  async completeOrder(id) {
+    await wait();
+    const o = findOrder(id);
+    if (!canComplete(o)) fail(409, "已取貨且尾款入帳後才能標記完成");
+    moveTo(o, "completed");
+    notify(o.user_id, "order_completed", `訂單 #${o.id} 已完成，謝謝您的購買。`, { order_id: o.id });
     return toSeller(o);
   },
   async sellerCancelOrder(id, reason) {
@@ -816,9 +886,9 @@ export const mockClient: System2Client = {
   async recordBalance(id) {
     await wait();
     const o = findOrder(id);
-    if (o.status !== "arrived" || o.payment_status !== "deposit_paid") fail(409, "目前不能登記尾款");
-    o.payment_status = "paid";
-    notify(o.user_id, "balance_paid", `訂單 #${o.id} 的尾款已登記，訂單已付清，謝謝您。`, { order_id: o.id });
+    if (!canRecordBalance(o)) fail(409, "到取貨門市或取貨後才能登記尾款");
+    setPayment(o, "paid");
+    notify(o.user_id, "balance_paid", `訂單 #${o.id} 的尾款已入帳，訂單已付清，謝謝您。`, { order_id: o.id });
     return toSeller(o);
   },
   async paymentProofs() {
@@ -831,7 +901,7 @@ export const mockClient: System2Client = {
     if (p.status !== "pending") fail(409, "這筆匯款證明已經處理過了");
     p.status = "approved";
     p.reviewed_at = now();
-    o.payment_status = "deposit_paid";
+    setPayment(o, "deposit_paid");
     notify(o.user_id, "proof_approved", `訂單 #${o.id} 的訂金 NT$${p.amount_twd} 已確認收款，我們會開始採購。`, { order_id: o.id });
     return toSellerProof(o, p);
   },
@@ -843,6 +913,7 @@ export const mockClient: System2Client = {
     p.status = "rejected";
     p.reject_reason = reason.trim();
     p.reviewed_at = now();
+    if (o.payment_status === "deposit_pending") setPayment(o, "unpaid", p.reject_reason);
     notify(o.user_id, "proof_rejected", `訂單 #${o.id} 的匯款證明被退回：${p.reject_reason}。請重新上傳。`, { order_id: o.id });
     return toSellerProof(o, p);
   },
@@ -965,6 +1036,10 @@ export const mockClient: System2Client = {
   confirmAdminQuote: notMocked,
   cancelAdminQuote: notMocked,
   saveAdminQuoteItemAsProduct: notMocked,
+  createQuoteLink: notMocked,
+  revokeQuoteLink: notMocked,
+  quoteLink: notMocked,
+  confirmQuoteLink: notMocked,
   pricingSettings: notMocked,
   updatePricingSettings: notMocked,
   updateShippingRate: notMocked,

@@ -9,7 +9,7 @@
 
 顧客沒說商品、只問「運費多少」「總共多少錢」時，指的是目前購物車：直接用購物車的 variant_id 與數量呼叫 calculate_quote，不要再問顧客要哪個商品或色號。購物車是空的才請顧客說要報價的商品。
 
-顧客同一句話也問到自己的訂單（進度、付款狀態）時，用 get_my_orders 查，用 status_label 說明。只查得到顧客本人的訂單；你不能修改訂單或付款狀態。
+顧客同一句話也問到自己的訂單（進度、付款狀態）時，用 get_my_orders 查，用 status_label、card.logistics_label、card.payment_label 說明。只查得到顧客本人的訂單；你不能修改訂單或付款狀態。
 
 顧客問付款方式或帳號時，用 get_payment_info 照抄內容。
 

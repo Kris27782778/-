@@ -9,6 +9,7 @@ import AdminQuoteItems, {
   percent,
   twd,
 } from "@/components/system2/quotes/AdminQuoteItems";
+import QuoteLinkPanel from "@/components/system2/quotes/QuoteLinkPanel";
 import { INPUT } from "@/components/system2/seller/SellerDialogs";
 import Badge from "@/components/ui/Badge";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
@@ -103,6 +104,8 @@ export default function AdminQuoteEditor({
       />
 
       <Totals quote={quote} />
+
+      <QuoteLinkPanel quote={quote} apply={apply} />
 
       {editable && (
         <footer className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">

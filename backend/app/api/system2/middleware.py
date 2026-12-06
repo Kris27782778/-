@@ -66,6 +66,19 @@ class RateLimiter:
         if wait is not None:
             raise RateLimited("登入嘗試次數太多，請稍後再試", retry_after=wait)
 
+    def check_quote_link(self, request: Request) -> None:
+        """確認連結的查詢與確認：依使用者限制，避免有人一直換 token 猜連結。"""
+        limit = self._settings.quote_link_rate_limit_per_minute
+        wait = self.hit(f"quote-link:{self.key_for(request)}", limit)
+        if wait is not None:
+            raise RateLimited("開啟連結的次數太多，請稍後再試", retry_after=wait)
+
+    def check_register(self, request: Request) -> None:
+        limit = self._settings.register_rate_limit_per_minute
+        wait = self.hit(f"register:{client_ip(request)}", limit)
+        if wait is not None:
+            raise RateLimited("註冊次數太多，請稍後再試", retry_after=wait)
+
 
 def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"

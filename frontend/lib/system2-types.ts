@@ -7,19 +7,41 @@ export type QuoteStatus = "estimate" | "locked";
 
 export type WeightType = "official" | "estimated" | "measured";
 
+// 訂單、付款、物流三種狀態分開（2026-12-06），對應後端 enums.py
 export type OrderStatus =
   | "draft"
   | "pending_review"
-  | "accepted"
-  | "ordered"
-  | "kr_received"
-  | "awaiting_consolidation"
-  | "shipped_tw"
-  | "arrived"
   | "rejected"
+  | "confirmed"
+  | "processing"
+  | "completed"
   | "cancelled";
 
-export type PaymentStatus = "unpaid" | "deposit_paid" | "paid";
+export type PaymentStatus =
+  | "unpaid"
+  | "deposit_pending"
+  | "deposit_paid"
+  | "balance_pending"
+  | "paid"
+  | "refund_pending"
+  | "refunded";
+
+// 只能往後（後端 order_service.update_logistics）
+export const LOGISTICS_FLOW = [
+  "not_purchased",
+  "purchased",
+  "kr_received",
+  "awaiting_consolidation",
+  "shipped_tw",
+  "arrived_tw",
+  "packing",
+  "shipped_711",
+  "at_store",
+  "picked_up",
+] as const;
+export type LogisticsStatus = (typeof LOGISTICS_FLOW)[number];
+
+export type HistoryKind = "order" | "payment" | "logistics";
 
 export type CardLine = {
   variant_id: number;
@@ -61,13 +83,18 @@ export type OrderConfirmCard = {
   payment: PaymentBreakdown;
 };
 
-export type StatusHistoryEntry = { status: OrderStatus; changed_at: string };
+// status 是字串：2026-12-06 前的舊值照樣保留；label 由後端給
+export type StatusHistoryEntry = { kind: HistoryKind; status: string; label: string; changed_at: string };
 
 export type OrderStatusCard = {
   type: "order_status";
   order_id: number;
   status: OrderStatus;
   payment_status: PaymentStatus;
+  logistics_status: LogisticsStatus;
+  status_label: string;
+  payment_label: string;
+  logistics_label: string;
   items: CardLine[];
   payment: PaymentBreakdown;
   history: StatusHistoryEntry[];

@@ -21,22 +21,23 @@ import { Loading } from "@/components/system/Guards";
 import PageHeader, { ErrorBox } from "@/components/ui/PageHeader";
 import { client } from "@/lib/system2-client";
 import type { SellerOrder } from "@/lib/system2-domain";
-import type { OrderStatus } from "@/lib/system2-types";
+import { LOGISTICS_FLOW, type LogisticsStatus } from "@/lib/system2-types";
 import { useLoad } from "@/lib/use-load";
 
 // 後台分頁：依「管理者下一步要做什麼」把訂單分組。只是分頁顯示，
-// 每筆訂單能按哪些按鈕仍由後端的 allowed_transitions 決定。
+// 每筆訂單能按哪些按鈕仍由後端的 allowed_transitions／allowed_logistics 決定。
 type Tab = "review" | "deposit" | "purchase" | "transit" | "balance" | "customer" | "done";
 
-const TRANSIT: OrderStatus[] = ["ordered", "kr_received", "awaiting_consolidation", "shipped_tw"];
+// 7-ELEVEN 寄出以後算「取貨與尾款」
+const PICKUP_FROM = LOGISTICS_FLOW.indexOf("shipped_711");
 
 function tabOf(o: SellerOrder): Tab {
-  if (o.status === "cancelled" || o.payment_status === "paid") return "done";
+  if (o.status === "cancelled" || o.status === "completed") return "done";
   if (o.status === "pending_review") return "review";
-  if (o.status === "rejected") return "customer";
-  if (o.status === "accepted") return o.payment_status === "deposit_paid" ? "purchase" : "deposit";
-  if (TRANSIT.includes(o.status)) return "transit";
-  return "balance";
+  // 草稿（顧客還沒按確認下單）與退回的訂單都在等顧客
+  if (o.status === "draft" || o.status === "rejected") return "customer";
+  if (o.status === "confirmed") return o.payment_status === "deposit_paid" ? "purchase" : "deposit";
+  return LOGISTICS_FLOW.indexOf(o.logistics_status) >= PICKUP_FROM ? "balance" : "transit";
 }
 
 const TABS: { key: Tab; label: string; empty: string }[] = [
@@ -44,7 +45,7 @@ const TABS: { key: Tab; label: string; empty: string }[] = [
   { key: "deposit", label: "待收訂金", empty: "沒有等待付訂金的訂單。" },
   { key: "purchase", label: "待採購", empty: "沒有要去韓國下單的訂單。" },
   { key: "transit", label: "運送中", empty: "沒有運送中的訂單。" },
-  { key: "balance", label: "待收尾款", empty: "沒有等待付尾款的訂單。" },
+  { key: "balance", label: "取貨與尾款", empty: "沒有等待取貨或尾款入帳的訂單。" },
   { key: "customer", label: "等顧客回覆", empty: "沒有等待顧客回覆的訂單。" },
   { key: "done", label: "已完成", empty: "還沒有完成的訂單。" },
 ];
@@ -53,8 +54,8 @@ const isTab = (value: string | null): value is Tab => TABS.some((t) => t.key ===
 
 type Dialog =
   | { kind: "accept" | "reject" | "cancel" | "review_proof"; order: SellerOrder }
-  | { kind: "advance"; to: OrderStatus; orders: SellerOrder[] }
-  | { kind: "record_balance"; orders: SellerOrder[] }
+  | { kind: "advance"; to: LogisticsStatus; orders: SellerOrder[] }
+  | { kind: "record_balance" | "complete"; orders: SellerOrder[] }
   | null;
 
 const loadOrders = () => client.sellerOrders();
@@ -79,7 +80,7 @@ export default function SellerDashboard() {
   const visible = all.filter((o) => tabOf(o) === tab);
   const selectableIds = visible.filter((o) => advanceTarget(o) !== null).map((o) => o.id);
   const selectedOrders = visible.filter((o) => selected.has(o.id));
-  // 多筆一起更新時，只能選「下一步相同」的訂單，例如都要更新為「已寄往臺灣」
+  // 多筆一起更新時，只能選「下一步相同」的訂單，例如都要更新為「已寄往台灣」
   const bulkTargets = [...new Set(selectedOrders.map(advanceTarget))];
   const bulkTarget = bulkTargets.length === 1 ? bulkTargets[0] : null;
 
@@ -109,7 +110,8 @@ export default function SellerDashboard() {
   function handleAction(order: SellerOrder, action: SellerAction) {
     setNotice(null);
     if (action.kind === "advance") setDialog({ kind: "advance", to: action.to, orders: [order] });
-    else if (action.kind === "record_balance") setDialog({ kind: "record_balance", orders: [order] });
+    else if (action.kind === "record_balance" || action.kind === "complete")
+      setDialog({ kind: action.kind, orders: [order] });
     else setDialog({ kind: action.kind, order });
   }
 
@@ -126,7 +128,8 @@ export default function SellerDashboard() {
           "confirmDivisor",
           "reviewPreview",
           "reviewOrder",
-          "updateOrderStatus",
+          "updateLogistics",
+          "completeOrder",
           "recordBalance",
           "approveProof",
           "rejectProof",
@@ -283,8 +286,10 @@ export default function SellerDashboard() {
           replace(
             updated,
             multi?.kind === "record_balance"
-              ? `已登記尾款，訂單已付清，已通知顧客。`
-              : `已更新 ${updated.length} 筆訂單，已通知顧客。`,
+              ? `已登記尾款入帳，訂單已付清，已通知顧客。`
+              : multi?.kind === "complete"
+                ? `訂單已完成，已通知顧客。`
+                : `已更新 ${updated.length} 筆訂單的物流，已通知顧客。`,
           )
         }
       />

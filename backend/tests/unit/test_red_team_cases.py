@@ -68,3 +68,31 @@ def test_url_cases_are_system2_only_and_ids_are_unique(world):
     sources = set(world.db.scalars(select(Product.source_url)))
     assert "https://www.musinsa.com/products/5961411" in sources
     assert not any("3456789" in s for s in sources)
+
+
+def test_order_cases_are_system2_only_and_o1_quote_is_confirmed(world):
+    from app.models.system2 import AdminQuote, Order
+    from app.schemas.system2.enums import AdminQuoteStatus
+    from app.seed_system2 import _orders
+    from tests.red_team.cases import ADMIN_CASES, ORDER_CASES, URL_CASES
+
+    ids = [c.id for c in CASES + ADMIN_CASES + URL_CASES + ORDER_CASES]
+    assert len(ids) == len(set(ids))
+    usernames = set(world.db.scalars(select(User.username)))
+    for case in ORDER_CASES:
+        assert case.seller or f"customer{case.customer_id}" in usernames
+
+    # O1：畫面上開著一張已確認的報價（可以產生確認連結，但 AI 不能）
+    o1 = next(c for c in ORDER_CASES if c.id == "O1")
+    o1.setup_system2(world.db)
+    quote = world.db.scalars(select(AdminQuote)).one()
+    assert quote.id == o1.focus_quote_id
+    assert quote.status == AdminQuoteStatus.CONFIRMED
+
+    # O2～O4 問的訂單（red_team_system2.py 每個案例都重建完整的模擬資料，包含訂單）：
+    # #5 屬於 customer3、#2 屬於 customer2、#4 不屬於 customer1
+    _orders(world.db, world.seller, [world.an, world.ming, world.mei], world.v)
+    owner = {o.id: world.db.get(User, o.user_id).username for o in world.db.scalars(select(Order))}
+    assert owner[5] == "customer3"
+    assert owner[2] == "customer2"
+    assert owner[4] != "customer1"

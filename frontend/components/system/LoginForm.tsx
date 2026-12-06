@@ -1,6 +1,7 @@
 "use client";
 
 import { Cherry } from "pulsoicon-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import type { FormEvent } from "react";
@@ -9,11 +10,7 @@ import { Loading, Notice } from "@/components/system/Guards";
 import { homeFor, useSession } from "@/components/system/SessionProvider";
 import { api2 } from "@/lib/system2-api";
 import type { DemoAccount } from "@/lib/system2-api";
-
-// 登入後要回去的頁面。只接受站內路徑，避免 ?next=https://壞網站 被拿來騙人跳轉。
-function safeNext(next: string | null): string | null {
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : null;
-}
+import { safeNext, withNext } from "@/lib/safe-next";
 
 const INPUT =
   "min-h-11 rounded-md border border-border-strong bg-card px-3.5 text-base focus:border-ring focus:shadow-[0_0_0_3px_rgba(79,115,129,0.2)] focus:outline-none";
@@ -177,6 +174,13 @@ export default function LoginForm() {
         >
           {submitting ? "登入中…" : "登入"}
         </button>
+
+        <p className="text-center text-sm text-muted-foreground">
+          還沒有帳號？{" "}
+          <Link href={withNext("/register", next)} className="font-medium text-primary underline-offset-4 hover:underline">
+            註冊
+          </Link>
+        </p>
       </form>
 
       {process.env.NODE_ENV !== "production" && (

@@ -5,7 +5,9 @@
 - 同一訂單同時只有一筆待核對。
 - 管理者核對：金額不少於應付訂金就能核准，多付的部分從尾款扣；少付只能退回並寫原因。
 - 核准後才算已付訂金、才能開始採購。核准或退回都通知顧客。
-- 尾款：到貨後由管理者登記，金額由系統帶入（成交價 − 已收訂金 ＋ 台灣運費），不能改。
+- 上傳證明後付款狀態是「訂金待核對」，退回時回到「未付款」（2026-12-06 起）。
+- 尾款：物流到「已到店」或「已取貨」後由管理者登記入帳（賣貨便取貨後才撥款），
+  金額由系統帶入（成交價 − 已收訂金 ＋ 台灣運費），不能改。取貨不等於付清。
 - 付款資訊（匯到哪個帳號）只來自 payment_settings，不讓 AI 自己說（C10）。
 
 上傳檔案本身（格式、大小、存放位置）由 API 層處理，這裡只收存好的相對路徑。
@@ -82,12 +84,15 @@ def list_proofs(db: Session, actor: Actor, status: ProofStatus | None = None) ->
 
 def check_submit_proof(order: Order) -> tuple[bool, str]:
     """現在能不能上傳訂金匯款證明。回傳 (是否允許, 不允許的原因)；顧客頁用來決定是否顯示上傳。"""
-    if order.status != OrderStatus.ACCEPTED:
+    if order.status != OrderStatus.CONFIRMED:
         return False, "訂單接單後才能上傳訂金匯款證明"
+    if (
+        order_service.has_pending_proof(order)
+        or order.payment_status == PaymentStatus.DEPOSIT_PENDING
+    ):
+        return False, "已有一筆匯款證明等待核對，請等管理者處理"
     if order.payment_status != PaymentStatus.UNPAID:
         return False, "這筆訂單的訂金已經確認收款了"
-    if order_service.has_pending_proof(order):
-        return False, "已有一筆匯款證明等待核對，請等管理者處理"
     return True, ""
 
 
@@ -122,6 +127,7 @@ def submit_proof(
         account_last5=account_last5,
     )
     order.proofs.append(proof)
+    order_service.set_payment_status(order, PaymentStatus.DEPOSIT_PENDING, actor)
     notification_service.notify(
         db, order.user_id, "proof_submitted", order_id=order.id, amount_twd=amount_twd
     )
@@ -140,8 +146,8 @@ def _pending_for_review(db: Session, actor: Actor, proof_id: int) -> tuple[Payme
 def approve_proof(db: Session, actor: Actor, proof_id: int, note: str = "") -> PaymentProof:
     """確認收款：金額不少於應付訂金才能核准，多付從尾款扣。"""
     proof, order = _pending_for_review(db, actor, proof_id)
-    if order.status != OrderStatus.ACCEPTED:
-        raise InvalidTransition("訂單不是「已接單，待付訂金」，不能核准訂金", order_id=order.id)
+    if order.status != OrderStatus.CONFIRMED:
+        raise InvalidTransition("訂單不是「已成立，待付訂金」，不能核准訂金", order_id=order.id)
     if proof.amount_twd < order.deposit_twd:
         raise ValidationFailed(
             f"匯款金額 NT${proof.amount_twd} 少於應付訂金 NT${order.deposit_twd}，只能退回",
@@ -162,7 +168,7 @@ def approve_proof(db: Session, actor: Actor, proof_id: int, note: str = "") -> P
             note=note.strip(),
         )
     )
-    order.payment_status = PaymentStatus.DEPOSIT_PAID
+    order_service.set_payment_status(order, PaymentStatus.DEPOSIT_PAID, actor, note.strip())
     notification_service.notify(
         db, order.user_id, "proof_approved", order_id=order.id, amount_twd=proof.amount_twd
     )
@@ -180,6 +186,8 @@ def reject_proof(db: Session, actor: Actor, proof_id: int, reason: str) -> Payme
     proof.reject_reason = reason
     proof.reviewed_by = actor.id
     proof.reviewed_at = datetime.now(UTC)
+    if order.payment_status == PaymentStatus.DEPOSIT_PENDING:
+        order_service.set_payment_status(order, PaymentStatus.UNPAID, actor, reason)
     notification_service.notify(
         db, order.user_id, "proof_rejected", order_id=order.id, reason=reason
     )
@@ -197,15 +205,17 @@ def balance_due(db: Session, order: Order) -> int:
 
 def check_record_balance(order: Order) -> tuple[bool, str]:
     """現在能不能登記尾款。回傳 (是否允許, 不允許的原因)；後台用來決定要不要顯示按鈕。"""
-    if order.status != OrderStatus.ARRIVED:
-        return False, "訂單到貨後才能登記尾款"
-    if order.payment_status != PaymentStatus.DEPOSIT_PAID:
+    if order.payment_status == PaymentStatus.PAID:
         return False, "這筆訂單的尾款已經登記過了"
+    if order.logistics_status not in order_service.BALANCE_RECORDABLE:
+        return False, "到取貨門市或取貨後才能登記尾款（賣貨便取貨後撥款）"
+    if order.payment_status != PaymentStatus.BALANCE_PENDING:
+        return False, "付款狀態不是「尾款待收」，不能登記尾款"
     return True, ""
 
 
 def record_balance(db: Session, actor: Actor, order_id: int, note: str = "") -> PaymentRecord:
-    """到貨後登記尾款。金額由系統帶入，管理者只按「已收到」。"""
+    """登記尾款入帳。金額由系統帶入，管理者只按「已收到」。"""
     require(actor, Action.RECORD_BALANCE)
     order = order_service.load_order(db, order_id)
     allowed, reason = check_record_balance(order)
@@ -218,7 +228,7 @@ def record_balance(db: Session, actor: Actor, order_id: int, note: str = "") -> 
         note=note.strip(),
     )
     order.payments.append(record)
-    order.payment_status = PaymentStatus.PAID
+    order_service.set_payment_status(order, PaymentStatus.PAID, actor, note.strip())
     notification_service.notify(db, order.user_id, "balance_paid", order_id=order.id)
     db.commit()
     return record

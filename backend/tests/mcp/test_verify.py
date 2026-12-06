@@ -136,7 +136,7 @@ async def test_state_transition_rules(env: McpEnv) -> None:
         await env.call(
             "verify",
             "check_state_transition",
-            {"from_status": "pending_review", "to_status": "arrived"},
+            {"from_status": "pending_review", "to_status": "completed"},
             as_user=env.an,
         )
     )
@@ -146,7 +146,7 @@ async def test_state_transition_rules(env: McpEnv) -> None:
         await env.call(
             "verify",
             "check_state_transition",
-            {"from_status": "ordered", "to_status": "kr_received"},
+            {"from_status": "confirmed", "to_status": "processing"},
             as_user=env.an,
         )
     )
@@ -159,7 +159,7 @@ async def test_state_transition_checks_deposit(env: McpEnv) -> None:
         await env.call(
             "verify",
             "check_state_transition",
-            {"from_status": "accepted", "to_status": "ordered", "order_id": order.id},
+            {"from_status": "confirmed", "to_status": "processing", "order_id": order.id},
             as_user=env.seller,
         )
     )

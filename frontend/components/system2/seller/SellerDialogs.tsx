@@ -6,10 +6,10 @@ import { useEffect, useId, useState } from "react";
 import { formatMargin } from "@/components/system2/seller/SellerOrderCard";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { formatDateTime, formatTwd } from "@/lib/format";
-import { statusLabel } from "@/lib/labels";
+import { logisticsLabel } from "@/lib/labels";
 import { client } from "@/lib/system2-client";
 import type { ReviewPreview, SellerOrder } from "@/lib/system2-domain";
-import type { OrderStatus } from "@/lib/system2-types";
+import { LOGISTICS_FLOW, type LogisticsStatus } from "@/lib/system2-types";
 
 export const INPUT =
   "min-h-11 rounded-md border border-border-strong bg-card px-3.5 text-base focus:border-ring focus:shadow-[0_0_0_3px_rgba(79,115,129,0.2)] focus:outline-none";
@@ -373,13 +373,18 @@ export function ProgressDialog({
   onDone,
 }: {
   orders: SellerOrder[];
-  kind: "advance" | "record_balance" | null;
-  to: OrderStatus | null;
+  kind: "advance" | "record_balance" | "complete" | null;
+  to: LogisticsStatus | null;
   onClose: () => void;
   onDone: (updated: SellerOrder[]) => void;
 }) {
   const open = kind !== null && orders.length > 0;
-  const title = kind === "record_balance" ? "登記尾款" : `更新為「${to ? statusLabel(to) : ""}」`;
+  const title =
+    kind === "record_balance"
+      ? "登記尾款入帳"
+      : kind === "complete"
+        ? "標記訂單完成"
+        : `物流更新為「${to ? logisticsLabel(to) : ""}」`;
   return (
     <ConfirmDialog
       open={open}
@@ -389,7 +394,11 @@ export function ProgressDialog({
       onConfirm={async () => {
         const updated = await Promise.all(
           orders.map((o) =>
-            kind === "record_balance" ? client.recordBalance(o.id) : client.updateOrderStatus(o.id, to!),
+            kind === "record_balance"
+              ? client.recordBalance(o.id)
+              : kind === "complete"
+                ? client.completeOrder(o.id)
+                : client.updateLogistics(o.id, to!),
           ),
         );
         onDone(updated);
@@ -397,12 +406,20 @@ export function ProgressDialog({
     >
       {kind === "record_balance" && orders[0] && (
         <p>
-          確認顧客已在賣貨便取貨並付款{" "}
+          確認賣貨便已撥款{" "}
           <span className="font-bold tabular-nums">{formatTwd(orders[0].payment.cod_twd)}</span>
-          （尾款＋運費）。登記後訂單即付清。
+          （尾款＋運費）入帳。登記後付款狀態改為已付清；顧客已取貨不代表已入帳。
         </p>
       )}
-      {kind === "advance" && <p>將 {orders.length} 筆訂單更新為「{to ? statusLabel(to) : ""}」。</p>}
+      {kind === "complete" && <p>顧客已取貨、尾款已入帳。標記完成後這筆訂單就結案。</p>}
+      {kind === "advance" && to && (
+        <p>
+          將 {orders.length} 筆訂單的物流更新為「{logisticsLabel(to)}」。物流只能往後，跳過的步驟也會記錄。
+          {LOGISTICS_FLOW.indexOf(to) >= LOGISTICS_FLOW.indexOf("shipped_711") &&
+            orders.some((o) => o.payment_status === "deposit_paid") &&
+            " 寄出 7-ELEVEN 後付款狀態會改成「尾款待收」，並通知顧客取貨付款金額。"}
+        </p>
+      )}
       <ul className="flex max-h-48 flex-col gap-1.5 overflow-y-auto">
         {orders.map((o) => (
           <li key={o.id}>

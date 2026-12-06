@@ -9,24 +9,60 @@ class Role(StrEnum):
 
 
 class OrderStatus(StrEnum):
-    """訂單狀態。合法的變更由 order_service 檢查（技術架構文件「訂單狀態」）。"""
+    """訂單狀態。合法的變更由 order_service 檢查（技術架構文件「訂單狀態」）。
+
+    2026-12-06 起訂單、付款、物流三種狀態分開（docs/09-assisted-order-status-plan.md 第 3 節）：
+    這裡只表示訂單本身成立到哪裡，物流進度看 LogisticsStatus，付款看 PaymentStatus。
+    """
 
     DRAFT = "draft"  # 草稿（確認卡）
-    PENDING_REVIEW = "pending_review"  # 待管理者確認
-    ACCEPTED = "accepted"  # 已確認，待付訂金
-    ORDERED = "ordered"  # 已完成訂購
-    KR_RECEIVED = "kr_received"  # 韓國端已收貨
-    AWAITING_CONSOLIDATION = "awaiting_consolidation"  # 等待集運
-    SHIPPED_TW = "shipped_tw"  # 已寄往臺灣
-    ARRIVED = "arrived"  # 已到貨
+    PENDING_REVIEW = "pending_review"  # 顧客確認下單，待管理者確認報價
     REJECTED = "rejected"  # 退回，顧客重新確認
+    CONFIRMED = "confirmed"  # 已鎖價成立，待付訂金或待採購
+    PROCESSING = "processing"  # 已開始採購，物流進行中
+    COMPLETED = "completed"  # 已取貨且已付清
     CANCELLED = "cancelled"  # 已取消
 
 
 class PaymentStatus(StrEnum):
     UNPAID = "unpaid"
+    DEPOSIT_PENDING = "deposit_pending"  # 已上傳匯款證明，待管理者核對
     DEPOSIT_PAID = "deposit_paid"  # 已付訂金 50%
-    PAID = "paid"  # 已付清（取貨時賣貨便貨到付款）
+    BALANCE_PENDING = "balance_pending"  # 7-ELEVEN 已寄出，等取貨付款（賣貨便代收）
+    PAID = "paid"  # 已付清：管理者登記尾款入帳（取貨不等於已付清）
+    REFUND_PENDING = "refund_pending"  # 退款中（只定義，尚未開放）
+    REFUNDED = "refunded"  # 已退款（只定義，尚未開放）
+
+
+class LogisticsStatus(StrEnum):
+    """物流狀態，只能往後、不能倒退（order_service.update_logistics）。"""
+
+    NOT_PURCHASED = "not_purchased"  # 尚未採購
+    PURCHASED = "purchased"  # 已在韓國完成訂購
+    KR_RECEIVED = "kr_received"  # 韓國集運倉已收貨
+    AWAITING_CONSOLIDATION = "awaiting_consolidation"  # 等待集運
+    SHIPPED_TW = "shipped_tw"  # 已寄往台灣
+    ARRIVED_TW = "arrived_tw"  # 已抵達台灣
+    PACKING = "packing"  # 打包中
+    SHIPPED_711 = "shipped_711"  # 7-ELEVEN 賣貨便已寄出
+    AT_STORE = "at_store"  # 已到取貨門市
+    PICKED_UP = "picked_up"  # 顧客已取貨
+
+
+class OrderSource(StrEnum):
+    """訂單來源：網站是顧客自己下單；LINE／其他是管理者報價後由顧客用確認連結成立。"""
+
+    WEBSITE = "website"
+    LINE = "line"
+    OTHER = "other"
+
+
+class HistoryKind(StrEnum):
+    """order_status_history 每一筆記的是哪一種狀態。"""
+
+    ORDER = "order"
+    PAYMENT = "payment"
+    LOGISTICS = "logistics"
 
 
 class QuoteStatus(StrEnum):

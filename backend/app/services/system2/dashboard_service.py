@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.models.system2 import AdminQuote, Order, PaymentProof, ProductRequest, Quote
 from app.schemas.system2.enums import (
     AdminQuoteStatus,
+    LogisticsStatus,
     OrderStatus,
     PaymentStatus,
     ProductRequestStatus,
@@ -37,11 +38,14 @@ from app.services.system2.errors import ValidationFailed
 from app.services.system2.fx_service import TAIPEI
 from app.services.system2.permission_service import Action, Actor, require
 
+# 運送中：已採購到 7-ELEVEN 寄出前（到店、取貨改看待收尾款）
 IN_TRANSIT = (
-    OrderStatus.ORDERED,
-    OrderStatus.KR_RECEIVED,
-    OrderStatus.AWAITING_CONSOLIDATION,
-    OrderStatus.SHIPPED_TW,
+    LogisticsStatus.PURCHASED,
+    LogisticsStatus.KR_RECEIVED,
+    LogisticsStatus.AWAITING_CONSOLIDATION,
+    LogisticsStatus.SHIPPED_TW,
+    LogisticsStatus.ARRIVED_TW,
+    LogisticsStatus.PACKING,
 )
 MONTHS_SHOWN = 3
 
@@ -120,10 +124,14 @@ def _count(db: Session, model, *conditions) -> int:  # type: ignore[no-untyped-d
 
 def _todo(db: Session) -> Todo:
     # 待收尾款要用每筆實收的訂金計算（多付從尾款扣），付款紀錄一次載入，設定只讀一次
+    # 待收尾款：7-ELEVEN 寄出後付款是「尾款待收」，管理者登記入帳前都算（取貨不等於付清）
     arrived = db.scalars(
         select(Order)
         .options(selectinload(Order.payments))
-        .where(Order.status == OrderStatus.ARRIVED, Order.payment_status != PaymentStatus.PAID)
+        .where(
+            Order.status == OrderStatus.PROCESSING,
+            Order.payment_status == PaymentStatus.BALANCE_PENDING,
+        )
     ).all()
     settings = pricing_service.get_pricing_settings(db)
     return Todo(
@@ -135,10 +143,15 @@ def _todo(db: Session) -> Todo:
         to_purchase=_count(
             db,
             Order,
-            Order.status == OrderStatus.ACCEPTED,
+            Order.status == OrderStatus.CONFIRMED,
             Order.payment_status == PaymentStatus.DEPOSIT_PAID,
         ),
-        in_transit=_count(db, Order, Order.status.in_(IN_TRANSIT)),
+        in_transit=_count(
+            db,
+            Order,
+            Order.status == OrderStatus.PROCESSING,
+            Order.logistics_status.in_(IN_TRANSIT),
+        ),
         arrived_unpaid=len(arrived),
         balance_due_twd=sum(order_service.order_payment(db, o, settings).cod_twd for o in arrived),
         draft_admin_quotes=_count(
