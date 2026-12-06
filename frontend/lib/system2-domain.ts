@@ -503,6 +503,31 @@ export type DashboardMonth = {
   margin: string | null; // 沒有訂單時為 null
 };
 
+// POST /api/products/parse-url：只辨識網址，不連到網站
+export type ParsedProductUrl = {
+  platform: string;
+  product_code: string;
+  canonical_url: string; // 去掉追蹤參數的標準網址
+  fetched: boolean; // 永遠 false：Olive Young、MUSINSA 不允許程式擷取
+  fetch_reason: string;
+  product: Product | null; // 資料庫已有就附上（含下架的）
+};
+
+// POST /api/products/parse-text：每個值都在貼上的原文找得到；找不到的列在 rejected
+export type ParsedPageText = {
+  brand: string | null;
+  name: string | null;
+  price_krw: number | null; // 建議的價格：有折扣價用折扣價
+  original_price_krw: number | null;
+  sale_price_krw: number | null;
+  variants: { spec: string; price_krw: number | null }[]; // price_krw 為 null 就用商品的 price_krw
+  domestic_shipping_krw: number | null;
+  weight_g: number | null;
+  rejected: { field: string; value: string; reason: string }[];
+  ignored_instructions: string[]; // 疑似對 AI 下指令、核對時排除的句子
+  notes: string[];
+};
+
 export type DashboardRevenue = {
   month: string;
   months: DashboardMonth[]; // 所選月份在最前面，接著往前兩個月

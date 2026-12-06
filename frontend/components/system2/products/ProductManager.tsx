@@ -62,7 +62,7 @@ export default function ProductManager() {
       <PageHeader
         title="商品管理"
         description="新增商品與規格，確認價格後顧客才能拿到正式報價。每個商品都要記錄官網來源網址。下架的商品不會出現在顧客的商品牆，AI 也查不到；已送出的訂單不受影響。"
-        uses={["products", "createProduct", "updateProduct", "uploadProductImage", "updateVariant", "weightEstimates"]}
+        uses={["products", "createProduct", "parseProductUrl", "parseProductText", "updateProduct", "uploadProductImage", "updateVariant", "weightEstimates"]}
         actions={
           <button
             type="button"

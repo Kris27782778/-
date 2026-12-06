@@ -110,6 +110,39 @@ class ParseUrlOut(BaseModel):
     product: ProductOut | None  # 資料庫裡來源網址是同一個商品的那筆（含下架的）
 
 
+class ParseTextIn(_Request):
+    """POST /api/products/parse-text：管理者從商品頁複製的文字。只當資料，不存原文。"""
+
+    text: str = Field(min_length=1, max_length=8000)
+
+
+class ParseTextRejectedOut(BaseModel):
+    field: str
+    value: str
+    reason: str
+
+
+class ParseTextVariantOut(BaseModel):
+    spec: str
+    price_krw: int | None  # 這個規格自己的價格；None 就用商品的 price_krw
+
+
+class ParseTextOut(BaseModel):
+    """整理結果。每個欄位都在原文找得到；找不到的列在 rejected。價格一律尚未確認。"""
+
+    brand: str | None
+    name: str | None
+    price_krw: int | None  # 建議填進規格的價格：有折扣價用折扣價，否則用原價
+    original_price_krw: int | None
+    sale_price_krw: int | None
+    variants: list[ParseTextVariantOut]
+    domestic_shipping_krw: int | None  # 韓國境內運費，報價時用；商品資料沒有這個欄位
+    weight_g: int | None  # 原文寫了重量才有，類型是「官網標示」
+    rejected: list[ParseTextRejectedOut]
+    ignored_instructions: list[str]  # 疑似對 AI 下指令、核對時排除的句子
+    notes: list[str]
+
+
 class VariantCreate(_Request):
     """新增規格。重量三選一：填 weight_g、選備用重量表 weight_estimate_id、或先不填（不能報價）。"""
 

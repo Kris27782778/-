@@ -27,6 +27,7 @@ from app.core.config import Settings
 def register(app: FastAPI, settings: Settings) -> None:
     middleware.install(app, settings)
     app.state.chat_pipeline = build_chat_pipeline(settings)
+    app.state.page_text_extractor = build_page_text_extractor(settings)
     for module in (
         auth,
         chat,
@@ -54,3 +55,17 @@ def build_chat_pipeline(settings: Settings) -> ChatPipeline:
     from app.db_system2 import SessionLocal
 
     return AgentPipeline.from_settings(settings, SessionLocal)
+
+
+def build_page_text_extractor(settings: Settings):  # type: ignore[no-untyped-def]
+    """新增商品表單的「貼上頁面文字整理」。沒有 LLM key 時照實回覆尚未設定。
+
+    測試可以把 app.state.page_text_extractor 換成假的。
+    """
+    from app.agents.system2.page_text import NotReadyExtractor, PageTextExtractor
+
+    if not (settings.atp_api_key or settings.groq_api_key or settings.gemini_api_key):
+        return NotReadyExtractor()
+    from app.agents.system2.llm_gateway import LLMGateway
+
+    return PageTextExtractor(LLMGateway(settings))

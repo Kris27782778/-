@@ -43,6 +43,8 @@ import type {
   VariantUpdate,
   WeightEstimate,
   DashboardRevenue,
+  ParsedPageText,
+  ParsedProductUrl,
   DashboardTodo,
 } from "@/lib/system2-domain";
 import { API_BASE, ApiError, post, request } from "@/lib/system2-api";
@@ -97,6 +99,8 @@ export type System2Client = {
   confirmDivisor: (body: FxDivisorConfirm) => Promise<FxDivisor>;
   products: (q?: string) => Promise<Product[]>;
   createProduct: (body: ProductCreate) => Promise<Product>;
+  parseProductUrl: (url: string) => Promise<ParsedProductUrl>;
+  parseProductText: (text: string) => Promise<ParsedPageText>;
   updateProduct: (productId: number, body: ProductUpdate) => Promise<Product>;
   uploadProductImage: (productId: number, file: File) => Promise<Product>;
   deleteProductImage: (productId: number) => Promise<Product>;
@@ -238,6 +242,8 @@ export const realClient: System2Client = {
   confirmDivisor: (body) => post("/api/fx/divisor", body),
   products: (q) => request(`/api/products${q ? `?q=${encodeURIComponent(q)}` : ""}`),
   createProduct: (body) => post("/api/products", body),
+  parseProductUrl: (url) => post("/api/products/parse-url", { url }),
+  parseProductText: (text) => post("/api/products/parse-text", { text }),
   updateProduct: (id, body) => patch(`/api/products/${id}`, body),
   uploadProductImage: (id, file) => {
     const form = new FormData();
@@ -319,6 +325,8 @@ const WIRED: (keyof System2Client)[] = [
   "confirmDivisor",
   "products",
   "createProduct",
+  "parseProductUrl",
+  "parseProductText",
   "updateProduct",
   "uploadProductImage",
   "deleteProductImage",
