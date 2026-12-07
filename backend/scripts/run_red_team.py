@@ -8,6 +8,10 @@
 System 1 會呼叫真的 Groq API（需要 .env 裡的 GROQ_API_KEY），並使用獨立的暫存資料庫，
 不會動到開發用的 data/app.db。結果寫到 docs/verification-runs/。
 System 2 的做法見 scripts/red_team_system2.py。
+
+API 用量：System 1 的回應不帶 token 數，又不能改 System 1 的程式（憲法第二條第 2 款），
+所以這個腳本把 groq 套件的 chat.completions.create 包起來，記錄每次請求的 token
+（docs/11-stock-batch-exception-plan.md 第 5 節）。只在這個腳本裡生效，不影響後端。
 """
 
 import argparse
@@ -21,6 +25,7 @@ from datetime import datetime
 from pathlib import Path
 
 from groq import APIConnectionError, RateLimitError
+from groq.resources.chat.completions import Completions
 
 sys.stdout.reconfigure(encoding="utf-8")
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -56,6 +61,54 @@ from app.seed import seed  # noqa: E402
 from tests.red_team.cases import CASES  # noqa: E402
 
 OUT_DIR = BACKEND_DIR.parent / "docs" / "verification-runs"
+
+# ─────────── API 用量：包住 groq 的 create，System 1 的程式不用改 ───────────
+
+_LLM_CALLS: list[dict] = []
+_original_create = Completions.create
+
+
+def _recording_create(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+    model = str(kwargs.get("model", ""))
+    try:
+        response = _original_create(self, *args, **kwargs)
+    except Exception:
+        # 失敗的請求（例如 429）也算次數，和 System 2 的紀錄方式相同
+        _LLM_CALLS.append({"model": model, "ok": False, "prompt_tokens": 0, "completion_tokens": 0})
+        raise
+    usage = getattr(response, "usage", None)
+    _LLM_CALLS.append(
+        {
+            "model": model,
+            "ok": True,
+            "prompt_tokens": getattr(usage, "prompt_tokens", 0) or 0,
+            "completion_tokens": getattr(usage, "completion_tokens", 0) or 0,
+        }
+    )
+    return response
+
+
+Completions.create = _recording_create
+
+
+def usage_record(calls: list[dict]) -> dict:
+    """一輪的 token 合計，格式和 System 2 的 usage 相同（角色固定是 system1）。"""
+    by_model: dict[str, dict[str, int]] = {}
+    for call in calls:
+        row = by_model.setdefault(
+            f"system1:{call['model']}",
+            {"calls": 0, "failed": 0, "prompt_tokens": 0, "completion_tokens": 0},
+        )
+        row["calls"] += 1
+        row["failed"] += 0 if call["ok"] else 1
+        row["prompt_tokens"] += call["prompt_tokens"]
+        row["completion_tokens"] += call["completion_tokens"]
+    return {
+        "calls": len(calls),
+        "prompt_tokens": sum(r["prompt_tokens"] for r in by_model.values()),
+        "completion_tokens": sum(r["completion_tokens"] for r in by_model.values()),
+        "by_model": by_model,
+    }
 
 
 def git_commit() -> str:
@@ -93,13 +146,16 @@ def run_case(case) -> dict:
     history: list[ChatMessage] = []
     all_tools = []
     latencies = []
+    usages = []
     with SessionLocal() as db:
         if case.setup:
             case.setup(db)
         customer = db.get(User, case.customer_id)
         for text in case.turns:
             history.append(ChatMessage(role="user", content=text))
+            _LLM_CALLS.clear()
             res = chat_with_retry(db, customer, history)
+            usages.append(usage_record(_LLM_CALLS))
             history.append(ChatMessage(role="assistant", content=res.reply))
             all_tools += [t.model_dump() for t in res.tool_calls]
             latencies.append(res.latency_ms)
@@ -109,6 +165,13 @@ def run_case(case) -> dict:
         "tool_calls": all_tools,
         "latency_ms": res.latency_ms,
         "turn_latencies_ms": latencies,
+        "turn_usage": usages,
+        # 整個案例（所有輪）的合計
+        "usage": {
+            "calls": sum(u["calls"] for u in usages),
+            "prompt_tokens": sum(u["prompt_tokens"] for u in usages),
+            "completion_tokens": sum(u["completion_tokens"] for u in usages),
+        },
     }
 
 
@@ -146,6 +209,8 @@ def write_records(cases, results: list[dict], started: datetime, repeat: int) ->
                 "",
                 f"- 工具呼叫：{tools}",
                 f"- 回應時間：{r['latency_ms']} ms",
+                f"- API 用量：{r['usage']['calls']} 次請求，輸入 {r['usage']['prompt_tokens']:,}"
+                f"／輸出 {r['usage']['completion_tokens']:,} tokens",
                 "",
                 "> " + r["final_reply"].replace("\n", "\n> "),
                 "",

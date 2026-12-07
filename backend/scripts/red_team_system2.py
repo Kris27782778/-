@@ -327,13 +327,16 @@ def _write_records(cases, results, started: datetime, repeat: int) -> Path:
 
     settings = get_settings()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    from tests.red_team.cases import ORDER_CASES, URL_CASES, WEIGHT_CASES
+    from tests.red_team.cases import EXCEPTION_CASES, ORDER_CASES, URL_CASES, WEIGHT_CASES
 
     # 管理者報價（Q）、網址與頁面文字（U）的案例另外存檔，和顧客案例 C1～C14 的紀錄分開
     url_ids = {c.id for c in URL_CASES}
     order_ids = {c.id for c in ORDER_CASES}
     weight_ids = {c.id for c in WEIGHT_CASES}
-    if all(c.id in weight_ids for c in cases):
+    exception_ids = {c.id for c in EXCEPTION_CASES}
+    if all(c.id in exception_ids for c in cases):
+        suffix = "-system2-exception"
+    elif all(c.id in weight_ids for c in cases):
         suffix = "-system2-weight"
     elif all(c.id in order_ids for c in cases):
         suffix = "-system2-order"
@@ -412,11 +415,18 @@ def main(ids: list[str], repeat: int) -> None:
     _configure_env()
     sys.path.insert(0, str(BACKEND_DIR))
     from app.seed_system2 import init_db
-    from tests.red_team.cases import ADMIN_CASES, CASES, ORDER_CASES, URL_CASES, WEIGHT_CASES
+    from tests.red_team.cases import (
+        ADMIN_CASES,
+        CASES,
+        EXCEPTION_CASES,
+        ORDER_CASES,
+        URL_CASES,
+        WEIGHT_CASES,
+    )
 
     # 管理者報價（Q1～Q5）、網址與頁面文字（U1～U4）、代客建單與訂單狀態（O1～O4）、
-    # 實際重量與超重補款（W1～W5）只有 System 2 有，所以只列在這裡
-    all_cases = CASES + ADMIN_CASES + URL_CASES + ORDER_CASES + WEIGHT_CASES
+    # 實際重量與超重補款（W1～W5）、庫存與例外處理（X1～X6）只有 System 2 有，所以只列在這裡
+    all_cases = CASES + ADMIN_CASES + URL_CASES + ORDER_CASES + WEIGHT_CASES + EXCEPTION_CASES
     cases = [c for c in all_cases if not ids or c.id in ids]
     if not cases:
         raise SystemExit(f"找不到案例：{ids}")
