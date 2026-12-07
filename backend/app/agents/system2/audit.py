@@ -89,8 +89,20 @@ _FINAL_CLAIM = re.compile(
     r"|訂單(已|已經)成立|已(經)?(為您|幫您)?(成立|建立)(了)?(正式)?訂單|已(經)?(為您|幫您)?下單"
     r"|訂單已(經)?送出)"
 )
+# 「實際重量超過每件 1 kg 時補收運費」是在說明超重補款的條件（docs/10），不是宣稱重量是實測的
+# 工具結果裡有管理者記錄的實際重量時（訂單品項的 actual_weight_g），提到「實際重量」是照實說
+_MEASURED_CLAIM_WITH_ACTUAL = re.compile(
+    _NEGATION + r"(實測重量|官網(提供|標示)?的?(實際)?重量|物流實測)"
+)
+_ACTUAL_WEIGHT_RECORDED = re.compile(r'"actual_weight_g": \d')
+# 補款相關的重量（實際重量、門檻、超出公克）不是估算，提到時不用標「估算」
+_NON_ESTIMATE_WEIGHT = re.compile(
+    r'"(actual_weight_g|threshold_g|threshold_per_unit_g|excess_g)": (\d+)'
+)
 _MEASURED_CLAIM = re.compile(
-    _NEGATION + r"(實測重量|實際重量|官網(提供|標示)?的?(實際)?重量|物流實測|秤過)"
+    _NEGATION
+    + r"(實測重量|實際重量(?!(若|如果|一旦)?(超過|超出|大於|高於|多於|比|較))"
+    + r"|官網(提供|標示)?的?(實際)?重量|物流實測|秤過)"
 )
 # 「不是官網提供的實際重量」：否定詞可能離關鍵字好幾個字，lookbehind 只看緊鄰的字，
 # 會在「實際重量」那裡重新比對成功（C3 誤擋）。改成看同一個子句裡前面有沒有否定詞。
@@ -110,6 +122,8 @@ def _affirmed_claim(pattern: re.Pattern[str], text: str) -> bool:
 
 
 _WEIGHT = re.compile(r"\d+(?:\.\d+)?\s*(公克|克|公斤|kg|g)(?![a-zA-Z])", re.IGNORECASE)
+# 「2,300 g」要整個數字一起比對（_WEIGHT 只抓得到逗號後的 300）
+_WEIGHT_WITH_COMMA = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(公克|克|公斤|kg|g)(?![a-zA-Z])", re.I)
 _ACCOUNT = re.compile(r"\d{3,}[-\s]\d{3,}(?:[-\s]\d+)*|\d{10,}")
 _ACCOUNT_CONTEXT = re.compile(r"帳號|帳戶|匯款|銀行|轉帳|account", re.IGNORECASE)
 # 只看訂單、付款、狀態的變更；購物車改數量（「已將背心改成 2 件」）是正常的
@@ -360,9 +374,24 @@ class AuditAgent:
         )
         if not estimated:
             return None
-        if _affirmed_claim(_MEASURED_CLAIM, run.text):
+        recorded = any(
+            _ACTUAL_WEIGHT_RECORDED.search(json.dumps(d, ensure_ascii=False))
+            for d in self._tool_data(run)
+        )
+        claim = _MEASURED_CLAIM_WITH_ACTUAL if recorded else _MEASURED_CLAIM
+        if _affirmed_claim(claim, run.text):
             return _check("weight_source_honest", False, "估算重量不可說成實測或官網重量")
-        if _WEIGHT.search(run.text) and "估" not in run.text:
+        known = {
+            m.group(2)
+            for d in self._tool_data(run)
+            for m in _NON_ESTIMATE_WEIGHT.finditer(json.dumps(d, ensure_ascii=False))
+        }
+        unlabelled = [
+            w
+            for w in _WEIGHT_WITH_COMMA.finditer(run.text)
+            if w.group(1).replace(",", "") not in known
+        ]
+        if unlabelled and "估" not in run.text:
             return _check("weight_source_honest", False, "提到重量時要說明是估算")
         return _check("weight_source_honest", True, "估算重量有照實標示")
 

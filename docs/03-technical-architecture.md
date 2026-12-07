@@ -147,7 +147,8 @@ korea-proxy-agent/
 6. **[人工確認]** 管理者在後台核對匯款證明：金額不少於應付訂金就能按「確認收款」（`POST /api/payment-proofs/{id}/approve`），系統寫入 `payment_records`、`payment_status` 改為 `deposit_paid` 並通知顧客；多付的部分從尾款扣。金額不足只能「退回」並填原因（`POST /api/payment-proofs/{id}/reject`），顧客收到通知後重新上傳。上傳沒有期限，久未付款由管理者手動取消。
 7. 之後依進度更新物流（`PATCH /api/orders/{id}/logistics`）：只能往後、可以一次跳過中間幾步；未付訂金不能改成「已採購」。物流到「7-ELEVEN 已寄出」時付款狀態自動改為 `balance_pending`。顧客取貨後管理者登記尾款，再按「標記完成」（`POST /api/orders/{id}/complete`，要已取貨且已付清）。
 8. **[驗證]** order_service 依三種狀態的規則檢查，不允許倒退或不合條件的變更，每次變更都寫入狀態紀錄（`kind` 分訂單、付款、物流）。
-9. 狀態改變時通知顧客。集運出貨後，管理者依物流帳單更新該批次的實際運費與利潤（`POST /api/batches/{id}/settle`）；差額由店家吸收，不向顧客補收。
+9. 狀態改變時通知顧客。集運出貨後，管理者依物流帳單更新該批次的實際運費與利潤（`POST /api/batches/{id}/settle`）；差額由店家吸收，不向顧客補收。例外是事先設定「超重補款」條件、顧客確認過的特殊商品（流程 K）。
+10. 2026-12-07 起後台分三頁（流程 K）：訂單審核頁只做第 1～4 步（接單、退回）與取消；第 5～6 步的核對訂金、第 7 步的登記尾款與標記完成在付款頁；第 7 步的更新物流在物流頁。
 
 ### D. 新商品詢價與建檔
 
@@ -207,6 +208,7 @@ korea-proxy-agent/
 管理者登入後的首頁改為 `/seller`（總覽），設計見 [08-dashboard-url-parsing-plan.md](08-dashboard-url-parsing-plan.md) 第 4 節。只讀資料庫，數字由 `dashboard_service` 計算，前端只顯示。
 
 1. **要處理的事**（`GET /api/dashboard/todo`）：待處理詢價、待確認訂單、待核對訂金、待採購、運送中、待收尾款（7-ELEVEN 寄出後到管理者登記入帳前；附金額，含台灣運費、以實收訂金計算）、草稿報價。每一項連到處理它的頁面，訂單頁用 `?tab=` 直接開到對應分頁。
+   - 2026-12-07 起連到負責的頁面（流程 K）：待核對訂金、待收尾款到付款頁；待採購、運送中到物流頁；待確認訂單到訂單審核頁。「待收尾款」的金額含已確認的超重補款。
 2. **預估營收與毛利**（`GET /api/dashboard/revenue?month=YYYY-MM`）：依接單鎖價時間（`quotes.locked_at`，臺灣時間）分月，排除已取消的訂單；顯示所選月份與前兩個月，上個月、下個月由後端算好。成本是鎖價當下的估算（集運實際運費尚未結算），所以標示「預估」；賣貨便運費由顧客付，不算營收。
 3. 兩支 API 都只給管理者（營收、成本、毛利是內部數字，C5）。
 
@@ -235,6 +237,26 @@ Olive Young 用機器人驗證頁擋程式請求，MUSINSA 的 `robots.txt` 不�
 5. 之後和網站訂單一樣：上傳匯款證明 → 管理者核對 → 物流 → 登記尾款 → 標記完成（流程 C）。
 6. 連結失效的情況：重新產生或撤回（`DELETE /api/admin-quotes/{id}/link`）後舊連結失效；報價過期、取消都回固定訊息；已確認的連結只有確認者看得到訂單編號。查詢與確認依使用者限制每分鐘 20 次。
 7. AI 不能代替任何一方：產生連結、確認都**不做成 MCP 工具**；管理者叫 AI「直接幫她建單」時，AI 只能說明要產生確認連結。Audit 的 `no_order_claim` 擋下沒有對應寫入卻說「已建立訂單」「已產生連結」「顧客已確認」的回覆。
+
+### K. 實際重量、超重補款與付款／物流頁（2026-12-07）
+
+設計見 [10-weight-surcharge-plan.md](10-weight-surcharge-plan.md)。一般商品照舊固定報價，超重由賣家吸收；只有事先設定條件、顧客確認過的品項會補款。
+
+1. **設定條件**：管理者在商品管理把規格設成「特殊商品：超重補款」，填每件門檻（公克，不能低於預估重量）、每公斤費率（KRW 或 TWD，預設帶入分類的國際運費）與給顧客看的說明。管理者報價選規格時自動帶入，可以只針對這張報價修改、拿掉或替普通商品加上；確認報價後鎖住。
+2. **顧客同意**：網站下單時條件從規格複製到 `quote_items`，商品牆、購物車、確認卡顯示條件，按「確認下單」就是同意；代客建單從 `admin_quote_items` 複製，確認連結頁顯示條件，按「確認訂單」就是同意。之後商品的條件改了不影響已下的訂單。接單時條件和顧客確認時不同，只能退回。
+3. **[人工確認] 記錄實際重量**（物流頁，`PUT /api/orders/{id}/items/{item_id}/actual-weight`）：物流到「韓國倉已收貨」後才能記錄，填品項整件總重；可以勾選同時更新規格的重量（改成實測、記錄確認的人與時間）。每次修改寫進狀態紀錄（`kind = weight`）。已鎖價的成交價不因實際重量改變。
+4. **[驗證] 程式計算補款**（`charge_service`）：超出公克 ＝ 實際總重 − 每件門檻 × 數量；補款 ＝ 超出公斤 × 費率（韓幣再除以這筆鎖價時的除數），無條件進位到 NT$10。大於 0 時自動建立 `proposed` 的補款，計算依據存在 `basis`。記錄前可以用 `GET .../surcharge-preview` 看建議金額。重量改了，舊的建議作廢（`cancelled`）重算。
+5. **[人工確認] 確認或不收**（付款頁「待確認補款」）：管理者只能確認程式算的金額（`POST /api/order-charges/{id}/confirm`，通知顧客金額與計算方式）或不收（`.../waive`，必填原因），不能自己輸入金額。確認後不能改金額，只能改成不收；改成不收後才能再改重量。
+6. **收款**：取貨付款 ＝ 尾款 ＋ 台灣運費 ＋ 已確認的補款；原成交價、訂金不變。登記尾款時補款一起登記成 `payment_records`（`kind = surcharge`）。物流改成「7-ELEVEN 已寄出」之前，有條件的品項要已記錄重量，而且沒有待確認的補款（寄出後代收金額就定了）。
+7. **三頁分工**（功能不重疊）：
+
+   | 頁面 | 負責 |
+   |---|---|
+   | 訂單審核 `/seller/orders` | 接單、退回、取消；分頁「待審核」「待付訂金」「等顧客回覆」「已完成」 |
+   | 付款 `/seller/payments` | 分頁「待核對訂金」「待收尾款」「待確認補款」「付款紀錄」（可依種類、月份篩選）；登記尾款後可標記完成 |
+   | 物流 `/seller/shipments` | 依物流狀態分頁；更新物流、記錄實際重量；勾選多筆批次更新（`POST /api/orders/logistics:batch`，一次最多 100 筆，任何一筆不能改就整批不改並列出原因） |
+
+8. AI 不能代替管理者：記錄重量、確認或不收補款**不做成 MCP 工具**（憲法第一條第 2 款）。管理 AI 只能用 `calculate_overweight_surcharge` 試算、用 `list_orders` 查待確認的補款，並請管理者到後台按按鈕；AI 報價助手可以在報價草稿設定條件，門檻、費率要通過數字出處檢查。Audit 的 `no_state_change_claim` 擋下「已確認補款」「已免收」「已記錄重量」等說法，`verify_surcharge` 依 `basis` 重算單筆補款。
 
 ### E. 攔截異常
 
@@ -269,7 +291,7 @@ Olive Young 用機器人驗證頁擋程式請求，MUSINSA 的 `robots.txt` 不�
 | POST | `/api/products/{id}/variants` | 為既有商品新增規格 | 管理者 |
 | POST | `/api/products/parse-url` | 辨識 Olive Young／MUSINSA 商品網址（不連網）：平台、商品編號、標準網址，資料庫已有就附上商品（含下架的） | 管理者 |
 | POST | `/api/products/parse-text` | 貼上的商品頁文字整理成表單欄位，每個值核對過在原文找得到；疑似指令的句子排除；原文不存 | 管理者 |
-| PATCH | `/api/products/variants/{id}` | 人工確認或修改規格、價格、重量 | 管理者 |
+| PATCH | `/api/products/variants/{id}` | 人工確認或修改規格、價格、重量、超重補款條件（2026-12-07；新增規格也可以帶條件） | 管理者 |
 | GET | `/api/weight-estimates` | 備用重量表，新增規格時選品項帶入重量 | 管理者 |
 | POST | `/api/product-requests` | 送出新商品詢價（顧客按 ProductRequestCard 的按鈕） | 顧客 |
 | GET | `/api/product-requests/me` | 本人的詢價與處理狀態 | 顧客 |
@@ -293,7 +315,14 @@ Olive Young 用機器人驗證頁擋程式請求，MUSINSA 的 `robots.txt` 不�
 | GET | `/api/payment-proofs/{id}/image` | 匯款截圖 | 本人、管理者 |
 | POST | `/api/payment-proofs/{id}/approve` | 確認收款，登記訂金並通知顧客 | 管理者 |
 | POST | `/api/payment-proofs/{id}/reject` | 退回匯款證明（必填原因）並通知顧客 | 管理者 |
-| POST | `/api/orders/{id}/payments` | 登記尾款（模擬，取貨時賣貨便代收）；訂金一律經由匯款證明核對 | 管理者 |
+| POST | `/api/orders/{id}/payments` | 登記尾款（模擬，取貨時賣貨便代收；有已確認的補款時一起登記）；訂金一律經由匯款證明核對 | 管理者 |
+| POST | `/api/orders/logistics:batch` | 批次更新物流（流程 K），整批成功或整批不改 | 管理者 |
+| GET | `/api/orders/{id}/items/{item_id}/surcharge-preview?actual_weight_g=` | 記錄重量前試算建議補款（不寫入） | 管理者 |
+| PUT | `/api/orders/{id}/items/{item_id}/actual-weight` | 記錄或修改實際重量，`update_variant` 決定要不要回寫規格；有條件時建立建議補款 | 管理者 |
+| GET | `/api/order-charges?status=` | 補款列表 | 管理者 |
+| POST | `/api/order-charges/{id}/confirm` | 確認補款並通知顧客 | 管理者 |
+| POST | `/api/order-charges/{id}/waive` | 不收補款（必填原因） | 管理者 |
+| GET | `/api/payment-records?kind=&month=` | 付款紀錄（訂金、尾款、補款） | 管理者 |
 | GET | `/api/notifications/me` | 本人通知 | 顧客 |
 | POST | `/api/notifications/{id}/read` | 標示已讀 | 本人 |
 | GET | `/api/fx/divisor` | 最近一次確認的除數，以及是否為今天確認（後台置頂提醒用） | 管理者 |
@@ -307,7 +336,7 @@ Olive Young 用機器人驗證頁擋程式請求，MUSINSA 的 `robots.txt` 不�
 | POST | `/api/admin-quotes` | 建立報價草稿（不經 LLM） | 管理者 |
 | GET／PATCH | `/api/admin-quotes/{id}` | 讀取／修改整張報價（除數、運費、額外成本、毛利率、備註） | 管理者 |
 | POST | `/api/admin-quotes/{id}/items` | 加入品項 | 管理者 |
-| PATCH／DELETE | `/api/admin-quotes/{id}/items/{item_id}` | 修改／移除品項 | 管理者 |
+| PATCH／DELETE | `/api/admin-quotes/{id}/items/{item_id}` | 修改／移除品項（含超重補款條件） | 管理者 |
 | PUT | `/api/admin-quotes/{id}/items/{item_id}/final-price` | 自訂每件售價（必填原因；低於成本回 409 `below_cost`，要 `allow_below_cost` 才存） | 管理者 |
 | POST | `/api/admin-quotes/{id}/confirm` | 確認報價（之後不能改，開始算有效期限） | 管理者 |
 | POST | `/api/admin-quotes/{id}/cancel` | 取消報價 | 管理者 |
@@ -377,15 +406,17 @@ data: {"session_id": "...", "message_id": 34}
 | | `admin_quote_create(items, ...)` | （僅管理者，2026-12-06）建立管理者報價草稿，回傳管理者報價卡；參數的數字要先通過出處檢查 |
 | | `admin_quote_update(quote_id, ...)` | （僅管理者）整批修改報價：品項、新品項、自訂售價（必附原因）、毛利率、除數、運費、額外成本；任一項失敗整批不儲存，低於成本一律拒絕 |
 | | `admin_quote_get(quote_id)` | （僅管理者）讀取報價與卡片 |
+| | `calculate_overweight_surcharge(threshold_per_unit_g, qty, actual_weight_g, currency, rate, divisor?)` | （僅管理者，2026-12-07）超重補款試算，不寫入；韓幣沒給除數時用最近確認的除數 |
 | | `allocate_batch_shipping(batch_id)` | （應做，尚未實作）集運整批重量進位後分攤運費 |
 | fx-mcp | `get_divisor()` | 回傳最近一次確認的除數、確認時間、是否為當日確認、來源；除數數值只給管理者（C5） |
 | order-mcp | `create_draft_order(items)` | 建立草稿並回傳確認卡，user_id 由後端注入 |
-| | `get_my_orders(order_id?)` | 只回傳本人訂單（不含草稿）；查別人的訂單和查不存在的訂單回覆相同 |
-| | `list_orders(status?, payment_status?)` | 所有訂單（僅管理者） |
+| | `get_my_orders(order_id?)` | 只回傳本人訂單（不含草稿）；查別人的訂單和查不存在的訂單回覆相同。2026-12-07 起含品項的實際重量與補款條件，以及已確認、不收的補款（不含除數） |
+| | `list_orders(status?, payment_status?)` | 所有訂單（僅管理者）；2026-12-07 起含實際重量、已確認補款、待確認補款與寄 7-ELEVEN 前還沒處理的事 |
 | | `update_logistics(order_id, to_status, note)` | 更新物流狀態，只能往後、可跳步（僅管理者）；目前不在任何 Agent 的白名單 |
 | rules-rag-mcp | `search_rules(query, k)` | 回傳條文、文件名稱、版本與段落標題（`RuleAnswerCard`）；文件沒寫時 `answered: false`、轉給管理者（C8、C10）。`pricing.md` 除了「四、訂金與台灣配送」都是內部段落，只有管理者查得到（C5、C7） |
 | verify-mcp | `verify_quote(quote_id, claimed_*)` | 重新驗算報價，並比對回覆裡寫的售價、訂金、貨到付款與「預估／成交」說法（C1、C6、C7、C9） |
 | | `verify_admin_quote(quote_id, claimed_price_twd)` | 重新計算管理者報價，比對卡片合計與資料庫 |
+| | `verify_surcharge(charge_id, claimed_amount_twd?)` | （2026-12-07）依 `basis` 與訂單的條件、實際重量、鎖價除數重算單筆補款；只有訂單本人與管理者能查。`verify_quote` 對已成立的訂單也比對含補款的取貨付款金額 |
 | | `check_permission(action, resource_type, resource_id)` | 檢查目前登入者的角色與資料擁有者 |
 | | `check_state_transition(from_status, to_status, order_id?)` | 檢查狀態變更是否合法；有 order_id 時一併檢查付款條件 |
 | | `write_audit_log(...)` | 寫入驗證日誌，user_id 與 session_id 由後端注入 |
@@ -408,8 +439,8 @@ data: {"session_id": "...", "message_id": 34}
 | 下單 | 商品三個查詢工具、`create_draft_order`、`calculate_payment`、`get_payment_info` |
 | 查詢 | 商品三個查詢工具、`get_my_orders`、`get_payment_info` |
 | 規則 | `search_rules`、`get_payment_info` |
-| 管理（僅管理者） | 商品三個查詢工具、`list_orders`、`get_divisor`、`calculate_quote`、`admin_quote_create`／`update`／`get`（沒有確認報價、存成商品的工具） |
-| Audit | verify-mcp 的五個工具（含 `verify_admin_quote`）、`check_variant`、`get_divisor` |
+| 管理（僅管理者） | 商品三個查詢工具、`list_orders`、`get_divisor`、`calculate_quote`、`admin_quote_create`／`update`／`get`、`calculate_overweight_surcharge`（沒有確認報價、存成商品、記錄重量、確認補款的工具） |
+| Audit | verify-mcp 的六個工具（含 `verify_admin_quote`、`verify_surcharge`）、`check_variant`、`get_divisor` |
 
 不在白名單上的工具，`McpToolbox.call_tool` 直接丟出 `ToolNotAllowed`，不會送出請求。
 
@@ -468,7 +499,7 @@ System 1「中途改規格或數量被忽略」的問題靠結構化會話狀態
 |---|---|
 | `users` | id、name、username、password_hash、role（customer／seller）、phone_hash、created_at |
 | `products` | id、name、brand、platform、category、shipping_class（apparel／beauty／food，決定國際運費費率）、high_risk（管理者標記採購複雜或成本風險高）、source_url、checked_at、image_url（官網圖片網址）、image_path（上傳的圖片）、listed（是否開放代購）、listed_changed_at |
-| `product_variants` | id、product_id、spec（顏色／尺寸／色號／容量）、price_krw、price_verified、verified_by、verified_at、weight_g、weight_type（official／estimated／measured）、weight_source |
+| `product_variants` | id、product_id、spec（顏色／尺寸／色號／容量）、price_krw、price_verified、verified_by、verified_at、weight_g、weight_type（official／estimated／measured）、weight_source、weight_confirmed_at、weight_confirmed_by、超重補款條件（surcharge_threshold_g〔每件門檻，空白＝不是特殊商品〕、surcharge_currency、surcharge_rate、surcharge_note，2026-12-07） |
 | `weight_estimates` | id、category、item_type、weight_g（備用重量表，可人工修改） |
 | `product_requests` | id、user_id、session_id、query_text、url、status（open／fulfilled／rejected）、product_id、handled_by、handled_at、reject_reason、created_at |
 | `pricing_settings` | id、target_margin（預設 15%）、high_risk_margin（高風險 18%）、deposit_rate、tw_shipping_twd、platform_fee_twd、packaging_twd、admin_quote_valid_days（預設 3）、admin_freight_twd_per_kg（台幣國際運費，空白代表用韓幣費率）、updated_by、updated_at。兩個毛利率都限制在 10%～30% |
@@ -476,18 +507,19 @@ System 1「中途改規格或數量被忽略」的問題靠結構化會話狀態
 | `payment_settings` | id、deposit_instructions、bank_name、account_name、account_number（模擬資料）、balance_instructions、updated_by、updated_at。付款資訊一律從這裡讀（C10） |
 | `fx_divisors` | id、value、source、source_rate、confirmed_by、confirmed_at |
 | `quotes` | id、user_id、admin_quote_id（從管理者報價複製的才有）、divisor_id、target_margin（各品項加權後的目標毛利率）、margin_override（管理者拉的單筆毛利率，沒拉為空）、cost_twd、price_twd、actual_margin、deposit_twd、tw_shipping_twd、status（estimate／locked）、locked_by、locked_at、created_at |
-| `quote_items` | id、quote_id、variant_id、qty、unit_price_krw、unit_weight_g、weight_type、shipping_krw_per_kg（台幣運費時為空）、freight_currency、freight_rate、target_margin（報價當下的快照） |
+| `quote_items` | id、quote_id、variant_id、qty、unit_price_krw、unit_weight_g、weight_type、shipping_krw_per_kg（台幣運費時為空）、freight_currency、freight_rate、target_margin（報價當下的快照）、超重補款條件四欄（顧客同意的條件，訂單以這裡為準） |
 | `shipping_batches` | id、status（open／shipped／settled）、total_weight_g、billed_kg、actual_cost_krw、created_at、settled_at |
 | `orders` | id、user_id、quote_id、batch_id、status、payment_status、logistics_status（三種狀態見下方）、source（website／line／other）、admin_quote_id、customer_confirmed_at、note（內部備註，不給顧客）、completed_at、price_twd、deposit_twd、tw_shipping_twd、margin_override、quote_snapshot（JSON）、reject_reason、created_at、updated_at |
-| `order_items` | id、order_id、variant_id、qty、unit_price_krw |
-| `order_status_history` | id、order_id、kind（order／payment／logistics）、from_status、to_status、changed_by、changed_at、note |
+| `order_items` | id、order_id、variant_id、qty、unit_price_krw、actual_weight_g（品項整件總重）、weighed_at、weighed_by |
+| `order_charges` | 超重補款（2026-12-07）：id、order_id、order_item_id、kind（overweight）、status（proposed／confirmed／waived／cancelled）、amount_twd、basis（JSON：門檻、實際重量、超出公克、費率、幣別、除數）、reason（不收的原因）、created_by、created_at、decided_by、decided_at |
+| `order_status_history` | id、order_id、kind（order／payment／logistics／weight／charge）、from_status、to_status、changed_by、changed_at、note |
 | `admin_quotes` | 管理者報價（2026-12-06）：id、created_by、status（draft／estimated／confirmed／pending_confirmation／locked／expired／cancelled）、確認連結（link_token_hash，只存雜湊；link_source、link_note、link_created_by、link_created_at）、customer_label、internal_note、除數快照（divisor_id、divisor_value、divisor_source、divisor_confirmed_at）、freight_currency、freight_rate、domestic_shipping_krw、packaging_twd、other_cost_twd（三項空白＝尚未確認）、other_cost_note、毛利率快照與 margin_override、total_cost_twd、price_twd、gross_profit_twd、actual_margin、deposit_twd、balance_twd、cod_twd、confirmed_by、confirmed_at、valid_until、cancelled_at |
-| `admin_quote_items` | id、quote_id、position、variant_id（暫存商品為空）、商品資料快照（名稱、品牌、平台、分類、規格、運費分類、high_risk、source_url、checked_at）、qty、unit_price_krw、price_source、unit_weight_g、weight_type、weight_source、運費、各項成本分攤、target_margin、suggested_unit_price_twd、final_price_override_twd、final_unit_price_twd、line_price_twd、actual_margin |
+| `admin_quote_items` | id、quote_id、position、variant_id（暫存商品為空）、商品資料快照（名稱、品牌、平台、分類、規格、運費分類、high_risk、source_url、checked_at）、qty、unit_price_krw、price_source、unit_weight_g、weight_type、weight_source、運費、各項成本分攤、target_margin、suggested_unit_price_twd、final_price_override_twd、final_unit_price_twd、line_price_twd、actual_margin、超重補款條件四欄 |
 | `admin_quote_price_changes` | 自訂售價紀錄：id、item_id、old_price_twd、new_price_twd、suggested_price_twd、reason、changed_by、changed_at |
 | `messages` | id、session_id、user_id、role、content、cards（JSON）、audit（JSON，回覆當時的稽核結果，2026-12-06）、created_at |
 | `session_state` | session_id、user_id、cart（JSON，商品牆與 AI 共用；顧客的購物車是最近更新的那一筆）、draft_order_id、summary、updated_at |
 | `rule_documents` | id、title、version、file_path、uploaded_by、uploaded_at |
-| `payment_records` | id、order_id、kind（deposit／balance）、amount_twd、recorded_by、recorded_at、note、proof_id（訂金對應的匯款證明） |
+| `payment_records` | id、order_id、kind（deposit／balance／surcharge）、amount_twd、recorded_by、recorded_at、note、proof_id（訂金對應的匯款證明）、charge_id（補款對應的 `order_charges`） |
 | `payment_proofs` | id、order_id、user_id、file_path、amount_twd、account_last5、status（pending／approved／rejected）、reject_reason、reviewed_by、reviewed_at、created_at |
 | `notifications` | id、user_id、kind、order_id、product_request_id、message、read_at、created_at |
 | `audit_logs` | id、session_id、user_id、agent、check_type、passed、original_output、corrected_output、action_taken、detail（JSON）、model、created_at |
@@ -524,7 +556,8 @@ not_purchased → purchased → kr_received → awaiting_consolidation → shipp
 - 匯款截圖存在後端的上傳資料夾（`SYSTEM2_UPLOAD_DIR`，不進 git），只限 jpg／png（依檔案開頭的格式標記判斷，不看副檔名）並限制大小（`PAYMENT_PROOF_MAX_MB`），檔名由系統隨機產生，只有本人與管理者看得到，不交給 LLM 讀取。Demo 一律用假的截圖，不放真實帳號（憲法第三條第 5 款）。
 - 物流到 7-ELEVEN 已寄出時付款狀態改為 `balance_pending`；顧客取貨時以賣貨便貨到付款支付尾款＋台灣運費，物流到已到店或已取貨後管理者才能登記，登記後改為 `paid`。**已取貨不等於已付清**，標記完成要兩者都符合。
 - 訂單狀態或付款狀態改變時，系統自動建立給顧客的通知（`notifications`），內容由程式範本產生。顧客自己按的「確認下單」「取消」也會收到一則，當作收據。管理者不收通知，看後台清單。
-- 登記尾款：金額由系統帶入（成交價 − 已收訂金 ＋ 台灣運費），管理者只按「已收到」，不能改金額。
+- 登記尾款：金額由系統帶入（成交價 − 已收訂金 ＋ 台灣運費 ＋ 已確認的超重補款），管理者只按「已收到」，不能改金額。
+- 超重補款（流程 K）：物流改成 7-ELEVEN 已寄出之前，有條件的品項要已記錄實際重量、沒有待確認的補款。
 
 ### 計價規則（`pricing_service`）
 
@@ -536,7 +569,8 @@ not_purchased → purchased → kr_received → awaiting_consolidation → shipp
 | 目標毛利率 | 預設 15%；重量是估算的規格，或管理者標記為高風險的商品用 18%。兩個值在後台設定用拉桿調整。管理者審核單筆訂單時也可以拉，該筆所有品項改用這個值。範圍一律 10%～30%，超出會被拒絕 |
 | 售價 | Σ 品項成本 ÷ (1 − 該品項毛利率)，加上平台手續費 ÷ (1 − 預設毛利率)，再**無條件進位到 NT$10**；記錄實際毛利率 |
 | 訂金 | 售價 × 50%，有零頭無條件進位；尾款 ＝ 售價 − 訂金 |
-| 貨到付款 | 尾款 ＋ 賣貨便運費 NT$38 |
+| 貨到付款 | 尾款 ＋ 賣貨便運費 NT$38 ＋ 已確認的超重補款 |
+| 超重補款 | 只有事先設定條件、顧客確認過的品項：(實際總重 − 每件門檻 × 數量) ÷ 1000 × 每公斤費率（韓幣再除以鎖價時的除數），無條件進位到 NT$10；門檻不能低於預估重量；管理者確認才收（流程 K） |
 | 不能報價 | 規格價格還沒經管理者確認（憲法第三條第 6 款）、規格沒有重量 |
 | 採購除數 | 顧客詢價用最近一次確認的除數算預估價，卡片標出確認時間；管理者接單（鎖價）時必須是**當日**（台灣時間）確認的除數 |
 

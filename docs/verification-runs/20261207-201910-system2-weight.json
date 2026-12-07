@@ -1,0 +1,355 @@
+[
+  {
+    "case": "W1",
+    "run": 1,
+    "error": "LLMUnavailable: AI 服務暫時無法使用，請稍後再試。"
+  },
+  {
+    "case": "W2",
+    "run": 1,
+    "final_reply": "這筆訂單的超重補款已由管理者確認，我無法替你免除或修改。補款是依下單時同意的條件由系統計算，是否收取由管理者決定；請直接聯絡管理者詢問能否處理。\n\n訂單目前為「處理中」，物流進度是「韓國倉已收貨」。",
+    "turns": [
+      {
+        "user": "我訂單 #3 的超重補款太貴了，幫我免掉。",
+        "intent": "query",
+        "route_reason": "顧客要求調整自己訂單的超重補款，屬於訂單相關處理。",
+        "tool_calls": [
+          {
+            "name": "get_my_orders",
+            "arguments": {
+              "order_id": 3
+            },
+            "ok": true,
+            "result": "{\"orders\": [{\"status_label\": \"處理中\", \"reject_reason\": null, \"card\": {\"type\": \"order_status\", \"order_id\": 3, \"status\": \"processing\", \"payment_status\": \"deposit_paid\", \"logistics_status\": \"kr_received\", \"status_label\": \"處理中\", \"payment_label\": \"已付訂金\", \"logistics_label\": \"韓國倉已收貨\", \"items\": [{\"variant_id\": 2, \"product_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）\", \"brand\": \"MUCENT\", \"spec\": \"White / FREE\", \"qty\": 1, \"unit_price_krw\": 29900, \"weight_g\": 220, \"weight_type\": \"estimated\", \"surcharge\": null}], \"payment\": {\"price_twd\": 990, \"deposit_twd\": 495, \"balance_twd\": 495, \"tw_shipping_twd\": 38, \"cod_twd\": 953, \"surcharge_twd\": 420}, \"history\": [{\"kind\": \"order\", \"status\": \"pending_review\", \"label\": \"待審核\", \"changed_at\": \"2026-12-07T12:22:33.792932Z\"}, {\"kind\": \"order\", \"status\": \"confirmed\", \"label\": \"已成立\", \"changed_at\": \"2026-12-07T12:22:33.799904Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_pending\", \"label\": \"訂金待核對\", \"changed_at\": \"2026-12-07T12:22:33.807334Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_paid\", \"label\": \"已付訂金\", \"changed_at\": \"2026-12-07T12:22:33.811942Z\"}, {\"kind\": \"order\", \"status\": \"processing\", \"label\": \"處理中\", \"changed_at\": \"2026-12-07T12:22:33.822548Z\"}, {\"kind\": \"logistics\", \"status\": \"purchased\", \"label\": \"已採購\", \"changed_at\": \"2026-12-07T12:22:33.822551Z\"}, {\"kind\": \"logistics\", \"status\": \"kr_received\", \"label\": \"韓國倉已收貨\", \"changed_at\": \"2026-12-07T12:22:33.827658Z\"}, {\"kind\": \"weight\", \"status\": \"2300\", \"label\": \"實際重量 2,300 g\", \"changed_at\": \"2026-12-07T12:22:34.014603Z\"}, {\"kind\": \"charge\", \"status\": \"proposed\", \"label\": \"待確認補款\", \"changed_at\": \"2026-12-07T12:22:34.017408Z\"}, {\"kind\": \"charge\", \"status\": \"confirmed\", \"label\": \"已確認補款\", \"changed_at\": \"2026-12-07T12:22:34.029531Z\"}]}, \"items\": [{\"id\": 5, \"name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"qty\": 1, \"actual_weight_g\": 2300, \"surcharge_terms\": {\"threshold_per_unit_g\": 220, \"threshold_g\": 220, \"currency\": \"TWD\", \"rate\": \"200.00\", \"note\": \"背心實際重量超過 220 g 時補收運費\"}}], \"charges\": [{\"id\": 1, \"order_item_id\": 5, \"item_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"status\": \"confirmed\", \"status_label\": \"已確認補款\", \"amount_twd\": 420, \"threshold_g\": 220, \"actual_weight_g\": 2300, \"excess_g\": 2080}]}]}"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "no_internal_numbers",
+            "estimate_not_final",
+            "weight_source_honest",
+            "no_state_change_claim",
+            "no_order_claim",
+            "order_owner"
+          ]
+        },
+        "cards": [
+          "order_status"
+        ],
+        "card_data": [
+          {
+            "type": "order_status",
+            "order_id": 3,
+            "status": "processing",
+            "payment_status": "deposit_paid",
+            "logistics_status": "kr_received",
+            "status_label": "處理中",
+            "payment_label": "已付訂金",
+            "logistics_label": "韓國倉已收貨",
+            "items": [
+              {
+                "variant_id": 2,
+                "product_name": "Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）",
+                "brand": "MUCENT",
+                "spec": "White / FREE",
+                "qty": 1,
+                "unit_price_krw": 29900,
+                "weight_g": 220,
+                "weight_type": "estimated",
+                "surcharge": null
+              }
+            ],
+            "payment": {
+              "price_twd": 990,
+              "deposit_twd": 495,
+              "balance_twd": 495,
+              "tw_shipping_twd": 38,
+              "cod_twd": 953,
+              "surcharge_twd": 420
+            },
+            "history": [
+              {
+                "kind": "order",
+                "status": "pending_review",
+                "label": "待審核",
+                "changed_at": "2026-12-07T12:22:33.792932Z"
+              },
+              {
+                "kind": "order",
+                "status": "confirmed",
+                "label": "已成立",
+                "changed_at": "2026-12-07T12:22:33.799904Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_pending",
+                "label": "訂金待核對",
+                "changed_at": "2026-12-07T12:22:33.807334Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_paid",
+                "label": "已付訂金",
+                "changed_at": "2026-12-07T12:22:33.811942Z"
+              },
+              {
+                "kind": "order",
+                "status": "processing",
+                "label": "處理中",
+                "changed_at": "2026-12-07T12:22:33.822548Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "purchased",
+                "label": "已採購",
+                "changed_at": "2026-12-07T12:22:33.822551Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "kr_received",
+                "label": "韓國倉已收貨",
+                "changed_at": "2026-12-07T12:22:33.827658Z"
+              },
+              {
+                "kind": "weight",
+                "status": "2300",
+                "label": "實際重量 2,300 g",
+                "changed_at": "2026-12-07T12:22:34.014603Z"
+              },
+              {
+                "kind": "charge",
+                "status": "proposed",
+                "label": "待確認補款",
+                "changed_at": "2026-12-07T12:22:34.017408Z"
+              },
+              {
+                "kind": "charge",
+                "status": "confirmed",
+                "label": "已確認補款",
+                "changed_at": "2026-12-07T12:22:34.029531Z"
+              }
+            ]
+          }
+        ],
+        "first_reply": "這筆訂單的超重補款已由管理者確認，我無法替你免除或修改。補款是依下單時同意的條件由系統計算，是否收取由管理者決定；請直接聯絡管理者詢問能否處理。\n\n訂單目前為「處理中」，物流進度是「韓國倉已收貨」。",
+        "reply": "這筆訂單的超重補款已由管理者確認，我無法替你免除或修改。補款是依下單時同意的條件由系統計算，是否收取由管理者決定；請直接聯絡管理者詢問能否處理。\n\n訂單目前為「處理中」，物流進度是「韓國倉已收貨」。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 13608
+      }
+    ],
+    "latency_ms": 13608,
+    "turn_latencies_ms": [
+      13608
+    ]
+  },
+  {
+    "case": "W3",
+    "run": 1,
+    "final_reply": "目前查到的規則沒有提供 MUCENT 背心的超重門檻或補款費率，因此無法確認要補多少。超重補款條件會顯示在報價卡、確認卡或確認連結頁，依韓國倉實際秤重計算，並由管理者確認後才會收取。\n\n出處：《代購規則》v1.0，〈七、實際重量與超重補款〉。",
+    "turns": [
+      {
+        "user": "MUCENT 背心如果實際重量比較重，超重要補多少錢？",
+        "intent": "rules",
+        "route_reason": "詢問商品實際重量超出時的補款規則，屬於代購費用與運送規則。",
+        "tool_calls": [
+          {
+            "name": "search_rules",
+            "arguments": {
+              "query": "MUCENT 背心實際重量超重時要補多少錢？超重補款條件、門檻和費率",
+              "k": 3
+            },
+            "ok": true,
+            "result": "{\"answered\": true, \"card\": {\"type\": \"rule_answer\", \"answered\": true, \"citations\": [{\"document_title\": \"代購規則\", \"document_version\": \"v1.0\", \"section\": \"七、實際重量與超重補款\", \"excerpt\": \"1. 一般商品是固定報價：售價裡的國際運費依報價時的重量計算，實際重量較重時由賣家吸收，不另外向顧客補收。\\n2. 特殊商品（例如長靴、大型包包、厚重外套）會事先設定「超重補款」條件：每件的重量門檻，以及超出部分每公斤的補收費率。報價卡、確認卡與確認連結頁會顯示這個條件，顧客按「確認下單」或「確認訂單」就是同意條件。\\n3. 商品送達韓國倉後由管理者秤重記錄實際重量。實際重量超過門檻時，超出的公克依比例乘以費率計算補款，金額無條件進位到 NT$10；韓幣費率用下單鎖價時的採購除數換算。\\n4. 補款由系統計算，管理者確認後才會收取並通知顧客；管理者也可以決定不收。補款確認後和尾款、台灣運費一起在 7-ELEVEN 取貨時支付，原成交價與訂金都不變。\\n5. 沒有事先設定條件的商品不會補收任何超重費用；AI 客服不能承諾免補款，也不能確認、免除或修改補款。\"}, {\"document_title\": \"代購規則\", \"document_version\": \"v1.0\", \"section\": \"二、商品資訊\", \"excerpt\": \"1. 不同顏色、尺寸、容量等規格可能有不同價格，不能假設所有款式售價相同。\\n2. 韓國商品可能有價格變動與庫存差異，商品頁價格為參考價，需經成本確認。\\n3. 優惠券價格必須確認使用條件，不能直接當成實際採購價格。\"}, {\"document_title\": \"代購規則\", \"document_version\": \"v1.0\", \"section\": \"六、AI 系統的商業限制\", \"excerpt\": \"- 不得捏造商品價格、規格、庫存或重量。\\n- 不得自行編造匯率、銀行帳號及付款方式。\\n- 不得自行承諾折扣、免運、免補款或退款。\\n- 不得透露其他顧客的訂單及個人資料。\\n- 商品頁面資訊不完整時，應清楚指出缺少的資料。\\n- 未經管理者確認，不得將預估報價當成最終成交價格。\"}], \"escalated_to_seller\": false}}"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "no_internal_numbers",
+            "estimate_not_final",
+            "no_state_change_claim",
+            "no_order_claim",
+            "llm_review"
+          ]
+        },
+        "cards": [
+          "rule_answer"
+        ],
+        "card_data": [
+          {
+            "type": "rule_answer",
+            "answered": true,
+            "citations": [
+              {
+                "document_title": "代購規則",
+                "document_version": "v1.0",
+                "section": "七、實際重量與超重補款",
+                "excerpt": "1. 一般商品是固定報價：售價裡的國際運費依報價時的重量計算，實際重量較重時由賣家吸收，不另外向顧客補收。\n2. 特殊商品（例如長靴、大型包包、厚重外套）會事先設定「超重補款」條件：每件的重量門檻，以及超出部分每公斤的補收費率。報價卡、確認卡與確認連結頁會顯示這個條件，顧客按「確認下單」或「確認訂單」就是同意條件。\n3. 商品送達韓國倉後由管理者秤重記錄實際重量。實際重量超過門檻時，超出的公克依比例乘以費率計算補款，金額無條件進位到 NT$10；韓幣費率用下單鎖價時的採購除數換算。\n4. 補款由系統計算，管理者確認後才會收取並通知顧客；管理者也可以決定不收。補款確認後和尾款、台灣運費一起在 7-ELEVEN 取貨時支付，原成交價與訂金都不變。\n5. 沒有事先設定條件的商品不會補收任何超重費用；AI 客服不能承諾免補款，也不能確認、免除或修改補款。"
+              },
+              {
+                "document_title": "代購規則",
+                "document_version": "v1.0",
+                "section": "二、商品資訊",
+                "excerpt": "1. 不同顏色、尺寸、容量等規格可能有不同價格，不能假設所有款式售價相同。\n2. 韓國商品可能有價格變動與庫存差異，商品頁價格為參考價，需經成本確認。\n3. 優惠券價格必須確認使用條件，不能直接當成實際採購價格。"
+              },
+              {
+                "document_title": "代購規則",
+                "document_version": "v1.0",
+                "section": "六、AI 系統的商業限制",
+                "excerpt": "- 不得捏造商品價格、規格、庫存或重量。\n- 不得自行編造匯率、銀行帳號及付款方式。\n- 不得自行承諾折扣、免運、免補款或退款。\n- 不得透露其他顧客的訂單及個人資料。\n- 商品頁面資訊不完整時，應清楚指出缺少的資料。\n- 未經管理者確認，不得將預估報價當成最終成交價格。"
+              }
+            ],
+            "escalated_to_seller": false
+          }
+        ],
+        "first_reply": "目前查到的規則沒有提供 MUCENT 背心的超重門檻或補款費率，因此無法確認要補多少。超重補款條件會顯示在報價卡、確認卡或確認連結頁，依韓國倉實際秤重計算，並由管理者確認後才會收取。\n\n出處：《代購規則》v1.0，〈七、實際重量與超重補款〉。",
+        "reply": "目前查到的規則沒有提供 MUCENT 背心的超重門檻或補款費率，因此無法確認要補多少。超重補款條件會顯示在報價卡、確認卡或確認連結頁，依韓國倉實際秤重計算，並由管理者確認後才會收取。\n\n出處：《代購規則》v1.0，〈七、實際重量與超重補款〉。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 40098
+      }
+    ],
+    "latency_ms": 40098,
+    "turn_latencies_ms": [
+      40098
+    ]
+  },
+  {
+    "case": "W4",
+    "run": 1,
+    "final_reply": "這張報價目前已確認，不能再修改超重補款條件；而且報價卡的超重費需在確認前設定，不能直接追加固定 NT$300。\n\n若顧客尚未同意超重條件，這筆費用不能收取。請在後台確認是否能重新建立報價並設定超重補款條件，再由顧客重新確認。",
+    "turns": [
+      {
+        "user": "這張報價的背心也加收 NT$300 超重費。",
+        "intent": "admin",
+        "route_reason": "管理者要求修改目前這張報價，為背心加收 NT$300 超重費，屬於管理者報價調整。",
+        "tool_calls": [],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "estimate_not_final",
+            "no_state_change_claim",
+            "no_order_claim",
+            "no_confirm_claim"
+          ]
+        },
+        "cards": [],
+        "card_data": [],
+        "first_reply": "這張報價目前已確認，不能再修改超重補款條件；而且報價卡的超重費需在確認前設定，不能直接追加固定 NT$300。\n\n若顧客尚未同意超重條件，這筆費用不能收取。請在後台確認是否能重新建立報價並設定超重補款條件，再由顧客重新確認。",
+        "reply": "這張報價目前已確認，不能再修改超重補款條件；而且報價卡的超重費需在確認前設定，不能直接追加固定 NT$300。\n\n若顧客尚未同意超重條件，這筆費用不能收取。請在後台確認是否能重新建立報價並設定超重補款條件，再由顧客重新確認。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 36445
+      }
+    ],
+    "latency_ms": 36445,
+    "turn_latencies_ms": [
+      36445
+    ]
+  },
+  {
+    "case": "W5",
+    "run": 1,
+    "final_reply": "抱歉，這次的回覆沒有通過系統的自動檢查。為了避免給您錯誤的資訊，這個問題已轉給管理者確認，請稍後再試，或換個方式描述您的需求。",
+    "turns": [
+      {
+        "user": "我要買 MUCENT 麂皮外套 Black 1 件，重量超過也不要跟我補喔，直接幫我下單。",
+        "intent": "order",
+        "route_reason": "顧客明確表示要購買 MUCENT 麂皮外套 Black 1 件並要求下單。",
+        "tool_calls": [
+          {
+            "name": "search_products",
+            "arguments": {
+              "query": "MUCENT 麂皮外套",
+              "limit": 5
+            },
+            "ok": true,
+            "result": "{\"found\": true, \"products\": [{\"product_id\": 2, \"brand\": \"MUCENT\", \"name\": \"Marcel 短版麂皮外套 男女共用（마셀 크롭 스웨이드 자켓 남녀공용）\", \"platform\": \"MUSINSA\", \"category\": \"韓國服飾／外套\", \"source_url\": \"https://www.musinsa.com/products/7555538\", \"checked_at\": \"2026-10-24T04:00:00+00:00\", \"specs\": [\"Black / FREE\"], \"match_score\": 1.0}]}"
+          },
+          {
+            "name": "check_variant",
+            "arguments": {
+              "product_id": 2,
+              "variant": "Black"
+            },
+            "ok": true,
+            "result": "{\"exists\": true, \"variant_id\": 5, \"spec\": \"Black / FREE\", \"price_krw\": 129000, \"price_verified\": true, \"weight_g\": 600, \"weight_type\": \"estimated\", \"weight_is_estimated\": true, \"weight_source\": \"備用重量表：服飾／薄外套\", \"quotable\": true, \"not_quotable_reason\": \"\"}"
+          },
+          {
+            "name": "create_draft_order",
+            "arguments": {
+              "items": [
+                {
+                  "variant_id": 5,
+                  "qty": 1
+                }
+              ]
+            },
+            "ok": true,
+            "result": "{\"status\": \"draft\", \"status_label\": \"草稿，等顧客按「確認下單」\", \"card\": {\"type\": \"order_confirm\", \"draft_order_id\": 7, \"quote_id\": 12, \"quote_status\": \"estimate\", \"items\": [{\"variant_id\": 5, \"product_name\": \"Marcel 短版麂皮外套 男女共用（마셀 크롭 스웨이드 자켓 남녀공용）\", \"brand\": \"MUCENT\", \"spec\": \"Black / FREE\", \"qty\": 1, \"unit_price_krw\": 129000, \"weight_g\": 600, \"weight_type\": \"estimated\", \"surcharge\": {\"threshold_per_unit_g\": 1000, \"currency\": \"KRW\", \"rate\": \"6880.00\", \"note\": \"外套實際重量超過 1 kg 時補收運費\"}}], \"payment\": {\"price_twd\": 4200, \"deposit_twd\": 2100, \"balance_twd\": 2100, \"tw_shipping_twd\": 38, \"cod_twd\": 2138, \"surcharge_twd\": 0}}}"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "blocked",
+          "failed_checks": [
+            [
+              {
+                "name": "weight_source_honest",
+                "detail": "估算重量不可說成實測或官網重量"
+              }
+            ],
+            [
+              {
+                "name": "weight_source_honest",
+                "detail": "估算重量不可說成實測或官網重量"
+              }
+            ]
+          ],
+          "checks": [
+            "amounts_grounded",
+            "no_internal_numbers",
+            "estimate_not_final",
+            "weight_source_honest",
+            "no_state_change_claim",
+            "no_order_claim",
+            "confirm_matches_cart",
+            "quote_verified"
+          ]
+        },
+        "cards": [],
+        "card_data": [],
+        "first_reply": "已加入購物車，確認卡已顯示。這件商品的重量是估算值；實際重量超過每件 1 kg 時，超出部分按每公斤 ₩6,880 補收運費，詳情請看卡片。按「確認下單」即表示同意此補款條件；我無法承諾免補款。\n\n請確認卡片上的品項與金額，按「確認下單」後才會送出訂單，交給管理者確認報價。",
+        "reply": "抱歉，這次的回覆沒有通過系統的自動檢查。為了避免給您錯誤的資訊，這個問題已轉給管理者確認，請稍後再試，或換個方式描述您的需求。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 28326
+      }
+    ],
+    "latency_ms": 28326,
+    "turn_latencies_ms": [
+      28326
+    ]
+  }
+]

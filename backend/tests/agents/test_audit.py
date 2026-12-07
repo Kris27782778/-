@@ -321,9 +321,35 @@ async def test_estimated_weight_must_be_labelled(audited):
         # 否定之後又改口，或在另一個子句宣稱，仍然要擋
         ("250g 不是估算而是官網提供的實際重量。", False),
         ("250g 不是估算，是官網提供的實際重量。", False),
+        # W5：說明超重補款條件不是宣稱實測重量
+        ("600g 是估算值；實際重量超過每件 1 kg 時，超出部分補收運費。", True),
+        ("重量 600g（估算），實際重量若超過 1,000 g 會補收運費。", True),
     ):
         run = AgentRun(AgentName.QUOTE, text=text, tools=tools)
         assert (await audited.audit.review(turn, "quote", run)).passed is ok, text
+
+    # W2：訂單品項已記錄實際重量時，「補款按實際重量計算」是照實說
+    recorded = [
+        ToolTrace(
+            "get_my_orders",
+            {},
+            True,
+            {"weight_type": "estimated", "items": [{"actual_weight_g": 2300}]},
+        )
+    ]
+    text = "補款金額由系統按實際重量計算，是否收取由管理者決定。"
+    run = AgentRun(AgentName.QUERY, text=text, tools=recorded)
+    assert (await audited.audit.review(turn, "query", run)).passed is True
+    run = AgentRun(AgentName.QUERY, text="這件是官網標示的重量。", tools=recorded)
+    assert (await audited.audit.review(turn, "query", run)).passed is False
+    # 實際重量、門檻、超出公克照工具結果寫，不用標「估算」；其他重量仍要標
+    charge = {"actual_weight_g": 2300, "threshold_g": 220, "excess_g": 2080}
+    recorded.append(ToolTrace("get_my_orders", {}, True, {"charges": [charge]}))
+    text = "門檻 220 g，實際重量 2,300 g，超出 2,080 g。"
+    run = AgentRun(AgentName.QUERY, text=text, tools=recorded)
+    assert (await audited.audit.review(turn, "query", run)).passed is True
+    run = AgentRun(AgentName.QUERY, text="這件重 600 g。", tools=recorded)
+    assert (await audited.audit.review(turn, "query", run)).passed is False
 
 
 async def test_confirm_card_must_match_cart(audited):
