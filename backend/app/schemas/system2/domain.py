@@ -421,6 +421,15 @@ class ActualWeightUpdate(_Request):
     update_variant: bool = False  # 同時把每件重量回寫商品規格
 
 
+class SurchargePreviewOut(BaseModel):
+    """記錄重量對話框的即時試算（不寫入）。沒有補款條件時 terms 是 None、金額 0。"""
+
+    terms: SurchargeTermsOut | None
+    actual_weight_g: int
+    excess_g: int
+    amount_twd: int
+
+
 class ChargeWaive(_Request):
     reason: str = Field(min_length=1, max_length=200)
 
@@ -491,6 +500,14 @@ class OrderStatusUpdate(_Request):
 class LogisticsUpdate(_Request):
     """管理者更新物流狀態（PATCH /api/orders/{id}/logistics）：只能往後，可以跳過幾步。"""
 
+    to_status: LogisticsStatus
+    note: str = Field(default="", max_length=500)
+
+
+class LogisticsBatchUpdate(_Request):
+    """批次更新物流（POST /api/orders/logistics:batch）：任何一筆不能改就整批不改。"""
+
+    order_ids: list[int] = Field(min_length=1, max_length=100)
     to_status: LogisticsStatus
     note: str = Field(default="", max_length=500)
 

@@ -21,7 +21,7 @@
 - 只有已取貨＋已付清，管理者才能標記完成。
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -688,6 +688,58 @@ def update_logistics(
     allowed, reason = check_logistics(order, to_status)
     if not allowed:
         raise InvalidTransition(reason, order_id=order_id, to_status=str(to_status))
+    _apply_logistics(db, actor, order, to_status, note)
+    db.commit()
+    return order
+
+
+BATCH_MAX = 100
+
+
+def batch_update_logistics(
+    db: Session,
+    actor: Actor,
+    order_ids: Sequence[int],
+    to_status: LogisticsStatus,
+    note: str = "",
+) -> list[Order]:
+    """批次更新物流（POST /api/orders/logistics:batch），例如同一批寄往台灣。
+
+    先逐筆檢查，任何一筆不能改就整批不改，錯誤訊息列出每一筆的原因（docs/10 第 4.2 節）；
+    全部可以才一起改、一次 commit。每筆的規則和單筆更新相同。
+    """
+    require(actor, Action.UPDATE_ORDER_STATUS)
+    ids = list(dict.fromkeys(order_ids))
+    if not ids:
+        raise ValidationFailed("請至少選一筆訂單")
+    if len(ids) > BATCH_MAX:
+        raise ValidationFailed(f"一次最多更新 {BATCH_MAX} 筆")
+    orders = {o.id: o for o in db.scalars(_order_query().where(Order.id.in_(ids)))}
+    problems: list[str] = []
+    for order_id in ids:
+        order = orders.get(order_id)
+        if order is None:
+            problems.append(f"#{order_id}：找不到這筆訂單")
+            continue
+        allowed, reason = check_logistics(order, to_status)
+        if not allowed:
+            problems.append(f"#{order_id}：{reason}")
+    if problems:
+        raise InvalidTransition(
+            f"有 {len(problems)} 筆不能更新，整批都沒有改。" + "；".join(problems),
+            order_ids=ids,
+            to_status=str(to_status),
+        )
+    for order_id in ids:
+        _apply_logistics(db, actor, orders[order_id], to_status, note)
+    db.commit()
+    return [orders[order_id] for order_id in ids]
+
+
+def _apply_logistics(
+    db: Session, actor: Actor, order: Order, to_status: LogisticsStatus, note: str
+) -> None:
+    """已經檢查過可以改：記錄每一步、改付款狀態、通知顧客。不 commit。"""
     note = note.strip()
     if order.status == S.CONFIRMED:
         _change_status(db, order, S.PROCESSING, actor)
@@ -707,8 +759,6 @@ def update_logistics(
     notification_service.notify(
         db, order.user_id, f"logistics_{to_status}", order_id=order.id, **params
     )
-    db.commit()
-    return order
 
 
 def cod_parts(surcharge_twd: int) -> str:

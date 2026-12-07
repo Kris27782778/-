@@ -17,6 +17,8 @@ import {
   ShieldCheck,
   ShoppingBag,
   Store,
+  Truck,
+  Wallet,
 } from "pulsoicon-react";
 import { Suspense, useState } from "react";
 
@@ -42,6 +44,8 @@ const SYSTEM2_LINKS: Record<Role, NavLink[]> = {
   seller: [
     { href: "/seller", label: "總覽", Icon: LayoutDashboard },
     { href: "/seller/orders", label: "訂單審核", Icon: ClipboardList },
+    { href: "/seller/payments", label: "付款", Icon: Wallet },
+    { href: "/seller/shipments", label: "物流", Icon: Truck },
     { href: "/seller/quotes", label: "AI 報價", Icon: FileText },
     { href: "/seller/products", label: "商品管理", Icon: Store },
     { href: "/seller/requests", label: "詢價請求", Icon: PackageSearch },
@@ -64,7 +68,7 @@ export default function SiteHeader() {
   const [loggingOut, setLoggingOut] = useState(false);
 
   const links = system === "system1" ? SYSTEM1_LINKS : user ? SYSTEM2_LINKS[user.role] : [];
-  // 管理者有 7 個連結：螢幕不夠寬時只顯示圖示（文字仍給螢幕閱讀器與滑鼠提示），一列放得下
+  // 管理者有 9 個連結：螢幕不夠寬時只顯示圖示（文字仍給螢幕閱讀器與滑鼠提示），一列放得下
   const compact = links.length > 4;
   const tag = system ? SYSTEM_TAG[system] : null;
 

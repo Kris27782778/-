@@ -49,6 +49,11 @@ import type {
   ParsedPageText,
   ParsedProductUrl,
   DashboardTodo,
+  ChargeStatus,
+  PaymentKind,
+  PaymentRecord,
+  SellerCharge,
+  SurchargePreview,
 } from "@/lib/system2-domain";
 import { API_BASE, ApiError, post, request } from "@/lib/system2-api";
 import type {
@@ -94,7 +99,28 @@ export type System2Client = {
   reviewOrder: (orderId: number, body: OrderReview) => Promise<SellerOrder>;
   // 物流只能往後；處理中由物流帶動，完成要已取貨＋已付清（後端判斷）
   updateLogistics: (orderId: number, to: LogisticsStatus, note?: string) => Promise<SellerOrder>;
+  // 批次更新物流：任何一筆不能改就整批不改（409 的訊息列出每筆原因）
+  batchUpdateLogistics: (
+    orderIds: number[],
+    to: LogisticsStatus,
+    note?: string,
+  ) => Promise<SellerOrder[]>;
   completeOrder: (orderId: number, note?: string) => Promise<SellerOrder>;
+  // 實際重量與超重補款（docs/10）：金額都由後端計算，前端只顯示
+  surchargePreview: (
+    orderId: number,
+    itemId: number,
+    actualWeightG: number,
+  ) => Promise<SurchargePreview>;
+  recordActualWeight: (
+    orderId: number,
+    itemId: number,
+    body: { actual_weight_g: number; update_variant: boolean },
+  ) => Promise<SellerOrder>;
+  orderCharges: (status?: ChargeStatus) => Promise<SellerCharge[]>;
+  confirmCharge: (chargeId: number) => Promise<SellerCharge>;
+  waiveCharge: (chargeId: number, reason: string) => Promise<SellerCharge>;
+  paymentRecords: (kind?: PaymentKind, month?: string) => Promise<PaymentRecord[]>;
   sellerCancelOrder: (orderId: number, reason: string) => Promise<SellerOrder>;
   recordBalance: (orderId: number, note?: string) => Promise<SellerOrder>;
   paymentProofs: () => Promise<SellerPaymentProof[]>;
@@ -243,7 +269,26 @@ export const realClient: System2Client = {
     ),
   reviewOrder: (id, body) => post(`/api/orders/${id}/review`, body),
   updateLogistics: (id, to, note = "") => patch(`/api/orders/${id}/logistics`, { to_status: to, note }),
+  batchUpdateLogistics: (ids, to, note = "") =>
+    post("/api/orders/logistics:batch", { order_ids: ids, to_status: to, note }),
   completeOrder: (id, note = "") => post(`/api/orders/${id}/complete`, { note }),
+  surchargePreview: (id, itemId, grams) =>
+    request(`/api/orders/${id}/items/${itemId}/surcharge-preview?actual_weight_g=${grams}`),
+  recordActualWeight: (id, itemId, body) =>
+    request(`/api/orders/${id}/items/${itemId}/actual-weight`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  orderCharges: (status) => request(`/api/order-charges${status ? `?status=${status}` : ""}`),
+  confirmCharge: (id) => post(`/api/order-charges/${id}/confirm`),
+  waiveCharge: (id, reason) => post(`/api/order-charges/${id}/waive`, { reason }),
+  paymentRecords: (kind, month) => {
+    const params = new URLSearchParams();
+    if (kind) params.set("kind", kind);
+    if (month) params.set("month", month);
+    const query = params.toString();
+    return request(`/api/payment-records${query ? `?${query}` : ""}`);
+  },
   sellerCancelOrder: (id, reason) => post(`/api/orders/${id}/cancel`, { reason }),
   recordBalance: (id, note = "") => post(`/api/orders/${id}/payments`, { note }),
   paymentProofs: () => request("/api/payment-proofs"),
@@ -331,7 +376,14 @@ const WIRED: (keyof System2Client)[] = [
   "reviewPreview",
   "reviewOrder",
   "updateLogistics",
+  "batchUpdateLogistics",
   "completeOrder",
+  "surchargePreview",
+  "recordActualWeight",
+  "orderCharges",
+  "confirmCharge",
+  "waiveCharge",
+  "paymentRecords",
   "sellerCancelOrder",
   "recordBalance",
   "paymentProofs",

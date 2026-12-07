@@ -1,6 +1,7 @@
 "use client";
 
 import { Hourglass, MessageSquareWarning, Receipt } from "pulsoicon-react";
+import type { ReactNode } from "react";
 
 import Badge from "@/components/ui/Badge";
 import { formatDateTime, formatTwd } from "@/lib/format";
@@ -71,20 +72,26 @@ export default function SellerOrderCard({
   selected,
   onToggleSelect,
   onAction,
+  actionKinds,
+  children,
 }: {
   order: SellerOrder;
   selectable: boolean;
   selected: boolean;
   onToggleSelect: () => void;
   onAction: (action: SellerAction) => void;
+  // 付款頁、物流頁只顯示和那頁有關的按鈕；不給就全部顯示
+  actionKinds?: SellerAction["kind"][];
+  // 放在按鈕上面的額外內容（物流頁的實際重量、付款頁的取貨付款明細）
+  children?: ReactNode;
 }) {
   const { quote } = order;
   const isLocked = quote.status === "locked";
-  const actions = actionsOf(order);
+  const actions = actionsOf(order).filter((a) => !actionKinds || actionKinds.includes(a.kind));
   const days = waitingDays(order.status_changed_at);
   const finished = order.status === "cancelled" || order.status === "completed";
   // 可以一次跳過幾步：下一步以外的選項放在下拉選單
-  const jumps = order.allowed_logistics.slice(1);
+  const jumps = !actionKinds || actionKinds.includes("advance") ? order.allowed_logistics.slice(1) : [];
   const showLogistics = order.status === "confirmed" || order.status === "processing" || order.status === "completed";
 
   return (
@@ -191,6 +198,8 @@ export default function SellerOrderCard({
           </span>
         </p>
       )}
+
+      {children}
 
       {actions.length > 0 && (
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">

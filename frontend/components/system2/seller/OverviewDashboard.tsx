@@ -17,10 +17,10 @@ type TodoItem = { key: keyof DashboardTodo; label: string; hint: string; href: s
 // 依訂單流程的順序排；詢價與報價另外一組
 const ORDER_ITEMS: TodoItem[] = [
   { key: "pending_review", label: "待確認訂單", hint: "顧客已送出，等你接單或退回", href: "/seller/orders?tab=review" },
-  { key: "pending_proofs", label: "待核對訂金", hint: "顧客上傳了匯款證明", href: "/seller/orders?tab=deposit" },
-  { key: "to_purchase", label: "待採購", hint: "已付訂金，可以去韓國下單", href: "/seller/orders?tab=purchase" },
-  { key: "in_transit", label: "運送中", hint: "已採購到打包中，還沒寄 7-ELEVEN", href: "/seller/orders?tab=transit" },
-  { key: "arrived_unpaid", label: "取貨與尾款", hint: "已寄 7-ELEVEN，等取貨與尾款入帳", href: "/seller/orders?tab=balance" },
+  { key: "pending_proofs", label: "待核對訂金", hint: "顧客上傳了匯款證明", href: "/seller/payments?tab=deposit" },
+  { key: "to_purchase", label: "待採購", hint: "已付訂金，可以去韓國下單", href: "/seller/shipments?tab=not_purchased" },
+  { key: "in_transit", label: "運送中", hint: "已採購到打包中，還沒寄 7-ELEVEN", href: "/seller/shipments?tab=in_transit" },
+  { key: "arrived_unpaid", label: "取貨與尾款", hint: "已寄 7-ELEVEN，等取貨與尾款入帳", href: "/seller/payments?tab=balance" },
 ];
 
 const OTHER_ITEMS: TodoItem[] = [

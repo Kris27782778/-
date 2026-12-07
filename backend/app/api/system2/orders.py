@@ -16,6 +16,7 @@ from app.schemas.system2.domain import (
     ActualWeightUpdate,
     BalancePayment,
     CustomerOrderOut,
+    LogisticsBatchUpdate,
     LogisticsUpdate,
     OrderCancel,
     OrderComplete,
@@ -23,6 +24,7 @@ from app.schemas.system2.domain import (
     OrderStatusUpdate,
     ReviewPreviewOut,
     SellerOrderOut,
+    SurchargePreviewOut,
 )
 from app.schemas.system2.enums import LogisticsStatus, OrderStatus, PaymentStatus, Role
 from app.services.system2 import cart_service, charge_service, order_service, payment_service
@@ -134,6 +136,17 @@ def review(order_id: int, body: OrderReview, user: SellerUser, db: DbSession) ->
     return presenters.seller_order(db, user, order)
 
 
+@router.post("/logistics:batch", response_model=list[SellerOrderOut])
+def batch_update_logistics(
+    body: LogisticsBatchUpdate, user: SellerUser, db: DbSession
+) -> list[SellerOrderOut]:
+    """批次更新物流（例如同一批寄往台灣）。任何一筆不能改就整批不改，409 的訊息列出每筆原因。"""
+    orders = order_service.batch_update_logistics(
+        db, user, body.order_ids, body.to_status, body.note
+    )
+    return [presenters.seller_order(db, user, order) for order in orders]
+
+
 @router.patch("/{order_id}/logistics", response_model=SellerOrderOut)
 def update_logistics(
     order_id: int, body: LogisticsUpdate, user: SellerUser, db: DbSession
@@ -187,6 +200,21 @@ def record_balance(
     payment_service.record_balance(db, user, order_id, body.note if body else "")
     order = order_service.load_order(db, order_id)
     return presenters.seller_order(db, user, order)
+
+
+@router.get("/{order_id}/items/{item_id}/surcharge-preview", response_model=SurchargePreviewOut)
+def surcharge_preview(
+    order_id: int,
+    item_id: int,
+    user: SellerUser,
+    db: DbSession,
+    actual_weight_g: Annotated[int, Query(gt=0, le=100_000)],
+) -> SurchargePreviewOut:
+    """記錄重量對話框的即時試算：這個重量會產生多少補款。不寫入，金額由 pricing_service 計算。"""
+    order, item, result = charge_service.preview_surcharge(
+        db, user, order_id, item_id, actual_weight_g
+    )
+    return presenters.surcharge_preview(order, item, actual_weight_g, result)
 
 
 @router.put("/{order_id}/items/{item_id}/actual-weight", response_model=SellerOrderOut)

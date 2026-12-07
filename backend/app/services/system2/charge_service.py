@@ -138,16 +138,8 @@ def _propose(order: Order, item: OrderItem, actor: Actor, now: datetime) -> Orde
     for old in order.charges:
         if old.order_item_id == item.id and old.status == ChargeStatus.PROPOSED:
             _set_status(order, old, ChargeStatus.CANCELLED, actor, now, "重量修改，重新計算")
-    assert terms.surcharge_currency is not None and terms.surcharge_rate is not None
     divisor = order.quote.divisor.value
-    result = pricing_service.calculate_overweight_surcharge(
-        threshold_per_unit_g=terms.surcharge_threshold_g or 0,
-        qty=item.qty,
-        actual_weight_g=item.actual_weight_g or 0,
-        currency=terms.surcharge_currency,
-        rate=terms.surcharge_rate,
-        divisor=divisor,
-    )
+    result = _calculate(order, item, item.actual_weight_g or 0)
     if result.amount_twd == 0:
         return None
     charge = OrderCharge(
@@ -173,6 +165,42 @@ def _propose(order: Order, item: OrderItem, actor: Actor, now: datetime) -> Orde
         order, HistoryKind.CHARGE, None, ChargeStatus.PROPOSED, actor, _charge_note(item, charge)
     )
     return charge
+
+
+def _calculate(
+    order: Order, item: OrderItem, actual_weight_g: int
+) -> pricing_service.OverweightSurcharge:
+    """依顧客同意的條件與報價時的除數算補款（呼叫前要確定有條件）。"""
+    terms = order_service.item_terms(order, item)
+    assert terms is not None
+    assert terms.surcharge_currency is not None and terms.surcharge_rate is not None
+    return pricing_service.calculate_overweight_surcharge(
+        threshold_per_unit_g=terms.surcharge_threshold_g or 0,
+        qty=item.qty,
+        actual_weight_g=actual_weight_g,
+        currency=terms.surcharge_currency,
+        rate=terms.surcharge_rate,
+        divisor=order.quote.divisor.value,
+    )
+
+
+def preview_surcharge(
+    db: Session, actor: Actor, order_id: int, item_id: int, actual_weight_g: int
+) -> tuple[Order, OrderItem, pricing_service.OverweightSurcharge | None]:
+    """記錄重量前的即時試算（GET .../surcharge-preview），不寫入。沒有條件回傳 None。
+
+    給後台對話框顯示「這個重量會產生多少補款」，數字一樣只由 pricing_service 計算。
+    """
+    require(actor, Action.RECORD_WEIGHT)
+    if not 0 < actual_weight_g <= MAX_WEIGHT_G:
+        raise ValidationFailed(f"實際重量要在 1～{MAX_WEIGHT_G:,} 公克之間")
+    order = order_service.load_order(db, order_id)
+    item = next((i for i in order.items if i.id == item_id), None)
+    if item is None:
+        raise NotFound("這筆訂單沒有這個品項", order_id=order_id, item_id=item_id)
+    if order_service.item_terms(order, item) is None:
+        return order, item, None
+    return order, item, _calculate(order, item, actual_weight_g)
 
 
 def _charge_note(item: OrderItem, charge: OrderCharge) -> str:

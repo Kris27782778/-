@@ -20,11 +20,13 @@ from app.schemas.system2.domain import (
     SellerOrderLineOut,
     SellerOrderOut,
     StatusHistoryOut,
+    SurchargePreviewOut,
     SurchargeTermsOut,
 )
 from app.schemas.system2.enums import ChargeStatus, OrderStatus
 from app.services.system2 import charge_service, order_service, payment_service, pricing_service
 from app.services.system2.permission_service import Action, Actor, check
+from app.services.system2.pricing_service import OverweightSurcharge
 
 # 每種狀態變更由哪個操作完成，用來問 permission_service「這個人能不能做」。
 # 例如退回後改回待審核是顧客按「重新確認」，管理者畫面就不該出現這個按鈕。
@@ -71,6 +73,17 @@ def _terms(order: Order, item: OrderItem) -> SurchargeTermsOut | None:
         currency=terms.surcharge_currency,
         rate=terms.surcharge_rate,
         note=terms.surcharge_note,
+    )
+
+
+def surcharge_preview(
+    order: Order, item: OrderItem, weight_g: int, result: OverweightSurcharge | None
+) -> SurchargePreviewOut:
+    return SurchargePreviewOut(
+        terms=_terms(order, item),
+        actual_weight_g=weight_g,
+        excess_g=result.excess_g if result else 0,
+        amount_twd=result.amount_twd if result else 0,
     )
 
 

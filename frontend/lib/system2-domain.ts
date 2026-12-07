@@ -249,6 +249,29 @@ export type SellerCharge = {
   can_decide: boolean;
 };
 
+// 記錄重量對話框的即時試算（GET .../surcharge-preview）；沒有補款條件時 terms 是 null、金額 0
+export type SurchargePreview = {
+  terms: SurchargeTerms | null;
+  actual_weight_g: number;
+  excess_g: number;
+  amount_twd: number;
+};
+
+export type PaymentKind = "deposit" | "balance" | "surcharge";
+
+// 付款紀錄（GET /api/payment-records）：訂金、尾款、補款分開記錄
+export type PaymentRecord = {
+  id: number;
+  order_id: number;
+  customer_name: string;
+  kind: PaymentKind;
+  amount_twd: number;
+  proof_id: number | null;
+  charge_id: number | null;
+  recorded_at: string;
+  note: string;
+};
+
 // 管理者後台的訂單（GET /api/orders）：含內部成本與毛利，只回傳給管理者。
 // allowed_transitions 是「現在能把訂單改成哪些狀態」，由後端算好：
 // confirmed／rejected 用 review、cancelled 用 cancel、completed 用 complete。

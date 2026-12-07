@@ -1080,6 +1080,14 @@ export const mockClient: System2Client = {
   divisorHistory: notMocked,
   dashboardTodo: notMocked,
   dashboardRevenue: notMocked,
+  // 物流頁、付款頁的新功能（批次物流、實際重量、補款、付款紀錄）只接真的後端
+  batchUpdateLogistics: notMocked,
+  surchargePreview: notMocked,
+  recordActualWeight: notMocked,
+  orderCharges: notMocked,
+  confirmCharge: notMocked,
+  waiveCharge: notMocked,
+  paymentRecords: notMocked,
   parseProductUrl: notMocked,
   parseProductText: notMocked,
 };
