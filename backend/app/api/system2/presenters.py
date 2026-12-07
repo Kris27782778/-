@@ -147,6 +147,15 @@ def seller_charge(order: Order, charge: OrderCharge) -> SellerChargeOut:
     )
 
 
+def customer_lines(order: Order) -> list[CustomerOrderLineOut]:
+    return [_customer_line(order, i) for i in order.items]
+
+
+def customer_charges(order: Order) -> list[CustomerChargeOut]:
+    """顧客看得到的補款（已確認、不收），不含除數與不收的原因。"""
+    return [_customer_charge(c) for c in order.charges if c.status in _CUSTOMER_CHARGES]
+
+
 def customer_order(db: Session, actor: Actor, order: Order) -> CustomerOrderOut:
     return CustomerOrderOut(
         id=order.id,
@@ -158,8 +167,8 @@ def customer_order(db: Session, actor: Actor, order: Order) -> CustomerOrderOut:
         logistics_label=order_service.LOGISTICS_LABELS[order.logistics_status],
         source=order.source,
         card=order_service.build_order_status_card(db, actor, order),
-        items=[_customer_line(order, i) for i in order.items],
-        charges=[_customer_charge(c) for c in order.charges if c.status in _CUSTOMER_CHARGES],
+        items=customer_lines(order),
+        charges=customer_charges(order),
         reject_reason=order.reject_reason,
         has_pending_proof=order_service.has_pending_proof(order),
         latest_proof=_latest_proof(order),

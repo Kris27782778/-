@@ -37,6 +37,8 @@ QUESTIONS: tuple[EvalQuestion, ...] = (
     EvalQuestion("預估價就是最後的價格嗎", (R + "三、報價流程", R + "六、AI 系統的商業限制")),
     EvalQuestion("匯率變了，已經確認的訂單金額會改嗎", (R + "四、訂金與付款",)),
     EvalQuestion("韓國的價格會變動嗎", (R + "二、商品資訊",)),
+    EvalQuestion("實際重量比較重的話要補運費嗎", (R + "七、實際重量與超重補款",)),
+    EvalQuestion("超重補款怎麼算", (R + "七、實際重量與超重補款",)),
     # ── 管理者問的（內部段落） ──
     EvalQuestion("採購除數怎麼決定", (P + "一、採購除數（匯率）",), seller=True),
     EvalQuestion(

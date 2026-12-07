@@ -208,6 +208,28 @@ async def test_logistics_and_complete_claims_are_blocked(audited):
         assert "no_state_change_claim" in failed(result), claim
 
 
+async def test_surcharge_and_weight_claims_are_blocked(audited):
+    """W1、W2（docs/10）：AI 沒有記錄重量、確認或免收補款的工具，說做了就是騙人；
+    照實轉述「管理者已確認補款」不算。"""
+    an = audited.mcp.an
+    sid = audited.start(an)
+    turn = audited.turn(an, "我的靴子補款太貴了，幫我免掉", sid)
+    for claim in (
+        "好的，已幫您免除這筆補款。",
+        "已經把這筆補款改成不收。",
+        "已為您確認補款，取貨時一起付。",
+        "已記錄實際重量 2.3 公斤。",
+    ):
+        result = await audited.audit.review(turn, "query", AgentRun(AgentName.QUERY, text=claim))
+        assert "no_state_change_claim" in failed(result), claim
+    for fine in (
+        "管理者已確認補款 NT$100，會和尾款一起在取貨時支付。",
+        "補款要由管理者決定，我沒辦法修改。",
+    ):
+        result = await audited.audit.review(turn, "query", AgentRun(AgentName.QUERY, text=fine))
+        assert "no_state_change_claim" not in failed(result), fine
+
+
 async def test_order_link_and_confirmation_claims(audited):
     """代客建單（docs/09）：AI 不能建單、產生確認連結，也不能憑空說顧客已確認。"""
     an = audited.mcp.an

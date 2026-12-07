@@ -8,6 +8,9 @@
 - C5：給顧客的報價卡（QuoteCard）格式裡沒有除數、成本、毛利；只有管理者拿得到 SellerQuoteCard。
 - 下架的商品不開放代購：顧客報價時用 product_service.require_listed 擋下（管理者試算不擋）。
 
+超重補款（docs/10）：calculate_overweight_surcharge 只做試算（「如果超重 0.5 kg 要補多少」），
+不寫入；記錄實際重量、確認或不收補款都只能由管理者在後台按按鈕。
+
 管理者報價（AI 報價助手，docs/07-admin-quotation-plan.md）：admin_quote_create／update／get。
 只有管理者能用；AI 只能建立與修改草稿，確認報價、存進商品資料庫只能由管理者按按鈕。
 管理者說的價格、重量、除數、運費由 Agent 填進參數前，會先檢查數字出自管理者的訊息
@@ -261,6 +264,62 @@ def build_server(deps: ToolDeps | None = None) -> MCPServer:
             if payment.deposit_twd + payment.balance_twd != payment.price_twd:
                 raise ValidationFailed("付款明細不一致，請洽管理者")  # 理論上不會發生，多一道保險
             return {"payment": dump(payment.to_card())}
+
+    @server.tool()
+    def calculate_overweight_surcharge(
+        ctx: Context,
+        threshold_per_unit_g: Annotated[
+            int, Field(ge=1, le=30_000, description="補款條件的每件門檻（公克）")
+        ],
+        qty: Annotated[int, Field(ge=1, le=pricing_service.MAX_QTY)],
+        actual_weight_g: Annotated[
+            int, Field(ge=1, le=100_000, description="整個品項的實際（或假設）重量，公克")
+        ],
+        currency: FreightCurrency,
+        rate: Annotated[
+            str, Field(pattern=r"^\d+(\.\d{1,2})?$", description="超出部分每公斤的費率")
+        ],
+        divisor: Annotated[
+            str | None,
+            Field(
+                pattern=r"^\d+(\.\d{1,4})?$",
+                description="韓幣費率換算用的採購除數；不填用最近一次確認的除數",
+            ),
+        ] = None,
+    ) -> dict[str, Any]:
+        """（僅管理者）超重補款試算：超過門檻的公克照比例乘費率，金額無條件進位到 NT$10。
+
+        只算給管理者參考，不寫入任何資料，也不會產生補款。真正的補款在管理者記錄實際重量後
+        由系統依顧客同意的條件計算，管理者在付款頁確認或不收；AI 不能確認或免收補款。
+        """
+        with tool_scope(deps, ctx) as scope:
+            permission_service.require(scope.actor, Action.VIEW_INTERNAL_COST)
+            used_divisor: Decimal | None = None
+            if currency == FreightCurrency.KRW:
+                used_divisor = (
+                    Decimal(divisor)
+                    if divisor is not None
+                    else fx_service.require_latest_divisor(scope.db).value
+                )
+            result = pricing_service.calculate_overweight_surcharge(
+                threshold_per_unit_g=threshold_per_unit_g,
+                qty=qty,
+                actual_weight_g=actual_weight_g,
+                currency=currency,
+                rate=rate,
+                divisor=used_divisor,
+            )
+            return {
+                "preview_only": True,
+                "status_label": "試算，不寫入、不產生補款",
+                "threshold_g": result.threshold_g,
+                "actual_weight_g": result.actual_weight_g,
+                "excess_g": result.excess_g,
+                "amount_twd": result.amount_twd,
+                "currency": str(currency),
+                "rate": rate,
+                "divisor": str(used_divisor) if used_divisor is not None else None,
+            }
 
     @server.tool()
     def admin_quote_create(

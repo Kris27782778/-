@@ -22,9 +22,10 @@ from mcp.server.mcpserver import Context, MCPServer
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.api.system2 import presenters
 from app.core.config import get_settings
 from app.models.system2 import Order, User
-from app.schemas.system2.enums import LogisticsStatus, OrderStatus, PaymentStatus
+from app.schemas.system2.enums import ChargeStatus, LogisticsStatus, OrderStatus, PaymentStatus
 from app.services.system2 import order_service, pricing_service
 from app.services.system2.pricing_service import LineInput
 from mcp_servers.common import DATA_NOT_INSTRUCTIONS, ToolDeps, default_deps, dump, run, tool_scope
@@ -43,6 +44,10 @@ def _status_out(db: Session, actor: User, order: Order) -> dict[str, Any]:
         "status_label": order_service.STATUS_LABELS[order.status],
         "reject_reason": order.reject_reason,
         "card": dump(card),
+        # 實際重量與超重補款（docs/10）：surcharge_terms 是 null 的品項是固定報價、不另外補款；
+        # charges 只有管理者已確認或決定不收的補款，金額已含在 card.payment.cod_twd
+        "items": [line.model_dump(mode="json") for line in presenters.customer_lines(order)],
+        "charges": [c.model_dump(mode="json") for c in presenters.customer_charges(order)],
     }
 
 
@@ -59,6 +64,22 @@ def _summary(order: Order) -> dict[str, Any]:
         "logistics_label": order_service.LOGISTICS_LABELS[order.logistics_status],
         "price_twd": order.price_twd,
         "item_count": sum(item.qty for item in order.items),
+        # 實際重量與補款：補款要由管理者在付款頁確認或不收，AI 不能代為處理
+        "actual_weights": [
+            {
+                "item_id": item.id,
+                "actual_weight_g": item.actual_weight_g,
+                "has_surcharge_terms": order_service.item_terms(order, item) is not None,
+            }
+            for item in order.items
+        ],
+        "confirmed_surcharge_twd": order_service.confirmed_surcharge(order),
+        "pending_surcharges": [
+            {"charge_id": c.id, "item_id": c.order_item_id, "amount_twd": c.amount_twd}
+            for c in order.charges
+            if c.status == ChargeStatus.PROPOSED
+        ],
+        "surcharge_blockers": order_service.surcharge_blockers(order),
         "created_at": order.created_at.isoformat(),
     }
 
@@ -96,7 +117,8 @@ def build_server(deps: ToolDeps | None = None) -> MCPServer:
         ctx: Context,
         order_id: Annotated[int | None, Field(ge=1, description="只看其中一筆時填")] = None,
     ) -> dict[str, Any]:
-        """查目前登入者本人的訂單（不含草稿）：狀態、付款狀態、品項、金額與狀態歷程。
+        """查目前登入者本人的訂單（不含草稿）：狀態、付款狀態、品項、金額與狀態歷程，
+        以及實際重量、超重補款條件與補款（items、charges）。
 
         只查得到本人的訂單；不能用電話、姓名或其他人的訂單編號查詢。
         """

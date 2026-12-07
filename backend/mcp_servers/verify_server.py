@@ -9,12 +9,16 @@ Audit Agent（工作包 D）在回覆送到顧客面前之前，用這些工具�
 - write_audit_log：把檢查結果寫進驗證日誌（audit_logs），報告的 Verification Log 從這裡整理。
 - verify_admin_quote：管理者報價用存下的輸入重算一次、付款明細一致、除數快照與確認紀錄相符、
   卡片上的合計與資料庫一致（只讀，重算後 rollback）。
+- verify_surcharge：依存下的計算依據（basis）重算一筆超重補款，並比對顧客同意的條件、
+  報價時的除數與記錄的實際重量（docs/10）。
+- verify_quote 對已成立訂單的報價，另外檢查已確認的補款合計與取貨付款金額。
 
 全部沿用 A 的 services（pricing、permission、order），不另寫一套規則。
 
 啟動：python -m mcp_servers.verify_server
 """
 
+from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import Context, MCPServer
@@ -28,13 +32,21 @@ from app.models.system2 import (
     AuditLog,
     FxDivisor,
     Order,
+    OrderCharge,
     PaymentProof,
     ProductRequest,
     ProductVariant,
     Quote,
     QuoteItem,
 )
-from app.schemas.system2.enums import AdminQuoteStatus, OrderStatus, QuoteStatus, WeightType
+from app.schemas.system2.enums import (
+    AdminQuoteStatus,
+    ChargeStatus,
+    FreightCurrency,
+    OrderStatus,
+    QuoteStatus,
+    WeightType,
+)
 from app.services.system2 import (
     admin_quote_service,
     fx_service,
@@ -113,6 +125,89 @@ def _recompute_check(db: Session, quote: Quote) -> dict[str, Any]:
             "（商品資料或設定可能已變更）",
         )
     return _check("price_recomputed", True, f"重算售價 NT${calc.price_twd} 一致")
+
+
+def _surcharge_checks(order: Order, charge: OrderCharge) -> tuple[list[dict[str, Any]], int]:
+    """一筆補款：依 basis 重算金額，basis 要等於顧客同意的條件、報價的除數與記錄的實際重量。"""
+    basis = charge.basis
+    item = next((i for i in order.items if i.id == charge.order_item_id), None)
+    terms = order_service.item_terms(order, item) if item is not None else None
+    checks: list[dict[str, Any]] = []
+    if item is None or terms is None:
+        checks.append(_check("surcharge_terms_agreed", False, "這個品項沒有顧客同意的補款條件"))
+        return checks, 0
+    agreed = (
+        int(basis["threshold_per_unit_g"]) == terms.surcharge_threshold_g
+        and str(basis["currency"]) == str(terms.surcharge_currency)
+        and Decimal(str(basis["rate"])) == terms.surcharge_rate
+        and int(basis["qty"]) == item.qty
+    )
+    checks.append(
+        _check(
+            "surcharge_terms_agreed",
+            agreed,
+            "門檻、費率、數量與顧客同意的條件一致" if agreed else "計算依據和顧客同意的條件不同",
+        )
+    )
+    same_divisor = (
+        terms.surcharge_currency != FreightCurrency.KRW
+        or Decimal(str(basis["divisor"])) == order.quote.divisor.value
+    )
+    checks.append(
+        _check(
+            "surcharge_divisor",
+            same_divisor,
+            "使用報價時的除數" if same_divisor else "除數不是報價時的除數",
+        )
+    )
+    if charge.status in (ChargeStatus.PROPOSED, ChargeStatus.CONFIRMED):
+        same_weight = int(basis["actual_weight_g"]) == item.actual_weight_g
+        checks.append(
+            _check(
+                "surcharge_weight",
+                same_weight,
+                "實際重量和記錄一致" if same_weight else "實際重量和品項記錄的不同",
+            )
+        )
+    try:
+        result = pricing_service.calculate_overweight_surcharge(
+            threshold_per_unit_g=int(basis["threshold_per_unit_g"]),
+            qty=int(basis["qty"]),
+            actual_weight_g=int(basis["actual_weight_g"]),
+            currency=FreightCurrency(str(basis["currency"])),
+            rate=str(basis["rate"]),
+            divisor=str(basis["divisor"]),
+        )
+    except BusinessError as exc:
+        checks.append(_check("surcharge_recomputed", False, f"無法重算：{exc.message}"))
+        return checks, 0
+    ok = result.amount_twd == charge.amount_twd
+    checks.append(
+        _check(
+            "surcharge_recomputed",
+            ok,
+            f"重算 NT${result.amount_twd} 一致"
+            if ok
+            else f"重算 NT${result.amount_twd}，記錄的是 NT${charge.amount_twd}",
+        )
+    )
+    return checks, result.amount_twd
+
+
+def _order_surcharge_check(db: Session, order: Order) -> dict[str, Any]:
+    """已確認的補款合計要等於取貨付款裡的補款，且每筆都能重算。"""
+    confirmed = [c for c in order.charges if c.status == ChargeStatus.CONFIRMED]
+    payment = order_service.order_payment(db, order)
+    total = sum(c.amount_twd for c in confirmed)
+    all_ok = all(all(c["passed"] for c in _surcharge_checks(order, ch)[0]) for ch in confirmed)
+    ok = all_ok and payment.surcharge_twd == total
+    return _check(
+        "surcharge_consistent",
+        ok,
+        f"已確認補款 NT${total}，取貨付款已含補款"
+        if ok
+        else "補款和顧客同意的條件或取貨付款金額不一致",
+    )
 
 
 def _divisor_check(db: Session, quote: Quote) -> dict[str, Any]:
@@ -229,6 +324,11 @@ def build_server(deps: ToolDeps | None = None) -> MCPServer:
             quote = _load_quote(scope.db, quote_id)
             permission_service.require(scope.actor, Action.VIEW_ORDER, owner_id=quote.user_id)
             payment = pricing_service.quote_payment(scope.db, quote)
+            # 已成立訂單的報價：取貨付款要含已確認的補款（docs/10 第 3.3 節）
+            order_id = scope.db.scalar(select(Order.id).where(Order.quote_id == quote.id))
+            order = order_service.load_order(scope.db, order_id) if order_id else None
+            if order is not None:
+                payment = order_service.order_payment(scope.db, order)
 
             checks = [
                 _recompute_check(scope.db, quote),
@@ -241,6 +341,8 @@ def build_server(deps: ToolDeps | None = None) -> MCPServer:
                 ),
                 _divisor_check(scope.db, quote),
             ]
+            if order is not None and order.charges:
+                checks.append(_order_surcharge_check(scope.db, order))
             claims = {
                 "price_twd": (claimed_price_twd, payment.price_twd),
                 "deposit_twd": (claimed_deposit_twd, payment.deposit_twd),
@@ -270,6 +372,41 @@ def build_server(deps: ToolDeps | None = None) -> MCPServer:
                     i.weight_type == WeightType.ESTIMATED for i in quote.items
                 ),
                 "expected_payment": dump(payment.to_card()),
+                "checks": checks,
+            }
+
+    @server.tool()
+    def verify_surcharge(
+        ctx: Context,
+        charge_id: Annotated[int, Field(ge=1)],
+        claimed_amount_twd: Annotated[
+            int | None, Field(description="回覆文字裡寫的補款金額")
+        ] = None,
+    ) -> dict[str, Any]:
+        """重算一筆超重補款，比對顧客同意的條件、報價時的除數、記錄的實際重量與回覆寫的金額。
+
+        只讀。顧客只能查自己訂單的補款。passed 為 false 時看 checks 裡沒通過的項目。
+        """
+        with tool_scope(deps, ctx) as scope:
+            charge = scope.db.get(OrderCharge, charge_id)
+            if charge is None:
+                raise NotFound("找不到這筆補款", charge_id=charge_id)
+            order = order_service.load_order(scope.db, charge.order_id)
+            permission_service.require(scope.actor, Action.VIEW_ORDER, owner_id=order.user_id)
+            charge = next(c for c in order.charges if c.id == charge_id)
+            checks, expected = _surcharge_checks(order, charge)
+            if claimed_amount_twd is not None:
+                ok = claimed_amount_twd == charge.amount_twd
+                expected_text = f"正確是 NT${charge.amount_twd}"
+                detail = "一致" if ok else f"回覆寫 NT${claimed_amount_twd}，{expected_text}"
+                checks.append(_check("claimed_amount_twd", ok, detail))
+            return {
+                "passed": all(c["passed"] for c in checks),
+                "charge_id": charge.id,
+                "order_id": order.id,
+                "status": str(charge.status),
+                "amount_twd": charge.amount_twd,
+                "expected_amount_twd": expected,
                 "checks": checks,
             }
 
