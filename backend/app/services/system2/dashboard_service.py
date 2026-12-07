@@ -125,9 +125,10 @@ def _count(db: Session, model, *conditions) -> int:  # type: ignore[no-untyped-d
 def _todo(db: Session) -> Todo:
     # 待收尾款要用每筆實收的訂金計算（多付從尾款扣），付款紀錄一次載入，設定只讀一次
     # 待收尾款：7-ELEVEN 寄出後付款是「尾款待收」，管理者登記入帳前都算（取貨不等於付清）
+    # 取貨付款含已確認的超重補款，補款也一次載入（docs/10 第 3.3 節）
     arrived = db.scalars(
         select(Order)
-        .options(selectinload(Order.payments))
+        .options(selectinload(Order.payments), selectinload(Order.charges))
         .where(
             Order.status == OrderStatus.PROCESSING,
             Order.payment_status == PaymentStatus.BALANCE_PENDING,

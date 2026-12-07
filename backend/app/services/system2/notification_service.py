@@ -40,10 +40,10 @@ TEMPLATES: dict[str, str] = {
     "logistics_arrived_tw": "訂單 #{order_id} 已抵達台灣，我們會盡快打包寄出。",
     "logistics_packing": "訂單 #{order_id} 正在打包。",
     "logistics_shipped_711": (
-        "訂單 #{order_id} 已用 7-ELEVEN 賣貨便寄出，取貨時請付 NT${cod_twd}（尾款＋台灣運費）。"
+        "訂單 #{order_id} 已用 7-ELEVEN 賣貨便寄出，取貨時請付 NT${cod_twd}（{cod_parts}）。"
     ),
     "logistics_at_store": (
-        "訂單 #{order_id} 已到取貨門市，取貨時請付 NT${cod_twd}（尾款＋台灣運費）。"
+        "訂單 #{order_id} 已到取貨門市，取貨時請付 NT${cod_twd}（{cod_parts}）。"
     ),
     "logistics_picked_up": "訂單 #{order_id} 已取貨，謝謝您。",
     # 付款
@@ -51,6 +51,12 @@ TEMPLATES: dict[str, str] = {
     "proof_approved": "訂單 #{order_id} 的訂金 NT${amount_twd} 已確認收款，我們會開始採購。",
     "proof_rejected": "訂單 #{order_id} 的匯款證明被退回：{reason}。請重新上傳。",
     "balance_paid": "訂單 #{order_id} 的尾款已入帳，訂單已付清，謝謝您。",
+    # 超重補款（docs/10 第 3.3 節）：金額由程式依顧客同意的條件計算，管理者確認後才通知
+    "surcharge_confirmed": (
+        "訂單 #{order_id} 的「{item_name}」實際重量 {actual_kg} kg，超過約定的 {threshold_kg} kg，"
+        "依下單時同意的條件補收運費 NT${amount_twd}，取貨時和尾款一起付。"
+    ),
+    "surcharge_waived": "訂單 #{order_id} 的「{item_name}」超重補款不收了，取貨付款金額已更新。",
     # 新商品詢價
     "request_fulfilled": "您詢問的「{query_text}」已建檔，可以報價了：{product_name}。",
     "request_rejected": "很抱歉，「{query_text}」目前無法代購：{reason}。",

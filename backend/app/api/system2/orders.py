@@ -13,6 +13,7 @@ from fastapi import APIRouter, Query, Response
 from app.api.system2 import presenters
 from app.api.system2.deps import CurrentUser, DbSession, SellerUser
 from app.schemas.system2.domain import (
+    ActualWeightUpdate,
     BalancePayment,
     CustomerOrderOut,
     LogisticsUpdate,
@@ -24,7 +25,7 @@ from app.schemas.system2.domain import (
     SellerOrderOut,
 )
 from app.schemas.system2.enums import LogisticsStatus, OrderStatus, PaymentStatus, Role
-from app.services.system2 import cart_service, order_service, payment_service
+from app.services.system2 import cart_service, charge_service, order_service, payment_service
 from app.services.system2.errors import ValidationFailed
 from app.services.system2.pricing_service import LineInput
 
@@ -183,5 +184,20 @@ def record_balance(
 ) -> SellerOrderOut:
     """登記尾款入帳（到店或取貨後）。金額由系統帶入；訂金一律經由匯款證明核對，不在這裡登記。"""
     payment_service.record_balance(db, user, order_id, body.note if body else "")
+    order = order_service.load_order(db, order_id)
+    return presenters.seller_order(db, user, order)
+
+
+@router.put("/{order_id}/items/{item_id}/actual-weight", response_model=SellerOrderOut)
+def record_actual_weight(
+    order_id: int, item_id: int, body: ActualWeightUpdate, user: SellerUser, db: DbSession
+) -> SellerOrderOut:
+    """記錄或修改品項的實際重量（韓國倉收貨後）。有補款條件且超過門檻時，訂單多一筆建議補款。
+
+    補款金額由程式依顧客同意的條件計算，管理者只能在付款頁確認或不收（docs/10 第 3 節）。
+    """
+    charge_service.record_actual_weight(
+        db, user, order_id, item_id, body.actual_weight_g, update_variant=body.update_variant
+    )
     order = order_service.load_order(db, order_id)
     return presenters.seller_order(db, user, order)

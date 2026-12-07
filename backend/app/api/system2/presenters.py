@@ -10,15 +10,20 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.system2 import Order, User
+from app.models.system2 import Order, OrderCharge, OrderItem, User
 from app.schemas.system2.domain import (
+    CustomerChargeOut,
+    CustomerOrderLineOut,
     CustomerOrderOut,
     PaymentProofOut,
+    SellerChargeOut,
+    SellerOrderLineOut,
     SellerOrderOut,
     StatusHistoryOut,
+    SurchargeTermsOut,
 )
-from app.schemas.system2.enums import OrderStatus
-from app.services.system2 import order_service, payment_service, pricing_service
+from app.schemas.system2.enums import ChargeStatus, OrderStatus
+from app.services.system2 import charge_service, order_service, payment_service, pricing_service
 from app.services.system2.permission_service import Action, Actor, check
 
 # 每種狀態變更由哪個操作完成，用來問 permission_service「這個人能不能做」。
@@ -54,6 +59,81 @@ def _latest_proof(order: Order) -> PaymentProofOut | None:
     return PaymentProofOut.model_validate(max(order.proofs, key=lambda p: p.id))
 
 
+def _terms(order: Order, item: OrderItem) -> SurchargeTermsOut | None:
+    terms = order_service.item_terms(order, item)
+    if terms is None:
+        return None
+    assert terms.surcharge_threshold_g is not None
+    assert terms.surcharge_currency is not None and terms.surcharge_rate is not None
+    return SurchargeTermsOut(
+        threshold_per_unit_g=terms.surcharge_threshold_g,
+        threshold_g=terms.surcharge_threshold_g * item.qty,
+        currency=terms.surcharge_currency,
+        rate=terms.surcharge_rate,
+        note=terms.surcharge_note,
+    )
+
+
+def _customer_line(order: Order, item: OrderItem) -> CustomerOrderLineOut:
+    return CustomerOrderLineOut(
+        id=item.id,
+        name=charge_service.item_name(item),
+        qty=item.qty,
+        actual_weight_g=item.actual_weight_g,
+        surcharge_terms=_terms(order, item),
+    )
+
+
+def _seller_line(order: Order, item: OrderItem) -> SellerOrderLineOut:
+    line = next((q for q in order.quote.items if q.variant_id == item.variant_id), None)
+    can_record, reason = charge_service.check_record_weight(order, item)
+    return SellerOrderLineOut(
+        **_customer_line(order, item).model_dump(),
+        variant_id=item.variant_id,
+        estimated_weight_g=line.unit_weight_g * item.qty if line is not None else None,
+        weighed_at=item.weighed_at,
+        can_record_weight=can_record,
+        record_weight_reason=reason,
+    )
+
+
+# 顧客只看得到已經決定要收或不收的補款；待確認、作廢的是管理者內部的步驟
+_CUSTOMER_CHARGES = frozenset({ChargeStatus.CONFIRMED, ChargeStatus.WAIVED})
+
+
+def _customer_charge(charge: OrderCharge) -> CustomerChargeOut:
+    basis = charge.basis
+    return CustomerChargeOut(
+        id=charge.id,
+        order_item_id=charge.order_item_id,
+        item_name=charge_service.item_name(charge.item),
+        status=charge.status,
+        status_label=order_service.CHARGE_LABELS[charge.status],
+        amount_twd=charge.amount_twd,
+        threshold_g=int(basis["threshold_g"]),
+        actual_weight_g=int(basis["actual_weight_g"]),
+        excess_g=int(basis["excess_g"]),
+    )
+
+
+def seller_charge(order: Order, charge: OrderCharge) -> SellerChargeOut:
+    return SellerChargeOut(
+        id=charge.id,
+        order_id=charge.order_id,
+        order_item_id=charge.order_item_id,
+        item_name=charge_service.item_name(charge.item),
+        kind=charge.kind,
+        status=charge.status,
+        status_label=order_service.CHARGE_LABELS[charge.status],
+        amount_twd=charge.amount_twd,
+        basis=charge.basis,
+        reason=charge.reason,
+        created_at=charge.created_at,
+        decided_at=charge.decided_at,
+        can_decide=charge_service.check_decide_charge(order, charge)[0],
+    )
+
+
 def customer_order(db: Session, actor: Actor, order: Order) -> CustomerOrderOut:
     return CustomerOrderOut(
         id=order.id,
@@ -65,6 +145,8 @@ def customer_order(db: Session, actor: Actor, order: Order) -> CustomerOrderOut:
         logistics_label=order_service.LOGISTICS_LABELS[order.logistics_status],
         source=order.source,
         card=order_service.build_order_status_card(db, actor, order),
+        items=[_customer_line(order, i) for i in order.items],
+        charges=[_customer_charge(c) for c in order.charges if c.status in _CUSTOMER_CHARGES],
         reject_reason=order.reject_reason,
         has_pending_proof=order_service.has_pending_proof(order),
         latest_proof=_latest_proof(order),
@@ -106,6 +188,9 @@ def _seller_order(db: Session, actor: Actor, order: Order, customer_name: str) -
         customer_confirmed_at=order.customer_confirmed_at,
         quote=pricing_service.build_seller_quote_card(db, actor, order.quote),
         payment=order_service.order_payment(db, order).to_card(),
+        items=[_seller_line(order, i) for i in order.items],
+        charges=[seller_charge(order, c) for c in order.charges],
+        surcharge_blockers=order_service.surcharge_blockers(order),
         margin_override=order.margin_override,
         reject_reason=order.reject_reason,
         has_pending_proof=order_service.has_pending_proof(order),

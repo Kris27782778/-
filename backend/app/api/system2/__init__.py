@@ -10,6 +10,7 @@ from app.agents.system2.pipeline import ChatPipeline, NotReadyPipeline
 from app.api.system2 import (
     admin_quotes,
     auth,
+    charges,
     chat,
     dashboard,
     fx,
@@ -33,6 +34,7 @@ def register(app: FastAPI, settings: Settings) -> None:
         auth,
         chat,
         orders,
+        charges,
         payment_proofs,
         products,
         storefront,

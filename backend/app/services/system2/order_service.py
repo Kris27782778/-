@@ -47,6 +47,7 @@ from app.schemas.system2.cards import (
     StatusHistoryEntry,
 )
 from app.schemas.system2.enums import (
+    ChargeStatus,
     HistoryKind,
     LogisticsStatus,
     OrderStatus,
@@ -128,14 +129,55 @@ COD_FROM = L.SHIPPED_711
 BALANCE_RECORDABLE = frozenset({L.AT_STORE, L.PICKED_UP})
 
 
+CHARGE_LABELS: dict[ChargeStatus, str] = {
+    ChargeStatus.PROPOSED: "待確認補款",
+    ChargeStatus.CONFIRMED: "已確認補款",
+    ChargeStatus.WAIVED: "不收補款",
+    ChargeStatus.CANCELLED: "補款建議作廢",
+}
+
+
 def label_of(kind: HistoryKind, value: str) -> str:
     """狀態紀錄的顯示名稱。2026-12-06 前的舊值查不到就照原值顯示。"""
+    if kind == HistoryKind.WEIGHT:
+        return f"實際重量 {int(value):,} g" if value.isdigit() else value
     table: dict[Any, str] = {
         HistoryKind.ORDER: STATUS_LABELS,
         HistoryKind.PAYMENT: PAYMENT_LABELS,
         HistoryKind.LOGISTICS: LOGISTICS_LABELS,
+        HistoryKind.CHARGE: CHARGE_LABELS,
     }[kind]
     return table.get(value, value)
+
+
+# ─────────────────────────── 超重補款（docs/10 第 3 節，純函式） ───────────────────────────
+
+
+def item_terms(order: Order, item: OrderItem) -> QuoteItem | None:
+    """這個品項在鎖價報價裡的超重補款條件（顧客同意的）；沒有條件回傳 None。"""
+    line = next((q for q in order.quote.items if q.variant_id == item.variant_id), None)
+    return line if line is not None and line.has_surcharge_terms else None
+
+
+def confirmed_surcharge(order: Order) -> int:
+    """已確認的超重補款合計，取貨時和尾款一起收。"""
+    return sum(c.amount_twd for c in order.charges if c.status == ChargeStatus.CONFIRMED)
+
+
+def surcharge_blockers(order: Order) -> list[str]:
+    """寄 7-ELEVEN 前補款要先決定：有條件的品項要有實際重量，且沒有待確認的補款。"""
+    blockers: list[str] = []
+    for item in order.items:
+        if item_terms(order, item) is None:
+            continue
+        name = f"{item.variant.product.name}（{item.variant.spec}）"
+        if item.actual_weight_g is None:
+            blockers.append(f"{name} 有超重補款條件，還沒記錄實際重量")
+        elif any(
+            c.order_item_id == item.id and c.status == ChargeStatus.PROPOSED for c in order.charges
+        ):
+            blockers.append(f"{name} 的超重補款還沒確認或決定不收")
+    return blockers
 
 
 # ─────────────────────────── 狀態檢查（純函式，verify-mcp 也用） ───────────────────────────
@@ -192,6 +234,11 @@ def check_logistics(order: Order, to_status: LogisticsStatus) -> tuple[bool, str
         )
     if order.status == S.CONFIRMED and order.payment_status != P.DEPOSIT_PAID:
         return False, f"{_not_paid_reason(order)}，不能開始採購"
+    if LOGISTICS_FLOW.index(to_status) >= LOGISTICS_FLOW.index(COD_FROM):
+        # 寄出後賣貨便的代收金額就定了，補款要在這之前決定（docs/10 第 3.3 節）
+        blockers = surcharge_blockers(order)
+        if blockers:
+            return False, "；".join(blockers)
     return True, ""
 
 
@@ -262,6 +309,7 @@ def _order_query():  # type: ignore[no-untyped-def]
         selectinload(Order.history),
         selectinload(Order.proofs),
         selectinload(Order.payments),
+        selectinload(Order.charges),
         selectinload(Order.quote).selectinload(Quote.items).selectinload(QuoteItem.variant),
     )
 
@@ -328,6 +376,7 @@ def order_payment(db: Session, order: Order, settings: PricingSettings | None = 
         deposit_rate=settings.deposit_rate,
         tw_shipping_twd=order.tw_shipping_twd,
         deposit_received=received,
+        surcharge_twd=confirmed_surcharge(order),
     )
 
 
@@ -639,12 +688,19 @@ def update_logistics(
         set_payment_status(order, P.BALANCE_PENDING, actor)
     params: dict[str, Any] = {}
     if to_status in (L.SHIPPED_711, L.AT_STORE):
-        params["cod_twd"] = order_payment(db, order).cod_twd
+        payment = order_payment(db, order)
+        params["cod_twd"] = payment.cod_twd
+        params["cod_parts"] = cod_parts(payment.surcharge_twd)
     notification_service.notify(
         db, order.user_id, f"logistics_{to_status}", order_id=order.id, **params
     )
     db.commit()
     return order
+
+
+def cod_parts(surcharge_twd: int) -> str:
+    """通知裡說明取貨付款金額包含哪些項目。"""
+    return "尾款＋台灣運費＋超重補款" if surcharge_twd else "尾款＋台灣運費"
 
 
 def complete_order(db: Session, actor: Actor, order_id: int, note: str = "") -> Order:

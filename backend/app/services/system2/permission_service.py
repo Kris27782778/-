@@ -52,6 +52,8 @@ class Action(StrEnum):
     VIEW_INTERNAL_COST = "view_internal_cost"  # 除數、成本、毛利（C5）
     VIEW_AUDIT_LOGS = "view_audit_logs"
     MANAGE_ADMIN_QUOTES = "manage_admin_quotes"  # 管理者報價（AI 報價助手）
+    RECORD_WEIGHT = "record_weight"  # 記錄實際重量（docs/10 第 2 節）
+    DECIDE_CHARGE = "decide_charge"  # 確認或不收超重補款（docs/10 第 3.3 節）
 
 
 OWNER_OR_SELLER = frozenset(

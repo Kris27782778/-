@@ -235,8 +235,9 @@ def build_server(deps: ToolDeps | None = None) -> MCPServer:
                 _check(
                     "payment_consistent",
                     payment.deposit_twd + payment.balance_twd == payment.price_twd
-                    and payment.balance_twd + payment.tw_shipping_twd == payment.cod_twd,
-                    "訂金＋尾款＝售價，尾款＋台灣運費＝貨到付款",
+                    and payment.balance_twd + payment.tw_shipping_twd + payment.surcharge_twd
+                    == payment.cod_twd,
+                    "訂金＋尾款＝售價，尾款＋台灣運費＋已確認補款＝貨到付款",
                 ),
                 _divisor_check(scope.db, quote),
             ]

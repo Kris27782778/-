@@ -30,6 +30,8 @@ from app.db_system2 import System2Base as Base
 from app.schemas.system2.enums import (
     AdminQuoteStatus,
     BatchStatus,
+    ChargeKind,
+    ChargeStatus,
     FreightCurrency,
     HistoryKind,
     LogisticsStatus,
@@ -146,7 +148,25 @@ class Product(Base):
         return self.image_url
 
 
-class ProductVariant(Base):
+class SurchargeTerms:
+    """超重補款條件（docs/10 第 3.1 節）。門檻空白代表不是特殊商品、不補款。
+
+    商品規格上是預設條件；quote_items、admin_quote_items 各存一份快照，訂單以鎖價報價的為準。
+    """
+
+    surcharge_threshold_g: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 每件門檻
+    surcharge_currency: Mapped[FreightCurrency | None] = mapped_column(
+        str_enum(FreightCurrency, 3), nullable=True
+    )
+    surcharge_rate: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)  # 每公斤
+    surcharge_note: Mapped[str] = mapped_column(String(200), default="")  # 給顧客看的說明
+
+    @property
+    def has_surcharge_terms(self) -> bool:
+        return self.surcharge_threshold_g is not None
+
+
+class ProductVariant(SurchargeTerms, Base):
     __tablename__ = "product_variants"
     __table_args__ = (
         UniqueConstraint("product_id", "spec"),
@@ -167,6 +187,9 @@ class ProductVariant(Base):
         str_enum(WeightType, 15), default=WeightType.ESTIMATED
     )
     weight_source: Mapped[str] = mapped_column(String(200), default="")
+    # 管理者把實際秤重回寫成規格重量時記錄（docs/10 第 2.1 節）
+    weight_confirmed_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+    weight_confirmed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
     product: Mapped[Product] = relationship(back_populates="variants")
 
@@ -298,7 +321,7 @@ class Quote(Base):
     divisor: Mapped[FxDivisor] = relationship()
 
 
-class QuoteItem(Base):
+class QuoteItem(SurchargeTerms, Base):
     __tablename__ = "quote_items"
     __table_args__ = (CheckConstraint("qty > 0", name="ck_quote_item_qty_positive"),)
 
@@ -399,7 +422,7 @@ class AdminQuote(Base):
     )
 
 
-class AdminQuoteItem(Base):
+class AdminQuoteItem(SurchargeTerms, Base):
     __tablename__ = "admin_quote_items"
     __table_args__ = (
         CheckConstraint("qty > 0", name="ck_admin_quote_item_qty_positive"),
@@ -551,6 +574,9 @@ class Order(Base):
     payments: Mapped[list["PaymentRecord"]] = relationship(
         back_populates="order", cascade="all, delete-orphan", order_by="PaymentRecord.id"
     )
+    charges: Mapped[list["OrderCharge"]] = relationship(
+        back_populates="order", cascade="all, delete-orphan", order_by="OrderCharge.id"
+    )
 
 
 class OrderItem(Base):
@@ -563,6 +589,10 @@ class OrderItem(Base):
     variant_id: Mapped[int] = mapped_column(ForeignKey("product_variants.id"))
     qty: Mapped[int] = mapped_column(Integer)
     unit_price_krw: Mapped[int] = mapped_column(Integer)
+    # 韓國倉收貨後管理者秤的實際重量（整個品項、含數量；docs/10 第 2 節）
+    actual_weight_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    weighed_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+    weighed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
     order: Mapped[Order] = relationship(back_populates="items")
     variant: Mapped[ProductVariant] = relationship()
@@ -625,11 +655,42 @@ class PaymentRecord(Base):
     amount_twd: Mapped[int] = mapped_column(Integer)
     # 訂金一律對應一筆核准的匯款證明；尾款沒有
     proof_id: Mapped[int | None] = mapped_column(ForeignKey("payment_proofs.id"), nullable=True)
+    # 補款入帳對應的那筆 order_charges
+    charge_id: Mapped[int | None] = mapped_column(ForeignKey("order_charges.id"), nullable=True)
     recorded_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     recorded_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
     note: Mapped[str] = mapped_column(Text, default="")
 
     order: Mapped[Order] = relationship(back_populates="payments")
+
+
+class OrderCharge(Base):
+    """訂單的額外費用（docs/10 第 3 節）。原成交價、訂金、尾款都不改，額外費用另外記錄。
+
+    金額只由程式依顧客同意的條件計算（basis 存計算依據），管理者只能確認或不收。
+    """
+
+    __tablename__ = "order_charges"
+    __table_args__ = (CheckConstraint("amount_twd >= 0", name="ck_order_charge_amount"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), index=True)
+    order_item_id: Mapped[int] = mapped_column(ForeignKey("order_items.id", ondelete="CASCADE"))
+    kind: Mapped[ChargeKind] = mapped_column(str_enum(ChargeKind, 15))
+    status: Mapped[ChargeStatus] = mapped_column(
+        str_enum(ChargeStatus, 10), default=ChargeStatus.PROPOSED
+    )
+    amount_twd: Mapped[int] = mapped_column(Integer)
+    # 門檻、實際重量、費率、幣別、除數（內部資料，顧客端不給除數）
+    basis: Mapped[dict[str, Any]] = mapped_column(JSON)
+    reason: Mapped[str] = mapped_column(Text, default="")  # 不收的原因
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
+    decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+
+    order: Mapped[Order] = relationship(back_populates="charges")
+    item: Mapped[OrderItem] = relationship()
 
 
 class Notification(Base):

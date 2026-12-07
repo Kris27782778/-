@@ -60,14 +60,16 @@ class PaymentBreakdown(_Strict):
     deposit_twd: NonNegativeInt  # 訂金（50%）
     balance_twd: NonNegativeInt  # 尾款
     tw_shipping_twd: NonNegativeInt  # 賣貨便運費，與商品收入分開記錄
-    cod_twd: NonNegativeInt  # 取貨時貨到付款金額 = 尾款 + 台灣運費
+    cod_twd: NonNegativeInt  # 取貨時貨到付款金額 = 尾款 + 台灣運費 + 已確認的超重補款
+    # 已確認的超重補款（docs/10 第 3.3 節）。報價階段一定是 0；舊的快照沒有這個欄位，也當成 0
+    surcharge_twd: NonNegativeInt = 0
 
     @model_validator(mode="after")
     def _amounts_consistent(self) -> "PaymentBreakdown":
         if self.deposit_twd + self.balance_twd != self.price_twd:
             raise ValueError("訂金加尾款必須等於售價")
-        if self.balance_twd + self.tw_shipping_twd != self.cod_twd:
-            raise ValueError("貨到付款金額必須等於尾款加台灣運費")
+        if self.balance_twd + self.tw_shipping_twd + self.surcharge_twd != self.cod_twd:
+            raise ValueError("貨到付款金額必須等於尾款加台灣運費加超重補款")
         return self
 
 

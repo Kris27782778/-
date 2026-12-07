@@ -17,11 +17,15 @@ from app.schemas.system2.cards import (
     SellerQuoteCard,
 )
 from app.schemas.system2.enums import (
+    ChargeKind,
+    ChargeStatus,
+    FreightCurrency,
     HistoryKind,
     LogisticsStatus,
     MessageRole,
     OrderSource,
     OrderStatus,
+    PaymentKind,
     PaymentStatus,
     ProductRequestStatus,
     ProofStatus,
@@ -333,6 +337,93 @@ class OrderItemOut(_Response):
     unit_price_krw: int
 
 
+class SurchargeTermsOut(BaseModel):
+    """超重補款條件（顧客下單時同意的，取自鎖價報價）。門檻是每件的重量。"""
+
+    threshold_per_unit_g: int
+    threshold_g: int  # 門檻 × 數量
+    currency: FreightCurrency
+    rate: Decimal  # 每公斤
+    note: str
+
+
+class CustomerOrderLineOut(BaseModel):
+    """顧客訂單的品項：補款條件與實際重量。"""
+
+    id: int
+    name: str
+    qty: int
+    actual_weight_g: int | None
+    surcharge_terms: SurchargeTermsOut | None
+
+
+class SellerOrderLineOut(CustomerOrderLineOut):
+    """管理者後台的品項：多了能不能記錄重量（由 charge_service.check_record_weight 判斷）。"""
+
+    variant_id: int
+    estimated_weight_g: int | None  # 報價時用的重量（整個品項）
+    weighed_at: datetime | None
+    can_record_weight: bool
+    record_weight_reason: str  # 不能記錄時的原因
+
+
+class CustomerChargeOut(BaseModel):
+    """顧客看到的補款：只有已確認、不收兩種；不含除數與不收的內部原因（C5）。"""
+
+    id: int
+    order_item_id: int
+    item_name: str
+    status: ChargeStatus
+    status_label: str
+    amount_twd: int
+    threshold_g: int
+    actual_weight_g: int
+    excess_g: int
+
+
+class SellerChargeOut(BaseModel):
+    """管理者看到的補款（訂單詳情與 GET /api/order-charges），basis 含除數等計算依據。"""
+
+    id: int
+    order_id: int
+    order_item_id: int
+    item_name: str
+    kind: ChargeKind
+    status: ChargeStatus
+    status_label: str
+    amount_twd: int
+    basis: dict[str, str | int | None]
+    reason: str
+    created_at: datetime
+    decided_at: datetime | None
+    can_decide: bool  # 現在能不能確認或改成不收（寄 7-ELEVEN 前、狀態允許）
+
+
+class ActualWeightUpdate(_Request):
+    """記錄實際重量（PUT /api/orders/{id}/items/{item_id}/actual-weight）。整個品項的重量。"""
+
+    actual_weight_g: int = Field(gt=0, le=100_000)
+    update_variant: bool = False  # 同時把每件重量回寫商品規格
+
+
+class ChargeWaive(_Request):
+    reason: str = Field(min_length=1, max_length=200)
+
+
+class PaymentRecordOut(BaseModel):
+    """付款紀錄（GET /api/payment-records）：訂金、尾款、補款分開記錄。"""
+
+    id: int
+    order_id: int
+    customer_name: str
+    kind: PaymentKind
+    amount_twd: int
+    proof_id: int | None
+    charge_id: int | None
+    recorded_at: datetime
+    note: str
+
+
 class StatusHistoryOut(_Response):
     """狀態紀錄。kind 區分訂單、付款、物流；狀態值是字串（2026-12-06 前的舊值照樣保留）。"""
 
@@ -456,6 +547,8 @@ class CustomerOrderOut(BaseModel):
     logistics_label: str
     source: OrderSource
     card: OrderStatusCard
+    items: list[CustomerOrderLineOut]
+    charges: list[CustomerChargeOut]
     reject_reason: str | None
     has_pending_proof: bool  # 訂金匯款證明待核對
     latest_proof: PaymentProofOut | None  # 最近一次上傳的匯款證明，被退回時顯示原因
@@ -487,7 +580,10 @@ class SellerOrderOut(BaseModel):
     note: str  # 內部備註，不給顧客
     customer_confirmed_at: datetime | None  # 代客建單：顧客用確認連結確認的時間
     quote: SellerQuoteCard
-    payment: PaymentBreakdown  # 目前的付款明細，訂金多付時已從尾款扣除
+    payment: PaymentBreakdown  # 目前的付款明細，訂金多付時已從尾款扣除；取貨付款含已確認的補款
+    items: list[SellerOrderLineOut]
+    charges: list[SellerChargeOut]
+    surcharge_blockers: list[str]  # 寄 7-ELEVEN 前還沒決定的補款
     margin_override: Decimal | None
     reject_reason: str | None
     has_pending_proof: bool

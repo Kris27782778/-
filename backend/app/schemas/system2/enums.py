@@ -63,6 +63,8 @@ class HistoryKind(StrEnum):
     ORDER = "order"
     PAYMENT = "payment"
     LOGISTICS = "logistics"
+    WEIGHT = "weight"  # 記錄或修改實際重量（docs/10 第 2 節）
+    CHARGE = "charge"  # 超重補款的確認、不收、作廢（docs/10 第 3.3 節）
 
 
 class QuoteStatus(StrEnum):
@@ -93,6 +95,7 @@ class ProofStatus(StrEnum):
 class PaymentKind(StrEnum):
     DEPOSIT = "deposit"  # 訂金（經匯款證明核對）
     BALANCE = "balance"  # 尾款（賣貨便貨到付款）
+    SURCHARGE = "surcharge"  # 超重補款（和尾款一起由賣貨便代收，docs/10 第 3.3 節）
 
 
 class ProductRequestStatus(StrEnum):
@@ -133,3 +136,16 @@ class FreightCurrency(StrEnum):
 
     KRW = "KRW"  # ₩/kg，要除以採購除數
     TWD = "TWD"  # NT$/kg
+
+
+class ChargeKind(StrEnum):
+    """訂單的額外費用種類（order_charges）。原成交價不改，額外費用另外記錄。"""
+
+    OVERWEIGHT = "overweight"  # 超重補款，依顧客同意的條件計算
+
+
+class ChargeStatus(StrEnum):
+    PROPOSED = "proposed"  # 程式依實際重量算出，等管理者決定
+    CONFIRMED = "confirmed"  # 管理者確認，取貨時和尾款一起收
+    WAIVED = "waived"  # 管理者決定不收（必填原因）
+    CANCELLED = "cancelled"  # 重量修改後舊的建議作廢

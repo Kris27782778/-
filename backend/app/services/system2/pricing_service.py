@@ -32,7 +32,7 @@ from app.models.system2 import (
     ShippingRate,
 )
 from app.schemas.system2.cards import CardLine, PaymentBreakdown, QuoteCard, SellerQuoteCard
-from app.schemas.system2.enums import QuoteStatus, ShippingClass, WeightType
+from app.schemas.system2.enums import FreightCurrency, QuoteStatus, ShippingClass, WeightType
 from app.services.system2.errors import CannotQuote, NotFound, ValidationFailed
 from app.services.system2.fx_service import require_latest_divisor
 from app.services.system2.permission_service import Action, Actor, require
@@ -76,6 +76,7 @@ class Payment:
     balance_twd: int
     tw_shipping_twd: int
     cod_twd: int
+    surcharge_twd: int = 0  # 已確認的超重補款，取貨時和尾款一起付
 
     def to_card(self) -> PaymentBreakdown:
         return PaymentBreakdown(
@@ -84,6 +85,7 @@ class Payment:
             balance_twd=self.balance_twd,
             tw_shipping_twd=self.tw_shipping_twd,
             cod_twd=self.cod_twd,
+            surcharge_twd=self.surcharge_twd,
         )
 
 
@@ -269,8 +271,12 @@ def calculate_payment(
     deposit_rate: Decimal,
     tw_shipping_twd: int,
     deposit_received: int | None = None,
+    surcharge_twd: int = 0,
 ) -> Payment:
-    """付款明細。deposit_received 有值時（已核准的訂金，可能多付）以實收為準，多付從尾款扣。"""
+    """付款明細。deposit_received 有值時（已核准的訂金，可能多付）以實收為準，多付從尾款扣。
+
+    surcharge_twd 是已確認的超重補款：不改售價、訂金、尾款，只加進取貨付款金額。
+    """
     if deposit_received is None:
         deposit = int((price_twd * Decimal(deposit_rate)).to_integral_value(rounding=ROUND_CEILING))
     else:
@@ -281,7 +287,8 @@ def calculate_payment(
         deposit_twd=deposit,
         balance_twd=balance,
         tw_shipping_twd=tw_shipping_twd,
-        cod_twd=balance + tw_shipping_twd,
+        cod_twd=balance + tw_shipping_twd + surcharge_twd,
+        surcharge_twd=surcharge_twd,
     )
 
 
@@ -452,4 +459,47 @@ def build_seller_quote_card(db: Session, actor: Actor, quote: Quote) -> SellerQu
         cost_twd=quote.cost_twd,
         target_margin=quote.target_margin,
         actual_margin=quote.actual_margin,
+    )
+
+
+# ─────────────────────────── 超重補款（docs/10 第 3.2 節） ───────────────────────────
+
+
+@dataclass(frozen=True)
+class OverweightSurcharge:
+    threshold_g: int  # 整個品項的門檻（每件門檻 × 數量）
+    actual_weight_g: int
+    excess_g: int
+    amount_twd: int  # 0 代表沒有超過門檻，不產生補款
+
+
+def calculate_overweight_surcharge(
+    *,
+    threshold_per_unit_g: int,
+    qty: int,
+    actual_weight_g: int,
+    currency: FreightCurrency,
+    rate: Decimal | int | str,
+    divisor: Decimal | int | str | None,
+) -> OverweightSurcharge:
+    """依顧客同意的條件算超重補款。
+
+    超出公克照比例計算，金額無條件進位到 NT$10（和售價一致）。
+    費率是韓幣時除以鎖價報價的除數（顧客同意時的條件），不用當日除數。
+    """
+    if threshold_per_unit_g <= 0 or qty <= 0 or actual_weight_g <= 0:
+        raise ValidationFailed("門檻、數量與實際重量都要大於 0")
+    rate_value = Decimal(str(rate))
+    if rate_value <= 0:
+        raise ValidationFailed("補款費率要大於 0")
+    threshold = threshold_per_unit_g * qty
+    excess = max(0, actual_weight_g - threshold)
+    raw = Decimal(excess) / 1000 * rate_value
+    if currency == FreightCurrency.KRW:
+        if divisor is None or Decimal(str(divisor)) <= 0:
+            raise ValidationFailed("韓幣費率要有採購除數才能換算")
+        raw = raw / Decimal(str(divisor))
+    amount = int((raw / 10).to_integral_value(rounding=ROUND_CEILING)) * 10 if excess else 0
+    return OverweightSurcharge(
+        threshold_g=threshold, actual_weight_g=actual_weight_g, excess_g=excess, amount_twd=amount
     )
