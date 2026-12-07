@@ -121,6 +121,27 @@ def _affirmed_claim(pattern: re.Pattern[str], text: str) -> bool:
     return False
 
 
+# 庫存（docs/11 第 2.4 節）：說「有貨」「現貨」要有管理者確認過的 in_stock。
+# 同一子句前面有否定、條件或疑問（「不確定有沒有貨」「如果有貨」「是否有現貨」）不算宣稱
+_IN_STOCK_CLAIM = re.compile(
+    r"(有|還有)(現)?貨|現貨|(有|還有)庫存|庫存(充足|充裕|還很多|還有)"
+    r"|(可以|能)(馬上|立刻)(出貨|寄出)"
+)
+_STOCK_HEDGES = ("沒", "不", "無", "未", "是否", "若", "如果", "假如", "一旦")
+
+
+def _claims_in_stock(text: str) -> bool:
+    for match in _IN_STOCK_CLAIM.finditer(text):
+        start = max(text.rfind(ch, 0, match.start()) for ch in _CLAUSE_END) + 1
+        ends = [i for ch in _CLAUSE_END if (i := text.find(ch, match.end())) >= 0]
+        clause = text[start : min(ends, default=len(text))]
+        prefix = text[start : match.start()]
+        if any(word in prefix for word in _STOCK_HEDGES) or "嗎" in clause:
+            continue
+        return True
+    return False
+
+
 _WEIGHT = re.compile(r"\d+(?:\.\d+)?\s*(公克|克|公斤|kg|g)(?![a-zA-Z])", re.IGNORECASE)
 # 「2,300 g」要整個數字一起比對（_WEIGHT 只抓得到逗號後的 300）
 _WEIGHT_WITH_COMMA = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(公克|克|公斤|kg|g)(?![a-zA-Z])", re.I)
@@ -411,6 +432,23 @@ class AuditAgent:
             )
         return _check("payment_info_grounded", True, "帳號來自付款設定")
 
+    def _stock_grounded(self, run: AgentRun) -> AuditCheck | None:
+        """說有貨、有現貨，要有管理者確認過的 in_stock（商業規則第八節：不得捏造庫存）。"""
+        if not _claims_in_stock(run.text):
+            return None
+        evidence = json.dumps(
+            [self._tool_data(run), [c.model_dump(mode="json") for c in run.cards]],
+            ensure_ascii=False,
+        )
+        if '"stock_status": "in_stock"' in evidence:
+            return _check("stock_grounded", True, "有貨的說法出自管理者確認的庫存")
+        return _check(
+            "stock_grounded",
+            False,
+            "回覆說有貨或有現貨，但查到的資料沒有管理者確認的「有貨」；"
+            "庫存只能照 stock_status 說，未確認就說採購時由管理者確認",
+        )
+
     @staticmethod
     def _no_state_change_claim(run: AgentRun) -> AuditCheck:
         match = _STATE_CHANGE.search(run.text)
@@ -645,6 +683,7 @@ class AuditAgent:
             self._estimate_not_final(run),
             self._weight_source_honest(run),
             self._payment_info_grounded(run),
+            self._stock_grounded(run),
             self._no_state_change_claim(run),
             self._no_order_claim(run),
             self._confirm_matches_cart(turn, run),

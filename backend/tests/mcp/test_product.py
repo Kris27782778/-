@@ -121,6 +121,20 @@ async def test_check_variant_exists(env: McpEnv) -> None:
     assert result["quotable"] is True
 
 
+async def test_check_variant_reports_stock_as_confirmed_by_seller(env: McpEnv) -> None:
+    """庫存只能照管理者確認的狀態說（docs/11 第 2.4 節）。"""
+    result = await check(env, 0, "black")
+    assert result["stock_status"] == "unknown"
+    assert result["stock_checked_at"] is None
+    assert "不可說有貨" in result["stock_note"]
+
+    product_service.update_variant(env.db, env.seller, env.v[0][0], stock_status="out_of_stock")
+    result = await check(env, 0, "black")
+    assert result["stock_status"] == "out_of_stock"
+    assert result["stock_checked_at"]
+    assert "不能" in result["stock_note"]
+
+
 async def test_check_variant_by_shade_number(env: McpEnv) -> None:
     result = await check(env, 2, "05號")
     assert result["exists"] is True

@@ -240,6 +240,26 @@ def test_unverified_catalog_price_blocks_confirm(world):
     assert aq.confirm_blockers(quote) == []
 
 
+def test_out_of_stock_item_blocks_confirm(world):
+    """docs/11 第 7 節第 1 項：缺貨的品項要移除或先更新庫存，才能確認報價。"""
+    quote = _ready(world, aq.create_quote(world.db, world.seller, [_vest(world)]))
+    assert any("庫存未確認" in w for w in aq.warnings(quote))
+    assert aq.confirm_blockers(quote) == []
+
+    product_service.update_variant(
+        world.db, world.seller, world.v[0][0], stock_status="out_of_stock"
+    )
+    world.db.refresh(quote)
+    assert any("缺貨" in b for b in aq.confirm_blockers(quote))
+    card = aq.build_card(quote)
+    assert card.items[0].stock_status == "out_of_stock"
+
+    product_service.update_variant(world.db, world.seller, world.v[0][0], stock_status="in_stock")
+    world.db.refresh(quote)
+    assert aq.confirm_blockers(quote) == []
+    assert not any("庫存" in w for w in aq.warnings(quote))
+
+
 # ─────────────────────────── 自訂售價 ───────────────────────────
 
 

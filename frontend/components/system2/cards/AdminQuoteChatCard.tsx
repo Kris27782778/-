@@ -31,6 +31,7 @@ export default function AdminQuoteChatCard({
             <span className="min-w-0 truncate">
               {item.product_name}・{item.spec} × {item.qty}
               {item.surcharge && <span className="ml-1 text-xs text-warning">特殊商品</span>}
+              {item.stock_status === "out_of_stock" && <span className="ml-1 text-xs text-danger">缺貨</span>}
             </span>
             <span className="shrink-0">
               {formatTwd(item.final_unit_price_twd)}／件

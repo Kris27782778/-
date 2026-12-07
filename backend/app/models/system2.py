@@ -46,6 +46,7 @@ from app.schemas.system2.enums import (
     QuoteStatus,
     Role,
     ShippingClass,
+    StockStatus,
     WeightType,
 )
 
@@ -210,6 +211,12 @@ class ProductVariant(SurchargeTerms, Base):
     # 管理者把實際秤重回寫成規格重量時記錄（docs/10 第 2.1 節）
     weight_confirmed_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
     weight_confirmed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    # 管理者最後一次確認的庫存（docs/11 第 2 節）；缺貨不能下單，AI 只能照這裡說
+    stock_status: Mapped[StockStatus] = mapped_column(
+        str_enum(StockStatus, 15), default=StockStatus.UNKNOWN, server_default="unknown"
+    )
+    stock_checked_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+    stock_checked_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
     product: Mapped[Product] = relationship(back_populates="variants")
 
@@ -503,6 +510,18 @@ class AdminQuoteItem(SurchargeTerms, Base):
     actual_margin: Mapped[Decimal | None] = mapped_column(Numeric(6, 4), nullable=True)
 
     quote: Mapped[AdminQuote] = relationship(back_populates="items")
+    # 資料庫裡的規格（暫存商品為空）：只用來看目前的庫存，報價內容一律用上面的快照
+    variant: Mapped[ProductVariant | None] = relationship()
+
+    @property
+    def stock_status(self) -> StockStatus | None:
+        """規格目前的庫存（暫存商品沒有）。確認報價時缺貨要擋（docs/11 第 7 節第 1 項）。"""
+        return self.variant.stock_status if self.variant else None
+
+    @property
+    def stock_checked_at(self) -> datetime | None:
+        return self.variant.stock_checked_at if self.variant else None
+
     price_changes: Mapped[list["AdminQuotePriceChange"]] = relationship(
         back_populates="item",
         cascade="all, delete-orphan",

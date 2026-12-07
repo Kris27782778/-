@@ -406,6 +406,8 @@ def _card_lines_from_calc(calc: QuoteCalculation) -> list[CardLine]:
             weight_g=line.unit_weight_g,
             weight_type=line.weight_type,
             surcharge=line.surcharge,
+            stock_status=line.variant.stock_status,
+            stock_checked_at=line.variant.stock_checked_at,
         )
         for line in calc.lines
     ]

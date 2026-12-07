@@ -7,6 +7,9 @@ export type QuoteStatus = "estimate" | "locked";
 
 export type WeightType = "official" | "estimated" | "measured";
 
+// 管理者最後一次確認的庫存（docs/11 第 2 節）：不是即時庫存，畫面一律附確認時間
+export type StockStatus = "unknown" | "in_stock" | "out_of_stock";
+
 // 訂單、付款、物流三種狀態分開（2026-12-06），對應後端 enums.py
 export type OrderStatus =
   | "draft"
@@ -63,6 +66,8 @@ export type CardLine = {
   weight_g: number;
   weight_type: WeightType;
   surcharge?: CardSurcharge | null; // 2026-12-07 前的卡片沒有這個欄位
+  stock_status?: StockStatus; // 產生卡片當下的庫存；舊卡片沒有，當成未確認
+  stock_checked_at?: string | null;
 };
 
 export type PaymentBreakdown = {
@@ -175,6 +180,8 @@ export type AdminQuoteCardLine = {
   line_price_twd: number;
   actual_margin: string | null;
   surcharge?: CardSurcharge | null; // 這張報價的超重補款條件
+  stock_status?: StockStatus | null;
+  stock_checked_at?: string | null;
 };
 
 // 管理者報價（AI 報價助手）。完整可編輯明細用 GET /api/admin-quotes/{quote_id} 取得

@@ -82,14 +82,19 @@ const ESTIMATES: WeightEstimate[] = [
 type MockProductSeed = Omit<
   Product,
   "image_url" | "has_uploaded_image" | "image_src" | "listed" | "listed_changed_at" | "variants"
-> & { variants: Omit<Variant, "surcharge">[] };
+> & { variants: Omit<Variant, "surcharge" | "stock_status" | "stock_checked_at">[] };
 // 假資料只有這件外套是特殊商品，讓沒接後端時也看得到補款條件的畫面
 const SEED_SURCHARGE: Record<number, CardSurcharge> = {
   5: { threshold_per_unit_g: 1800, currency: "KRW", rate: "6880.00", note: "外套實際重量超過 1.8 kg 補收運費" },
 };
 const withListing = (p: MockProductSeed): Product => ({
   ...p,
-  variants: p.variants.map((v) => ({ ...v, surcharge: SEED_SURCHARGE[v.id] ?? null })),
+  variants: p.variants.map((v) => ({
+    ...v,
+    surcharge: SEED_SURCHARGE[v.id] ?? null,
+    stock_status: "unknown" as const,
+    stock_checked_at: null,
+  })),
   image_url: null,
   has_uploaded_image: false,
   image_src: null,
@@ -178,6 +183,8 @@ const lineOf = (variantId: number, qty: number): CardLine => {
         weight_g: v.weight_g ?? 0,
         weight_type: v.weight_type,
         surcharge: v.surcharge,
+        stock_status: v.stock_status,
+        stock_checked_at: v.stock_checked_at,
       };
     }
   }
@@ -590,6 +597,8 @@ function createProductFrom(body: ProductCreate): Product {
         weight_type: est ? "estimated" : (v.weight_type ?? "official"),
         weight_source: est ? `備用重量表：${est.item_type}` : (v.weight_source ?? ""),
         surcharge: mockSurcharge(v.surcharge, body.shipping_class),
+        stock_status: v.stock_status ?? "unknown",
+        stock_checked_at: v.stock_status && v.stock_status !== "unknown" ? now() : null,
       };
     }),
   };
@@ -1008,6 +1017,9 @@ export const mockClient: System2Client = {
       const { surcharge, ...rest } = body;
       Object.assign(v, rest);
       if (surcharge !== undefined) v.surcharge = mockSurcharge(surcharge, p.shipping_class);
+      if (body.stock_status !== undefined) {
+        v.stock_checked_at = body.stock_status === "unknown" ? null : now();
+      }
       if (priceChanged && body.price_verified === undefined) v.price_verified = false;
       if (body.weight_estimate_id) {
         const est = ESTIMATES.find((e) => e.id === body.weight_estimate_id)!;

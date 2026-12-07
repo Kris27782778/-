@@ -26,6 +26,7 @@ import SurchargeTermsFields, {
   surchargeProblem,
 } from "@/components/system2/products/SurchargeTermsFields";
 import { INPUT } from "@/components/system2/seller/SellerDialogs";
+import StockBadge, { STOCK_LABEL } from "@/components/system2/products/StockBadge";
 import ProductImage from "@/components/system2/shop/ProductImage";
 import { Loading } from "@/components/system/Guards";
 import Badge from "@/components/ui/Badge";
@@ -34,6 +35,7 @@ import PageHeader, { EmptyState, ErrorBox } from "@/components/ui/PageHeader";
 import { formatDateTime, formatKrw } from "@/lib/format";
 import { client } from "@/lib/system2-client";
 import type { Product, Variant, VariantUpdate, WeightEstimate } from "@/lib/system2-domain";
+import type { StockStatus } from "@/lib/system2-types";
 import { useLoad } from "@/lib/use-load";
 
 const loadEstimates = () => client.weightEstimates();
@@ -271,6 +273,7 @@ function ProductCard({
               <th className="py-2 pr-3 text-right font-medium">韓幣價格</th>
               <th className="py-2 pr-3 font-medium">價格</th>
               <th className="py-2 pr-3 font-medium">重量</th>
+              <th className="py-2 pr-3 font-medium">庫存</th>
               <th className="py-2 font-medium">
                 <span className="sr-only">操作</span>
               </th>
@@ -308,6 +311,9 @@ function ProductCard({
                       <SurchargeTerms terms={v.surcharge} compact />
                     </div>
                   )}
+                </td>
+                <td className="py-2 pr-3">
+                  <StockBadge status={v.stock_status} checkedAt={v.stock_checked_at} />
                 </td>
                 <td className="py-2 text-right">
                   <button
@@ -357,6 +363,8 @@ function VariantEditDialog({
   const [weight, setWeight] = useState(v?.weight_g ? String(v.weight_g) : "");
   const [estimateId, setEstimateId] = useState("");
   const [surcharge, setSurcharge] = useState(() => surchargeDraftOf(v?.surcharge));
+  const [stock, setStock] = useState<StockStatus>(v?.stock_status ?? "unknown");
+  const [stockRechecked, setStockRechecked] = useState(false);
   const validPrice = /^\d+$/.test(price) && Number(price) > 0;
   const validWeight = weight === "" || (/^\d+$/.test(weight) && Number(weight) > 0);
   const surchargeError = surchargeProblem(surcharge);
@@ -383,6 +391,8 @@ function VariantEditDialog({
         if (JSON.stringify(terms) !== JSON.stringify(surchargeInput(surchargeDraftOf(v.surcharge)))) {
           body.surcharge = terms;
         }
+        // 庫存有改、或勾了「剛確認過」才送：後端每次收到都更新確認時間
+        if (stock !== v.stock_status || stockRechecked) body.stock_status = stock;
         onSaved(editing.product.id, await client.updateVariant(v.id, body));
       }}
     >
@@ -416,6 +426,23 @@ function VariantEditDialog({
           </label>
           <SurchargeTermsFields value={surcharge} onChange={setSurcharge} />
           {surchargeError && <p className="text-xs text-danger">{surchargeError}</p>}
+          <label htmlFor={`${id}-stock`} className="font-medium">
+            庫存（到韓國網站確認後填）
+          </label>
+          <select id={`${id}-stock`} value={stock} onChange={(e) => setStock(e.target.value as StockStatus)} className={`${INPUT} cursor-pointer`}>
+            {(Object.keys(STOCK_LABEL) as StockStatus[]).map((s) => (
+              <option key={s} value={s}>
+                {STOCK_LABEL[s]}
+              </option>
+            ))}
+          </select>
+          {stock !== "unknown" && stock === v?.stock_status && (
+            <label className="flex min-h-11 cursor-pointer items-center gap-2">
+              <input type="checkbox" checked={stockRechecked} onChange={(e) => setStockRechecked(e.target.checked)} className="size-5 cursor-pointer accent-primary" />
+              剛確認過，更新確認時間
+            </label>
+          )}
+          <p className="text-xs text-muted-foreground">缺貨的規格顧客不能下單；已成立的訂單不受影響。</p>
         </>
       )}
     </ConfirmDialog>

@@ -21,7 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.system2 import Product, ProductVariant, WeightEstimate
-from app.schemas.system2.enums import ShippingClass, WeightType
+from app.schemas.system2.enums import ShippingClass, StockStatus, WeightType
 from app.services.system2 import pricing_service
 from app.services.system2.errors import CannotQuote, NotFound, ValidationFailed
 from app.services.system2.permission_service import Action, Actor, require
@@ -48,6 +48,8 @@ class VariantInput:
     price_verified: bool = False  # 表單上的「確認價格」勾選
     # 超重補款條件（特殊商品）：threshold_per_unit_g、currency、rate、note；None 是固定報價
     surcharge: Mapping[str, Any] | None = None
+    # 庫存狀態（docs/11 第 2 節）：建檔時看到官網售完可以直接標缺貨；預設未確認
+    stock_status: StockStatus = StockStatus.UNKNOWN
 
 
 _KEEP: Any = object()  # update_variant 沒傳 surcharge（和傳 None＝取消分開）
@@ -120,6 +122,14 @@ def _set_verified(variant: ProductVariant, actor: Actor, verified: bool) -> None
     variant.verified_at = datetime.now(UTC) if verified else None
 
 
+def _set_stock(variant: ProductVariant, actor: Actor, stock_status: StockStatus) -> None:
+    """管理者確認庫存：記錄狀態、時間與人。改回「未確認」時清掉確認時間。"""
+    variant.stock_status = stock_status
+    confirmed = stock_status != StockStatus.UNKNOWN
+    variant.stock_checked_at = datetime.now(UTC) if confirmed else None
+    variant.stock_checked_by = actor.id if confirmed else None
+
+
 def _apply_surcharge(
     db: Session,
     variant: ProductVariant,
@@ -150,6 +160,7 @@ def _new_variant(
     _apply_weight(db, variant, data)
     _apply_surcharge(db, variant, shipping_class, data.surcharge)
     _set_verified(variant, actor, data.price_verified)
+    _set_stock(variant, actor, data.stock_status)
     return variant
 
 
@@ -173,7 +184,7 @@ def list_products(db: Session, *, listed_only: bool = False) -> list[Product]:
 
 
 def require_listed(db: Session, variant_ids: list[int]) -> None:
-    """建立草稿、確認下單、加入購物車前檢查：規格存在，而且商品沒有下架。"""
+    """建立草稿、確認下單、加入購物車前檢查：規格存在、商品沒有下架、規格沒有標成缺貨。"""
     variants = list(
         db.scalars(
             select(ProductVariant)
@@ -187,6 +198,11 @@ def require_listed(db: Session, variant_ids: list[int]) -> None:
     for variant in variants:
         if not variant.product.listed:
             raise CannotQuote(f"{variant.product.name} 已下架，暫不開放代購", variant_id=variant.id)
+        if variant.stock_status == StockStatus.OUT_OF_STOCK:
+            raise CannotQuote(
+                f"{variant.product.name}（{variant.spec}）目前缺貨，暫時不能下單",
+                variant_id=variant.id,
+            )
 
 
 def list_weight_estimates(db: Session) -> list[WeightEstimate]:
@@ -313,6 +329,7 @@ def update_variant(
     weight_source: str | None = None,
     weight_estimate_id: int | None = None,
     surcharge: Mapping[str, Any] | None = _KEEP,
+    stock_status: StockStatus | None = None,
 ) -> ProductVariant:
     """人工確認或修改規格（PATCH /api/products/variants/{id}）。
 
@@ -356,6 +373,9 @@ def update_variant(
         _set_verified(variant, actor, price_verified)
     elif price_changed:
         _set_verified(variant, actor, False)
+    if stock_status is not None:
+        # 每次送出都更新確認時間（管理者重新看過官網，即使狀態沒變）
+        _set_stock(variant, actor, stock_status)
     db.commit()
     return variant
 

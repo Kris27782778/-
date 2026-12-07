@@ -4,6 +4,7 @@ import { CircleAlert, ExternalLink, LoaderCircle, Minus, Plus, ShoppingCart } fr
 import { useId, useState } from "react";
 
 import SurchargeTerms from "@/components/system2/cards/SurchargeTerms";
+import StockBadge from "@/components/system2/products/StockBadge";
 import ProductImage from "@/components/system2/shop/ProductImage";
 import { formatDateTime, formatKrw, formatTwd } from "@/lib/format";
 import type { StorefrontProduct } from "@/lib/system2-domain";
@@ -76,6 +77,11 @@ export default function ProductCard({
               官網參考價 {formatKrw(variant.price_krw)}
               {variant.weight_is_estimated && " · 重量為估算"}
             </p>
+          )}
+          {variant && (
+            <div className="mt-1.5">
+              <StockBadge status={variant.stock_status} checkedAt={variant.stock_checked_at} />
+            </div>
           )}
           {variant?.surcharge && (
             <div className="mt-2">

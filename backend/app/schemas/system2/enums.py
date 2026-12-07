@@ -78,6 +78,14 @@ class WeightType(StrEnum):
     MEASURED = "measured"  # 實際秤重
 
 
+class StockStatus(StrEnum):
+    """管理者最後一次確認的庫存狀態（docs/11 第 2 節）。不是即時庫存，畫面一律附確認時間。"""
+
+    UNKNOWN = "unknown"  # 未確認（預設）：照常報價、下單，採購時確認
+    IN_STOCK = "in_stock"  # 有貨
+    OUT_OF_STOCK = "out_of_stock"  # 缺貨：不能加入購物車、不能下單
+
+
 class ShippingClass(StrEnum):
     """國際運費分類，各自有每公斤費率（shipping_rates 表）。"""
 

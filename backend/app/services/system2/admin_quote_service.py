@@ -43,6 +43,7 @@ from app.schemas.system2.enums import (
     AdminQuoteStatus,
     FreightCurrency,
     ShippingClass,
+    StockStatus,
     WeightType,
 )
 from app.services.system2 import fx_service, pricing_service, product_service
@@ -382,6 +383,8 @@ def warnings(quote: AdminQuote) -> list[str]:
             )
         if item.weight_type == WeightType.ESTIMATED:
             out.append(f"{_label(item)} 的重量是估算值")
+        if item.variant is not None and item.variant.stock_status == StockStatus.UNKNOWN:
+            out.append(f"{_label(item)} 的庫存未確認")
     if quote.divisor_id is None:
         out.append("目前用的是試算除數，不能確認報價")
     return out
@@ -400,6 +403,9 @@ def confirm_blockers(quote: AdminQuote, now: datetime | None = None) -> list[str
             out.append(f"{_label(item)} 的韓幣價格尚未確認")
         if not item.unit_weight_g:
             out.append(f"{_label(item)} 還沒有重量")
+        if item.variant is not None and item.variant.stock_status == StockStatus.OUT_OF_STOCK:
+            # docs/11 第 7 節第 1 項：缺貨的品項要移除，或先到商品管理把狀態改掉
+            out.append(f"{_label(item)} 目前標示缺貨，請移除這個品項或先更新庫存")
     if not quote.items:
         out.append("報價沒有任何品項")
     if quote.divisor_id is None:
@@ -1020,6 +1026,8 @@ def build_card(quote: AdminQuote, now: datetime | None = None) -> AdminQuoteCard
                 line_price_twd=i.line_price_twd,
                 actual_margin=i.actual_margin,
                 surcharge=i.surcharge,
+                stock_status=i.stock_status,
+                stock_checked_at=i.stock_checked_at,
             )
             for i in quote.items
         ],

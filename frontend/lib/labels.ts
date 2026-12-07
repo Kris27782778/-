@@ -96,6 +96,7 @@ const AUDIT_CHECK_LABELS: Record<string, string> = {
   admin_inputs_grounded: "報價數字出處",
   admin_quote_verified: "管理者報價重算",
   no_confirm_claim: "沒有聲稱已確認報價",
+  stock_grounded: "庫存說法有依據",
   llm_review: "AI 審查",
   llm_review_unavailable: "AI 審查無法執行",
 };

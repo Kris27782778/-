@@ -436,6 +436,8 @@ def _card_lines(quote: Quote) -> list[CardLine]:
             weight_g=item.unit_weight_g,
             weight_type=item.weight_type,
             surcharge=item.surcharge,
+            stock_status=item.variant.stock_status,
+            stock_checked_at=item.variant.stock_checked_at,
         )
         for item in quote.items
     ]

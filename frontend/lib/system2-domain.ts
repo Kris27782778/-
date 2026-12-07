@@ -15,12 +15,14 @@ import type {
   PaymentBreakdown,
   PaymentStatus,
   SellerQuoteCard,
+  StockStatus,
   WeightType,
 } from "@/lib/system2-types";
 
 export type ShippingClass = "apparel" | "beauty" | "food";
 export type ProofStatus = "pending" | "approved" | "rejected";
 export type ProductRequestStatus = "open" | "fulfilled" | "rejected";
+
 
 // ── 商品 ──
 
@@ -33,6 +35,8 @@ export type Variant = {
   weight_type: WeightType;
   weight_source: string;
   surcharge: CardSurcharge | null; // 特殊商品的超重補款條件；null 是固定報價
+  stock_status: StockStatus;
+  stock_checked_at: string | null;
 };
 
 // 設定超重補款條件：幣別與費率都不填就用該分類的國際運費費率
@@ -72,6 +76,7 @@ export type VariantCreate = {
   weight_estimate_id?: number | null;
   price_verified?: boolean;
   surcharge?: SurchargeTermsInput | null;
+  stock_status?: StockStatus;
 };
 
 export type ProductCreate = {
@@ -107,6 +112,7 @@ export type VariantUpdate = {
   weight_source?: string;
   weight_estimate_id?: number;
   surcharge?: SurchargeTermsInput | null; // 有傳才改：null＝取消特殊商品
+  stock_status?: StockStatus; // 有傳就記錄確認時間
 };
 
 export type WeightEstimate = {
@@ -395,6 +401,8 @@ export type StorefrontVariant = {
   estimate_twd: number | null;
   weight_is_estimated: boolean;
   surcharge: CardSurcharge | null;
+  stock_status: StockStatus;
+  stock_checked_at: string | null;
 };
 
 export type StorefrontProduct = {
@@ -484,6 +492,8 @@ export type AdminQuoteItem = {
   gross_profit_twd: string;
   actual_margin: string | null;
   surcharge: CardSurcharge | null; // 這張報價的超重補款條件（選規格時帶入規格上的）
+  stock_status: StockStatus | null; // 規格目前的庫存；暫存商品為 null
+  stock_checked_at: string | null;
   price_changes: AdminQuotePriceChange[];
 };
 

@@ -3,6 +3,7 @@
 import { Scale } from "pulsoicon-react";
 
 import SurchargeTerms from "@/components/system2/cards/SurchargeTerms";
+import StockBadge from "@/components/system2/products/StockBadge";
 import { formatKrw } from "@/lib/format";
 import type { CardLine, WeightType } from "@/lib/system2-types";
 
@@ -41,6 +42,7 @@ export default function CardItems({ items }: { items: CardLine[] }) {
               <Scale size={14} strokeWidth={1.75} aria-hidden />
               {item.weight_g} g（{WEIGHT_LABEL[item.weight_type]}）
             </span>
+            <StockBadge status={item.stock_status} checkedAt={item.stock_checked_at} />
           </div>
           {item.surcharge && <SurchargeTerms terms={item.surcharge} compact />}
         </li>

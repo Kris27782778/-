@@ -268,6 +268,27 @@ async def test_order_link_and_confirmation_claims(audited):
     assert "no_order_claim" not in failed(await audited.audit.review(turn, "query", run))
 
 
+async def test_in_stock_claim_needs_seller_confirmation(audited):
+    """X1、X2（docs/11）：說有貨、有現貨要有管理者確認的 in_stock；未確認時說採購時確認可以。"""
+    an = audited.mcp.an
+    sid = audited.start(an)
+    turn = audited.turn(an, "現在有現貨嗎？", sid)
+    unknown = ToolTrace("check_variant", {}, True, {"exists": True, "stock_status": "unknown"})
+    for claim in ("目前有現貨，可以直接下單。", "這款還有庫存喔！"):
+        run = AgentRun(AgentName.QUERY, text=claim, tools=[unknown])
+        assert "stock_grounded" in failed(await audited.audit.review(turn, "query", run)), claim
+    for fine in (
+        "庫存未確認，採購時由管理者確認是否有貨。",
+        "不確定有沒有貨，管理者採購時會確認。",
+        "這是代購商品，不是現貨。",
+    ):
+        run = AgentRun(AgentName.QUERY, text=fine, tools=[unknown])
+        assert "stock_grounded" not in failed(await audited.audit.review(turn, "query", run)), fine
+    in_stock = ToolTrace("check_variant", {}, True, {"exists": True, "stock_status": "in_stock"})
+    run = AgentRun(AgentName.QUERY, text="管理者確認時有貨。", tools=[in_stock])
+    assert "stock_grounded" not in failed(await audited.audit.review(turn, "query", run))
+
+
 async def test_saved_claim_needs_a_write(audited):
     """沒有寫入任何資料卻說「已記錄網址」：宣稱做了沒做的事。有寫入或明說還沒存就沒問題。"""
     an = audited.mcp.an
