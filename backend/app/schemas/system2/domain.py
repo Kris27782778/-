@@ -18,6 +18,7 @@ from app.schemas.system2.cards import (
     SellerQuoteCard,
 )
 from app.schemas.system2.enums import (
+    AdjustmentStatus,
     ChargeKind,
     ChargeStatus,
     FreightCurrency,
@@ -450,6 +451,7 @@ class PaymentRecordOut(BaseModel):
     amount_twd: int
     proof_id: int | None
     charge_id: int | None
+    account_last5: str | None  # 退款的收款帳號末五碼（模擬資料）
     recorded_at: datetime
     note: str
 
@@ -570,6 +572,59 @@ class ProofReject(_Request):
     reason: str = Field(max_length=500)
 
 
+class AdjustmentRemovalOut(BaseModel):
+    variant_id: int
+    name: str  # 商品名稱（規格）
+    qty: int
+
+
+class AdjustmentOut(BaseModel):
+    """部分缺貨的訂單修改（docs/11 第 3.2 節）。金額都是程式算的，顧客和管理者看到的一樣。"""
+
+    id: int
+    status: AdjustmentStatus
+    removals: list[AdjustmentRemovalOut]
+    # price_twd、deposit_twd、balance_twd、cod_twd；before 另有 deposit_received_twd，
+    # after 另有 refund_twd（已付訂金超過新售價、要退的差額）
+    before: dict[str, int]
+    after: dict[str, int]
+    reason: str
+    created_at: datetime
+    decided_at: datetime | None
+
+
+class AdjustmentRemovalIn(_Request):
+    variant_id: PositiveInt
+    qty: int = Field(ge=1, le=99)
+
+
+class AdjustmentIn(_Request):
+    """POST /api/orders/{id}/adjustments（與 :preview）：缺貨的規格與數量。"""
+
+    removals: list[AdjustmentRemovalIn] = Field(min_length=1, max_length=20)
+    reason: str = Field(default="", max_length=300)  # 試算可以不填，送出時必填
+    mark_out_of_stock: bool = False  # 順便把這些規格標成缺貨
+
+
+class SellerCancelIn(_Request):
+    """POST /api/orders/{id}/seller-cancel：管理者取消已成立、尚未採購的訂單，已收的錢全額退。"""
+
+    reason: str = Field(min_length=1, max_length=300)
+    shortage_variant_ids: list[PositiveInt] = Field(default_factory=list, max_length=20)
+    mark_out_of_stock: bool = False
+
+
+class RefundIn(_Request):
+    """POST /api/orders/{id}/refund：退完款按「已退款」。金額由系統帶入，不能改。"""
+
+    account_last5: str = Field(pattern=r"^\d{5}$")
+    note: str = Field(default="", max_length=300)
+
+
+class UnclaimedIn(_Request):
+    note: str = Field(min_length=1, max_length=300)
+
+
 class CustomerOrderOut(BaseModel):
     """顧客看到的訂單（GET /api/orders/me）：不含除數、成本、毛利（C5）。
 
@@ -593,6 +648,8 @@ class CustomerOrderOut(BaseModel):
     can_upload_proof: bool
     can_cancel: bool
     can_reconfirm: bool
+    refund_due_twd: int  # 待退給顧客的金額（管理者退完款後歸零）
+    adjustments: list[AdjustmentOut]  # 部分缺貨的修改；status 是 proposed 的等顧客決定
     created_at: datetime
     updated_at: datetime
 
@@ -630,6 +687,13 @@ class SellerOrderOut(BaseModel):
     allowed_logistics: list[LogisticsStatus]  # 物流下拉選單：只能往後
     can_complete: bool
     can_record_balance: bool
+    # 例外處理（docs/11 第 3 節）：按鈕要不要顯示由後端判斷
+    refund_due_twd: int
+    adjustments: list[AdjustmentOut]
+    can_seller_cancel: bool  # 缺貨或其他原因取消已成立、尚未採購的訂單
+    can_adjust: bool  # 部分缺貨
+    can_mark_unclaimed: bool
+    can_record_refund: bool
     history: list[StatusHistoryOut]
     status_changed_at: datetime  # 進入目前狀態的時間，前端用來顯示「已等待 N 天」
     created_at: datetime

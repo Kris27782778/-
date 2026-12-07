@@ -13,6 +13,7 @@ from app.api.system2 import (
     charges,
     chat,
     dashboard,
+    exceptions,
     fx,
     middleware,
     notifications,
@@ -33,6 +34,7 @@ def register(app: FastAPI, settings: Settings) -> None:
     for module in (
         auth,
         chat,
+        exceptions,
         orders,
         charges,
         payment_proofs,

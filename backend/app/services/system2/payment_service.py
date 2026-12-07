@@ -100,6 +100,8 @@ def check_submit_proof(order: Order) -> tuple[bool, str]:
         return False, "已有一筆匯款證明等待核對，請等管理者處理"
     if order.payment_status != PaymentStatus.UNPAID:
         return False, "這筆訂單的訂金已經確認收款了"
+    if order_service.proposed_adjustment(order) is not None:
+        return False, "訂單有商品缺貨，請先決定接受修改或整筆取消"
     return True, ""
 
 

@@ -19,7 +19,13 @@ export type SellerAction =
   | { kind: "review_proof" }
   | { kind: "record_balance" }
   | { kind: "complete" }
-  | { kind: "advance"; to: LogisticsStatus };
+  | { kind: "advance"; to: LogisticsStatus }
+  // 例外處理（docs/11 第 3 節）
+  | { kind: "shortage_cancel" }
+  | { kind: "adjust" }
+  | { kind: "withdraw_adjustment" }
+  | { kind: "record_refund" }
+  | { kind: "mark_unclaimed" };
 
 export function actionsOf(order: SellerOrder): SellerAction[] {
   const actions: SellerAction[] = [];
@@ -32,6 +38,12 @@ export function actionsOf(order: SellerOrder): SellerAction[] {
   if (order.can_complete) actions.push({ kind: "complete" });
   if (allowed.includes("rejected")) actions.push({ kind: "reject" });
   if (allowed.includes("cancelled")) actions.push({ kind: "cancel" });
+  if (order.can_record_refund) actions.push({ kind: "record_refund" });
+  if (order.can_adjust) actions.push({ kind: "adjust" });
+  if (order.adjustments.some((a) => a.status === "proposed") && order.status === "confirmed")
+    actions.push({ kind: "withdraw_adjustment" });
+  if (order.can_seller_cancel) actions.push({ kind: "shortage_cancel" });
+  if (order.can_mark_unclaimed) actions.push({ kind: "mark_unclaimed" });
   return actions;
 }
 
@@ -54,10 +66,27 @@ export function actionLabel(action: SellerAction, order?: SellerOrder) {
       return "標記完成";
     case "advance":
       return `更新為「${logisticsLabel(action.to)}」`;
+    case "shortage_cancel":
+      return "缺貨／管理者取消";
+    case "adjust":
+      return "部分缺貨";
+    case "withdraw_adjustment":
+      return "撤回部分缺貨修改";
+    case "record_refund":
+      return order ? `已退款 ${formatTwd(order.refund_due_twd)}` : "已退款";
+    case "mark_unclaimed":
+      return "未取貨退回";
   }
 }
 
-const SECONDARY = new Set<SellerAction["kind"]>(["reject", "cancel"]);
+const SECONDARY = new Set<SellerAction["kind"]>([
+  "reject",
+  "cancel",
+  "shortage_cancel",
+  "adjust",
+  "withdraw_adjustment",
+  "mark_unclaimed",
+]);
 
 // 後端給的毛利率是 "0.1500" 這種字串，這裡只轉成百分比顯示
 export const formatMargin = (margin: string) => `${(Number(margin) * 100).toFixed(1)}%`;
@@ -90,9 +119,14 @@ export default function SellerOrderCard({
   const actions = actionsOf(order).filter((a) => !actionKinds || actionKinds.includes(a.kind));
   const days = waitingDays(order.status_changed_at);
   const finished = order.status === "cancelled" || order.status === "completed";
+  const pendingAdjustment = order.adjustments.find((a) => a.status === "proposed");
   // 可以一次跳過幾步：下一步以外的選項放在下拉選單
   const jumps = !actionKinds || actionKinds.includes("advance") ? order.allowed_logistics.slice(1) : [];
-  const showLogistics = order.status === "confirmed" || order.status === "processing" || order.status === "completed";
+  const showLogistics =
+    order.status === "confirmed" ||
+    order.status === "processing" ||
+    order.status === "completed" ||
+    order.logistics_status === "returned_unclaimed";
 
   return (
     <article
@@ -195,6 +229,27 @@ export default function SellerOrderCard({
           <span>
             <span className="text-muted-foreground">上次匯款證明已退回：</span>
             {order.latest_proof.reject_reason}（等顧客重新上傳）
+          </span>
+        </p>
+      )}
+
+      {pendingAdjustment && (
+        <p className="flex items-start gap-2 rounded-md bg-warning-soft px-3 py-2 text-sm text-warning">
+          <Hourglass size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0" />
+          <span>
+            部分缺貨等顧客決定：
+            {pendingAdjustment.removals.map((r) => `${r.name} × ${r.qty}`).join("、")}，新金額{" "}
+            {formatTwd(pendingAdjustment.after.price_twd)}。決定之前不能改成已採購。
+          </span>
+        </p>
+      )}
+
+      {order.refund_due_twd > 0 && (
+        <p className="flex items-start gap-2 rounded-md bg-muted px-3 py-2 text-sm">
+          <Receipt size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0 text-muted-foreground" />
+          <span>
+            待退款 <span className="font-bold tabular-nums">{formatTwd(order.refund_due_twd)}</span>
+            ，退完款請在付款頁按「已退款」。
           </span>
         </p>
       )}

@@ -42,10 +42,15 @@ export const LOGISTICS_FLOW = [
   "at_store",
   "picked_up",
 ] as const;
-export type LogisticsStatus = (typeof LOGISTICS_FLOW)[number];
+// returned_unclaimed（未取貨退回）不在流程裡：只能由「未取貨退回」按鈕改（docs/11 第 3.4 節）
+export type LogisticsStatus = (typeof LOGISTICS_FLOW)[number] | "returned_unclaimed";
+// 物流走到第幾步；未取貨退回算和「已取貨」同一層（後端 order_service.logistics_index）
+export const logisticsIndex = (s: LogisticsStatus) =>
+  LOGISTICS_FLOW.indexOf(s === "returned_unclaimed" ? "picked_up" : s);
 
 // weight：記錄實際重量；charge：超重補款（docs/10）
-export type HistoryKind = "order" | "payment" | "logistics" | "weight" | "charge";
+// adjustment：部分缺貨的修改（docs/11）
+export type HistoryKind = "order" | "payment" | "logistics" | "weight" | "charge" | "adjustment";
 
 // 特殊商品的超重補款條件：實際重量超過門檻時，超出部分依費率補收運費。
 // 顧客按「確認下單」（或確認連結的「確認訂單」）就是同意，所以卡片一定要顯示。

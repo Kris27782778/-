@@ -39,6 +39,7 @@ class Action(StrEnum):
     SUBMIT_PAYMENT_PROOF = "submit_payment_proof"
     SUBMIT_PRODUCT_REQUEST = "submit_product_request"
     READ_NOTIFICATION = "read_notification"
+    RESPOND_ADJUSTMENT = "respond_adjustment"  # 部分缺貨的修改：接受或整筆取消（docs/11 第 3.2 節）
     # 只有管理者
     LIST_ALL_ORDERS = "list_all_orders"
     REVIEW_ORDER = "review_order"  # 接單（鎖價）或退回
@@ -54,6 +55,7 @@ class Action(StrEnum):
     MANAGE_ADMIN_QUOTES = "manage_admin_quotes"  # 管理者報價（AI 報價助手）
     RECORD_WEIGHT = "record_weight"  # 記錄實際重量（docs/10 第 2 節）
     DECIDE_CHARGE = "decide_charge"  # 確認或不收超重補款（docs/10 第 3.3 節）
+    HANDLE_EXCEPTION = "handle_exception"  # 缺貨取消、部分缺貨、退款、未取貨（docs/11 第 3 節）
 
 
 OWNER_OR_SELLER = frozenset(
@@ -72,6 +74,7 @@ OWNER_ONLY = frozenset(
         Action.SUBMIT_PAYMENT_PROOF,
         Action.SUBMIT_PRODUCT_REQUEST,
         Action.READ_NOTIFICATION,
+        Action.RESPOND_ADJUSTMENT,
     }
 )
 SELLER_ONLY = frozenset(set(Action) - OWNER_OR_SELLER - OWNER_ONLY)

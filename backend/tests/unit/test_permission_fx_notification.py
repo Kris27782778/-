@@ -114,6 +114,9 @@ def test_every_template_renders():
         "threshold_kg": "1",
         "query_text": "q",
         "product_name": "p",
+        "refund_twd": 1,
+        "new_price_twd": 1,
+        "refund_note": "",
     }
     for kind in notification_service.TEMPLATES:
         assert "{" not in notification_service.render(kind, **params)

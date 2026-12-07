@@ -28,7 +28,7 @@ import type {
 } from "@/lib/system2-domain";
 import { logisticsLabel, paymentLabel, statusLabel } from "@/lib/labels";
 import { ApiError } from "@/lib/system2-api";
-import { LOGISTICS_FLOW } from "@/lib/system2-types";
+import { LOGISTICS_FLOW, logisticsIndex } from "@/lib/system2-types";
 import type {
   CardLine,
   CardSurcharge,
@@ -398,7 +398,7 @@ const canComplete = (o: MockOrder) =>
 function allowedLogistics(o: MockOrder): LogisticsStatus[] {
   if (o.status !== "confirmed" && o.status !== "processing") return [];
   if (o.status === "confirmed" && o.payment_status !== "deposit_paid") return [];
-  return LOGISTICS_FLOW.slice(LOGISTICS_FLOW.indexOf(o.logistics_status) + 1);
+  return LOGISTICS_FLOW.slice(logisticsIndex(o.logistics_status) + 1);
 }
 
 const canRecordBalance = (o: MockOrder) =>
@@ -462,6 +462,8 @@ function toCustomer(o: MockOrder): CustomerOrder {
       o.payment_status === "unpaid" &&
       !pending,
     can_reconfirm: o.status === "rejected",
+    refund_due_twd: 0,
+    adjustments: [],
     items: [],
     charges: [],
     created_at: o.created_at,
@@ -506,6 +508,12 @@ function toSeller(o: MockOrder): SellerOrder {
     allowed_logistics: allowedLogistics(o),
     can_complete: canComplete(o),
     can_record_balance: canRecordBalance(o),
+    refund_due_twd: 0,
+    adjustments: [],
+    can_seller_cancel: false,
+    can_adjust: false,
+    can_mark_unclaimed: false,
+    can_record_refund: false,
     items: [],
     charges: [],
     surcharge_blockers: [],
@@ -897,12 +905,12 @@ export const mockClient: System2Client = {
     const o = findOrder(id);
     if (!allowedLogistics(o).includes(to)) fail(409, "物流只能往後，而且要先付訂金才能採購");
     if (o.status === "confirmed") moveTo(o, "processing");
-    const start = LOGISTICS_FLOW.indexOf(o.logistics_status);
-    for (const step of LOGISTICS_FLOW.slice(start + 1, LOGISTICS_FLOW.indexOf(to) + 1)) {
+    const start = logisticsIndex(o.logistics_status);
+    for (const step of LOGISTICS_FLOW.slice(start + 1, logisticsIndex(to) + 1)) {
       record(o, "logistics", o.logistics_status, step, step === to ? note : `一次更新到「${logisticsLabel(to)}」`);
       o.logistics_status = step;
     }
-    if (LOGISTICS_FLOW.indexOf(to) >= LOGISTICS_FLOW.indexOf("shipped_711") && o.payment_status === "deposit_paid") {
+    if (logisticsIndex(to) >= LOGISTICS_FLOW.indexOf("shipped_711") && o.payment_status === "deposit_paid") {
       setPayment(o, "balance_pending");
     }
     notify(o.user_id, `logistics_${to}`, `訂單 #${o.id} 已更新為「${logisticsLabel(to)}」。`, { order_id: o.id });
@@ -1100,6 +1108,15 @@ export const mockClient: System2Client = {
   confirmCharge: notMocked,
   waiveCharge: notMocked,
   paymentRecords: notMocked,
+  // 例外處理（docs/11）也只接真的後端；假資料的訂單不顯示這些按鈕
+  exceptionCancel: notMocked,
+  previewAdjustment: notMocked,
+  proposeAdjustment: notMocked,
+  withdrawAdjustment: notMocked,
+  acceptAdjustment: notMocked,
+  declineAdjustment: notMocked,
+  recordRefund: notMocked,
+  markUnclaimed: notMocked,
   parseProductUrl: notMocked,
   parseProductText: notMocked,
 };

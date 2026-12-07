@@ -4,6 +4,7 @@ import { CircleCheck, Inbox } from "pulsoicon-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { UnclaimedDialog } from "@/components/system2/seller/ExceptionDialogs";
 import { ProgressDialog } from "@/components/system2/seller/SellerDialogs";
 import SellerOrderCard, {
   type SellerAction,
@@ -25,7 +26,8 @@ const inShipping = (o: SellerOrder) =>
   o.status === "processing" ||
   (o.status === "confirmed" && o.payment_status === "deposit_paid");
 
-const ACTIONS: SellerAction["kind"][] = ["advance"];
+// 未取貨退回（docs/11 第 3.4 節）：已到取貨門市、尾款未入帳的訂單才會有這個按鈕
+const ACTIONS: SellerAction["kind"][] = ["advance", "mark_unclaimed"];
 
 // 總覽「運送中」的範圍：已採購到打包中（和後端 dashboard_service 的 in_transit 相同）
 const IN_TRANSIT = LOGISTICS_FLOW.slice(
@@ -54,6 +56,7 @@ export default function ShipmentsBoard() {
     order: SellerOrder;
     item: SellerOrderLine;
   } | null>(null);
+  const [unclaimed, setUnclaimed] = useState<SellerOrder | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const shipping = (orders.data ?? []).filter(inShipping);
@@ -96,6 +99,7 @@ export default function ShipmentsBoard() {
     setTarget("");
     setAdvance(null);
     setWeighing(null);
+    setUnclaimed(null);
     setNotice(message);
   }
 
@@ -108,6 +112,7 @@ export default function ShipmentsBoard() {
           "sellerOrders",
           "updateLogistics",
           "batchUpdateLogistics",
+          "markUnclaimed",
           "surchargePreview",
           "recordActualWeight",
         ]}
@@ -261,6 +266,7 @@ export default function ShipmentsBoard() {
                   setNotice(null);
                   if (action.kind === "advance")
                     setAdvance({ to: action.to, orders: [order] });
+                  else if (action.kind === "mark_unclaimed") setUnclaimed(order);
                 }}
               >
                 <OrderWeights
@@ -286,6 +292,13 @@ export default function ShipmentsBoard() {
             updated,
             `已更新 ${updated.length} 筆訂單的物流，已通知顧客。`,
           )
+        }
+      />
+      <UnclaimedDialog
+        order={unclaimed}
+        onClose={() => setUnclaimed(null)}
+        onDone={(o) =>
+          replace([o], `已把 #${o.id} 標記為未取貨退回，訂單取消、訂金不退，已通知顧客。`)
         }
       />
       <WeightDialog

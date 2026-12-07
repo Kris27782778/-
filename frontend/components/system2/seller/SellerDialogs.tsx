@@ -9,7 +9,7 @@ import { formatDateTime, formatTwd } from "@/lib/format";
 import { logisticsLabel } from "@/lib/labels";
 import { client } from "@/lib/system2-client";
 import type { ReviewPreview, SellerOrder } from "@/lib/system2-domain";
-import { LOGISTICS_FLOW, type LogisticsStatus } from "@/lib/system2-types";
+import { LOGISTICS_FLOW, logisticsIndex, type LogisticsStatus } from "@/lib/system2-types";
 
 export const INPUT =
   "min-h-11 rounded-md border border-border-strong bg-card px-3.5 text-base focus:border-ring focus:shadow-[0_0_0_3px_rgba(79,115,129,0.2)] focus:outline-none";
@@ -428,7 +428,7 @@ export function ProgressDialog({
         <p>
           將 {orders.length} 筆訂單的物流更新為「{logisticsLabel(to)}」。物流只能往後，跳過的步驟也會記錄。
           {orders.length > 1 && " 任何一筆不能更新時整批都不會改。"}
-          {LOGISTICS_FLOW.indexOf(to) >= LOGISTICS_FLOW.indexOf("shipped_711") &&
+          {logisticsIndex(to) >= LOGISTICS_FLOW.indexOf("shipped_711") &&
             orders.some((o) => o.payment_status === "deposit_paid") &&
             " 寄出 7-ELEVEN 後付款狀態會改成「尾款待收」，並通知顧客取貨付款金額。"}
         </p>

@@ -32,7 +32,7 @@ REASON_MAX = 200
 
 
 def _index(status: LogisticsStatus) -> int:
-    return order_service.LOGISTICS_FLOW.index(status)
+    return order_service.logistics_index(status)
 
 
 def _cod_fixed(order: Order) -> bool:

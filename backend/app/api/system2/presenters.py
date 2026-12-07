@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session
 
 from app.models.system2 import Order, OrderCharge, OrderItem, User
 from app.schemas.system2.domain import (
+    AdjustmentOut,
+    AdjustmentRemovalOut,
     CustomerChargeOut,
     CustomerOrderLineOut,
     CustomerOrderOut,
@@ -24,7 +26,13 @@ from app.schemas.system2.domain import (
     SurchargeTermsOut,
 )
 from app.schemas.system2.enums import ChargeStatus, OrderStatus
-from app.services.system2 import charge_service, order_service, payment_service, pricing_service
+from app.services.system2 import (
+    charge_service,
+    exception_service,
+    order_service,
+    payment_service,
+    pricing_service,
+)
 from app.services.system2.permission_service import Action, Actor, check
 from app.services.system2.pricing_service import OverweightSurcharge
 
@@ -53,6 +61,32 @@ def _can(actor: Actor, order: Order, to_status: OrderStatus) -> bool:
 
 def _status_changed_at(order: Order) -> datetime:
     return order.history[-1].changed_at if order.history else order.created_at
+
+
+def adjustments(order: Order) -> list[AdjustmentOut]:
+    names = {i.variant_id: f"{i.variant.product.name}（{i.variant.spec}）" for i in order.items}
+    for line in order.quote_snapshot.get("items", []):
+        names.setdefault(int(line["variant_id"]), f"{line['product_name']}（{line['spec']}）")
+    return [
+        AdjustmentOut(
+            id=a.id,
+            status=a.status,
+            removals=[
+                AdjustmentRemovalOut(
+                    variant_id=int(r["variant_id"]),
+                    name=names.get(int(r["variant_id"]), f"規格 #{r['variant_id']}"),
+                    qty=int(r["qty"]),
+                )
+                for r in a.removals
+            ],
+            before={k: int(v) for k, v in a.before.items()},
+            after={k: int(v) for k, v in a.after.items()},
+            reason=a.reason,
+            created_at=a.created_at,
+            decided_at=a.decided_at,
+        )
+        for a in order.adjustments
+    ]
 
 
 def _latest_proof(order: Order) -> PaymentProofOut | None:
@@ -177,6 +211,8 @@ def customer_order(db: Session, actor: Actor, order: Order) -> CustomerOrderOut:
         can_cancel=_can(actor, order, OrderStatus.CANCELLED),
         can_reconfirm=order.status == OrderStatus.REJECTED
         and _can(actor, order, OrderStatus.PENDING_REVIEW),
+        refund_due_twd=order.refund_due_twd,
+        adjustments=adjustments(order),
         created_at=order.created_at,
         updated_at=order.updated_at,
     )
@@ -195,6 +231,7 @@ def seller_order(db: Session, actor: Actor, order: Order) -> SellerOrderOut:
 
 
 def _seller_order(db: Session, actor: Actor, order: Order, customer_name: str) -> SellerOrderOut:
+    seller = check(actor, Action.HANDLE_EXCEPTION).allowed
     return SellerOrderOut(
         id=order.id,
         user_id=order.user_id,
@@ -230,6 +267,12 @@ def _seller_order(db: Session, actor: Actor, order: Order, customer_name: str) -
         else [],
         can_complete=_can(actor, order, OrderStatus.COMPLETED),
         can_record_balance=payment_service.check_record_balance(order)[0],
+        refund_due_twd=order.refund_due_twd,
+        adjustments=adjustments(order),
+        can_seller_cancel=exception_service.check_seller_cancel(order)[0] and seller,
+        can_adjust=exception_service.check_adjustment(order)[0] and seller,
+        can_mark_unclaimed=exception_service.check_unclaimed(order)[0] and seller,
+        can_record_refund=exception_service.check_refund(order)[0] and seller,
         history=[StatusHistoryOut.model_validate(h) for h in order.history],
         status_changed_at=_status_changed_at(order),
         created_at=order.created_at,

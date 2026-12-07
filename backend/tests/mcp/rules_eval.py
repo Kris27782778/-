@@ -26,7 +26,10 @@ QUESTIONS: tuple[EvalQuestion, ...] = (
     EvalQuestion("尾款什麼時候付", (R + "四、訂金與付款", P + "四、訂金與台灣配送")),
     EvalQuestion("運費多少錢，用什麼寄", (P + "四、訂金與台灣配送", R + "四、訂金與付款")),
     EvalQuestion("可以在小七取貨嗎", (P + "四、訂金與台灣配送", R + "四、訂金與付款")),
-    EvalQuestion("缺貨的話可以退錢嗎", (R + "五、缺貨與異常", R + "六、AI 系統的商業限制")),
+    EvalQuestion(
+        "缺貨的話可以退錢嗎",
+        (R + "五、缺貨與異常", R + "五、缺貨與異常 > 缺貨處理與退款", R + "六、AI 系統的商業限制"),
+    ),
     EvalQuestion("可以打折嗎", (R + "六、AI 系統的商業限制",)),
     EvalQuestion("有沒有免運", (R + "六、AI 系統的商業限制",)),
     EvalQuestion("不同顏色價錢都一樣嗎", (R + "二、商品資訊",)),

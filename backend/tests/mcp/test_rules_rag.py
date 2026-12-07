@@ -83,7 +83,7 @@ def test_synonyms_expand_query() -> None:
 def test_finds_refund_rule() -> None:
     result = fake_rules_index().search("缺貨的話可以退錢嗎")
     assert result.answered
-    assert result.hits[0].section.id == R + "五、缺貨與異常"
+    assert result.hits[0].section.id == R + "五、缺貨與異常 > 缺貨處理與退款"
 
 
 def test_unrelated_question_is_not_answered() -> None:
@@ -148,7 +148,7 @@ async def test_search_rules_returns_citations(env: McpEnv) -> None:
     assert card["type"] == "rule_answer"
     assert card["escalated_to_seller"] is False
     first = card["citations"][0]
-    assert first["section"] == "五、缺貨與異常"
+    assert first["section"] == "五、缺貨與異常 > 缺貨處理與退款"
     assert first["document_version"].startswith("v")
     assert first["excerpt"]
 

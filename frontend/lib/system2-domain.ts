@@ -200,8 +200,44 @@ export type CustomerOrder = {
   can_upload_proof: boolean;
   can_cancel: boolean;
   can_reconfirm: boolean;
+  refund_due_twd: number; // 待退給顧客的金額（管理者退完款後歸零）
+  adjustments: OrderAdjustment[]; // 部分缺貨的修改；proposed 的等顧客決定
   created_at: string;
   updated_at: string;
+};
+
+// ── 例外處理（docs/11 第 3 節）──
+
+export type AdjustmentStatus = "proposed" | "accepted" | "declined" | "withdrawn";
+
+// 部分缺貨的訂單修改：金額都是後端用鎖價快照算的，顧客和管理者看到的一樣
+export type OrderAdjustment = {
+  id: number; // 試算（:preview）是 0
+  status: AdjustmentStatus;
+  removals: { variant_id: number; name: string; qty: number }[];
+  before: {
+    price_twd: number;
+    deposit_twd: number;
+    balance_twd: number;
+    cod_twd: number;
+    deposit_received_twd: number;
+  };
+  after: { price_twd: number; deposit_twd: number; balance_twd: number; cod_twd: number; refund_twd: number };
+  reason: string;
+  created_at: string;
+  decided_at: string | null;
+};
+
+export type AdjustmentRequest = {
+  removals: { variant_id: number; qty: number }[];
+  reason?: string;
+  mark_out_of_stock?: boolean;
+};
+
+export type SellerCancelRequest = {
+  reason: string;
+  shortage_variant_ids?: number[];
+  mark_out_of_stock?: boolean;
 };
 
 // ── 實際重量與超重補款（docs/10）──
@@ -263,7 +299,7 @@ export type SurchargePreview = {
   amount_twd: number;
 };
 
-export type PaymentKind = "deposit" | "balance" | "surcharge";
+export type PaymentKind = "deposit" | "balance" | "surcharge" | "refund";
 
 // 付款紀錄（GET /api/payment-records）：訂金、尾款、補款分開記錄
 export type PaymentRecord = {
@@ -274,6 +310,7 @@ export type PaymentRecord = {
   amount_twd: number;
   proof_id: number | null;
   charge_id: number | null;
+  account_last5: string | null; // 退款帳號末五碼（只有退款有）
   recorded_at: string;
   note: string;
 };
@@ -308,6 +345,12 @@ export type SellerOrder = {
   allowed_logistics: LogisticsStatus[];
   can_complete: boolean;
   can_record_balance: boolean;
+  refund_due_twd: number;
+  adjustments: OrderAdjustment[];
+  can_seller_cancel: boolean; // 已成立、尚未採購：可以缺貨取消、全額退
+  can_adjust: boolean; // 可以提出部分缺貨
+  can_mark_unclaimed: boolean; // 已到取貨門市、尾款未入帳
+  can_record_refund: boolean; // 有待退款
   history: StatusHistory[];
   status_changed_at: string;
   created_at: string;

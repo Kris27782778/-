@@ -29,6 +29,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db_system2 import System2Base as Base
 from app.schemas.system2.enums import (
+    AdjustmentStatus,
     AdminQuoteStatus,
     BatchStatus,
     ChargeKind,
@@ -597,6 +598,8 @@ class Order(Base):
     # 顧客按「確認下單」當下看到的確認卡內容，之後比對用
     quote_snapshot: Mapped[dict[str, Any]] = mapped_column(JSON)
     reject_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # 待退給顧客的金額（docs/11 第 3 節），由程式算；管理者按「已退款」後歸零
+    refund_due_twd: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow, onupdate=utcnow)
 
@@ -615,6 +618,9 @@ class Order(Base):
     )
     charges: Mapped[list["OrderCharge"]] = relationship(
         back_populates="order", cascade="all, delete-orphan", order_by="OrderCharge.id"
+    )
+    adjustments: Mapped[list["OrderAdjustment"]] = relationship(
+        back_populates="order", cascade="all, delete-orphan", order_by="OrderAdjustment.id"
     )
 
 
@@ -696,6 +702,8 @@ class PaymentRecord(Base):
     proof_id: Mapped[int | None] = mapped_column(ForeignKey("payment_proofs.id"), nullable=True)
     # 補款入帳對應的那筆 order_charges
     charge_id: Mapped[int | None] = mapped_column(ForeignKey("order_charges.id"), nullable=True)
+    # 退款：管理者填的收款帳號末五碼（模擬資料）
+    account_last5: Mapped[str | None] = mapped_column(String(5), nullable=True)
     recorded_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     recorded_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
     note: Mapped[str] = mapped_column(Text, default="")
@@ -730,6 +738,31 @@ class OrderCharge(Base):
 
     order: Mapped[Order] = relationship(back_populates="charges")
     item: Mapped[OrderItem] = relationship()
+
+
+class OrderAdjustment(Base):
+    """部分缺貨的訂單修改（docs/11 第 3.2 節）。金額由程式依鎖價快照算，顧客自己決定接受或整筆取消。
+
+    removals：[{variant_id, qty}] 缺貨的規格與數量；before／after：修改前後的售價、訂金、尾款等。
+    """
+
+    __tablename__ = "order_adjustments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), index=True)
+    status: Mapped[AdjustmentStatus] = mapped_column(
+        str_enum(AdjustmentStatus, 10), default=AdjustmentStatus.PROPOSED
+    )
+    removals: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    before: Mapped[dict[str, Any]] = mapped_column(JSON)
+    after: Mapped[dict[str, Any]] = mapped_column(JSON)
+    reason: Mapped[str] = mapped_column(Text)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
+    decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+
+    order: Mapped[Order] = relationship(back_populates="adjustments")
 
 
 class Notification(Base):

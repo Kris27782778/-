@@ -47,6 +47,8 @@ class LogisticsStatus(StrEnum):
     SHIPPED_711 = "shipped_711"  # 7-ELEVEN 賣貨便已寄出
     AT_STORE = "at_store"  # 已到取貨門市
     PICKED_UP = "picked_up"  # 顧客已取貨
+    # 未取貨退回（docs/11 第 3.4 節）：只能從「已到取貨門市」改過去，不在一般物流順序裡
+    RETURNED_UNCLAIMED = "returned_unclaimed"
 
 
 class OrderSource(StrEnum):
@@ -65,6 +67,7 @@ class HistoryKind(StrEnum):
     LOGISTICS = "logistics"
     WEIGHT = "weight"  # 記錄或修改實際重量（docs/10 第 2 節）
     CHARGE = "charge"  # 超重補款的確認、不收、作廢（docs/10 第 3.3 節）
+    ADJUSTMENT = "adjustment"  # 部分缺貨的訂單修改：提出、接受、整筆取消、撤回（docs/11 第 3.2 節）
 
 
 class QuoteStatus(StrEnum):
@@ -104,12 +107,22 @@ class PaymentKind(StrEnum):
     DEPOSIT = "deposit"  # 訂金（經匯款證明核對）
     BALANCE = "balance"  # 尾款（賣貨便貨到付款）
     SURCHARGE = "surcharge"  # 超重補款（和尾款一起由賣貨便代收，docs/10 第 3.3 節）
+    REFUND = "refund"  # 退款給顧客（docs/11 第 3 節）；金額是正數，方向看種類
 
 
 class ProductRequestStatus(StrEnum):
     OPEN = "open"
     FULFILLED = "fulfilled"  # 已建檔，連到商品
     REJECTED = "rejected"  # 婉拒，必填原因
+
+
+class AdjustmentStatus(StrEnum):
+    """部分缺貨的訂單修改（docs/11 第 3.2 節）。顧客自己決定接受或整筆取消。"""
+
+    PROPOSED = "proposed"  # 管理者提出，等顧客決定
+    ACCEPTED = "accepted"  # 顧客接受，訂單照新內容繼續
+    DECLINED = "declined"  # 顧客選擇整筆取消（全額退款）
+    WITHDRAWN = "withdrawn"  # 管理者撤回
 
 
 class BatchStatus(StrEnum):

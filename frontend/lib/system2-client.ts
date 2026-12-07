@@ -54,6 +54,9 @@ import type {
   PaymentRecord,
   SellerCharge,
   SurchargePreview,
+  AdjustmentRequest,
+  OrderAdjustment,
+  SellerCancelRequest,
 } from "@/lib/system2-domain";
 import { API_BASE, ApiError, post, request } from "@/lib/system2-api";
 import type {
@@ -123,6 +126,15 @@ export type System2Client = {
   paymentRecords: (kind?: PaymentKind, month?: string) => Promise<PaymentRecord[]>;
   sellerCancelOrder: (orderId: number, reason: string) => Promise<SellerOrder>;
   recordBalance: (orderId: number, note?: string) => Promise<SellerOrder>;
+  // 例外處理（docs/11 第 3 節）：金額都由後端算，請求裡沒有金額
+  exceptionCancel: (orderId: number, body: SellerCancelRequest) => Promise<SellerOrder>;
+  previewAdjustment: (orderId: number, body: AdjustmentRequest) => Promise<OrderAdjustment>;
+  proposeAdjustment: (orderId: number, body: AdjustmentRequest) => Promise<SellerOrder>;
+  withdrawAdjustment: (orderId: number, adjustmentId: number) => Promise<SellerOrder>;
+  acceptAdjustment: (orderId: number, adjustmentId: number) => Promise<CustomerOrder>;
+  declineAdjustment: (orderId: number, adjustmentId: number) => Promise<CustomerOrder>;
+  recordRefund: (orderId: number, accountLast5: string, note?: string) => Promise<PaymentRecord>;
+  markUnclaimed: (orderId: number, note: string) => Promise<SellerOrder>;
   paymentProofs: () => Promise<SellerPaymentProof[]>;
   approveProof: (proofId: number, note?: string) => Promise<SellerPaymentProof>;
   rejectProof: (proofId: number, reason: string) => Promise<SellerPaymentProof>;
@@ -291,6 +303,15 @@ export const realClient: System2Client = {
   },
   sellerCancelOrder: (id, reason) => post(`/api/orders/${id}/cancel`, { reason }),
   recordBalance: (id, note = "") => post(`/api/orders/${id}/payments`, { note }),
+  exceptionCancel: (id, body) => post(`/api/orders/${id}/seller-cancel`, body),
+  previewAdjustment: (id, body) => post(`/api/orders/${id}/adjustments:preview`, body),
+  proposeAdjustment: (id, body) => post(`/api/orders/${id}/adjustments`, body),
+  withdrawAdjustment: (id, aid) => post(`/api/orders/${id}/adjustments/${aid}/withdraw`),
+  acceptAdjustment: (id, aid) => post(`/api/orders/${id}/adjustments/${aid}/accept`),
+  declineAdjustment: (id, aid) => post(`/api/orders/${id}/adjustments/${aid}/decline`),
+  recordRefund: (id, accountLast5, note = "") =>
+    post(`/api/orders/${id}/refund`, { account_last5: accountLast5, note }),
+  markUnclaimed: (id, note) => post(`/api/orders/${id}/unclaimed`, { note }),
   paymentProofs: () => request("/api/payment-proofs"),
   approveProof: (id, note = "") => post(`/api/payment-proofs/${id}/approve`, { note }),
   rejectProof: (id, reason) => post(`/api/payment-proofs/${id}/reject`, { reason }),
@@ -386,6 +407,14 @@ const WIRED: (keyof System2Client)[] = [
   "paymentRecords",
   "sellerCancelOrder",
   "recordBalance",
+  "exceptionCancel",
+  "previewAdjustment",
+  "proposeAdjustment",
+  "withdrawAdjustment",
+  "acceptAdjustment",
+  "declineAdjustment",
+  "recordRefund",
+  "markUnclaimed",
   "paymentProofs",
   "approveProof",
   "rejectProof",

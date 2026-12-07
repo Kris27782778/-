@@ -37,6 +37,7 @@ const LOGISTICS_LABELS: Record<string, string> = {
   shipped_711: "7-ELEVEN 已寄出",
   at_store: "已到取貨門市",
   picked_up: "已取貨",
+  returned_unclaimed: "未取貨退回",
 };
 
 export const statusLabel = (s: string) => STATUS_LABELS[s] ?? s;
@@ -75,6 +76,7 @@ const LOGISTICS_TONES: Record<string, BadgeTone> = {
   not_purchased: "neutral",
   at_store: "warning",
   picked_up: "success",
+  returned_unclaimed: "danger",
 };
 
 export const statusTone = (s: string): BadgeTone => STATUS_TONES[s] ?? "neutral";

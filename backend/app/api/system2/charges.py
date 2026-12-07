@@ -70,6 +70,7 @@ def payment_records(
             amount_twd=r.amount_twd,
             proof_id=r.proof_id,
             charge_id=r.charge_id,
+            account_last5=r.account_last5,
             recorded_at=r.recorded_at,
             note=r.note,
         )
