@@ -32,6 +32,7 @@ def _quote(quote: AdminQuote) -> QuoteLinkQuote:
                 unit_price_twd=item.final_unit_price_twd,
                 line_price_twd=item.line_price_twd,
                 weight_type=item.weight_type,
+                surcharge=item.surcharge,
             )
             for item in quote.items
         ],

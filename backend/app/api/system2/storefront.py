@@ -40,6 +40,7 @@ def _cart_out(view: CartView) -> CartOut:
                 qty=line.qty,
                 orderable=line.orderable,
                 reason=line.reason,
+                surcharge=line.variant.surcharge,
             )
             for line in view.lines
         ],
@@ -73,6 +74,7 @@ def storefront(user: CurrentUser, db: DbSession) -> StorefrontOut:
                         reason=v.reason,
                         estimate_twd=v.estimate_twd,
                         weight_is_estimated=v.weight_is_estimated,
+                        surcharge=v.variant.surcharge,
                     )
                     for v in o.variants
                 ],

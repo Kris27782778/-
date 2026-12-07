@@ -124,6 +124,7 @@ async def test_calculate_payment(env: McpEnv) -> None:
         "deposit_twd": 501,  # 無條件進位
         "balance_twd": 500,
         "tw_shipping_twd": 38,
+        "surcharge_twd": 0,  # 超重補款要等實際秤重後確認，試算一律是 0
         "cod_twd": 538,
     }
 

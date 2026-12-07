@@ -107,7 +107,11 @@ def test_every_template_renders():
         "price_twd": 1,
         "deposit_twd": 1,
         "cod_twd": 1,
+        "cod_parts": "尾款＋運費",
         "amount_twd": 1,
+        "item_name": "i",
+        "actual_kg": "1.2",
+        "threshold_kg": "1",
         "query_text": "q",
         "product_name": "p",
     }

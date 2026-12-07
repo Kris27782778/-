@@ -266,6 +266,7 @@ def _card_lines(quote: AdminQuote) -> list[CardLine]:
             unit_price_krw=int(item.unit_price_krw or 0),
             weight_g=int(item.unit_weight_g or 0),
             weight_type=item.weight_type,
+            surcharge=item.surcharge,
         )
         for item in quote.items
     ]
@@ -329,6 +330,9 @@ def _create_order(db: Session, actor: Actor, quote: AdminQuote, now: datetime) -
             for item in quote.items
         ],
     )
+    # 超重補款條件跟著鎖定報價走：顧客在確認連結頁看過、按確認訂單就是同意（docs/10 第 3.1 節）
+    for line, item in zip(locked.items, quote.items, strict=True):
+        line.set_surcharge(item.surcharge)
     db.add(locked)
     db.flush()
 

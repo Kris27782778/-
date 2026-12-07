@@ -19,6 +19,12 @@ import ProductForm, {
   SHIPPING_LABEL,
   WEIGHT_TYPE_LABEL,
 } from "@/components/system2/products/ProductForm";
+import SurchargeTerms from "@/components/system2/cards/SurchargeTerms";
+import SurchargeTermsFields, {
+  surchargeDraftOf,
+  surchargeInput,
+  surchargeProblem,
+} from "@/components/system2/products/SurchargeTermsFields";
 import { INPUT } from "@/components/system2/seller/SellerDialogs";
 import ProductImage from "@/components/system2/shop/ProductImage";
 import { Loading } from "@/components/system/Guards";
@@ -297,6 +303,11 @@ function ProductCard({
                       {v.weight_source && <span className="block text-xs text-muted-foreground">{v.weight_source}</span>}
                     </span>
                   )}
+                  {v.surcharge && (
+                    <div className="mt-1.5 max-w-xs">
+                      <SurchargeTerms terms={v.surcharge} compact />
+                    </div>
+                  )}
                 </td>
                 <td className="py-2 text-right">
                   <button
@@ -345,15 +356,17 @@ function VariantEditDialog({
   const [verified, setVerified] = useState(true);
   const [weight, setWeight] = useState(v?.weight_g ? String(v.weight_g) : "");
   const [estimateId, setEstimateId] = useState("");
+  const [surcharge, setSurcharge] = useState(() => surchargeDraftOf(v?.surcharge));
   const validPrice = /^\d+$/.test(price) && Number(price) > 0;
   const validWeight = weight === "" || (/^\d+$/.test(weight) && Number(weight) > 0);
+  const surchargeError = surchargeProblem(surcharge);
 
   return (
     <ConfirmDialog
       open={editing !== null}
       title={editing ? `${editing.variant.spec}` : ""}
       confirmLabel="儲存"
-      confirmDisabled={!validPrice || !validWeight}
+      confirmDisabled={!validPrice || !validWeight || surchargeError !== null}
       onClose={onClose}
       onConfirm={async () => {
         if (!editing || !v) return;
@@ -364,6 +377,11 @@ function VariantEditDialog({
           body.weight_g = Number(weight);
           body.weight_type = "measured";
           body.weight_source = "管理者實際秤重";
+        }
+        // 條件有改才送：null＝取消特殊商品（後端檢查門檻不能低於重量）
+        const terms = surchargeInput(surcharge);
+        if (JSON.stringify(terms) !== JSON.stringify(surchargeInput(surchargeDraftOf(v.surcharge)))) {
+          body.surcharge = terms;
         }
         onSaved(editing.product.id, await client.updateVariant(v.id, body));
       }}
@@ -396,6 +414,8 @@ function VariantEditDialog({
             <input type="checkbox" checked={verified} onChange={(e) => setVerified(e.target.checked)} className="size-5 cursor-pointer accent-primary" />
             已確認價格（勾選後才能正式報價）
           </label>
+          <SurchargeTermsFields value={surcharge} onChange={setSurcharge} />
+          {surchargeError && <p className="text-xs text-danger">{surchargeError}</p>}
         </>
       )}
     </ConfirmDialog>

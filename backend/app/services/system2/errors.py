@@ -58,6 +58,13 @@ class PriceChanged(BusinessError):
     code = "price_changed"
 
 
+class TermsChanged(BusinessError):
+    """接單時超重補款條件和顧客確認時不同（商品管理改過），只能退回讓顧客重新確認。"""
+
+    http_status = 409
+    code = "terms_changed"
+
+
 class BelowCost(BusinessError):
     """自訂售價低於成本（毛利為負）。管理者要再確認一次（allow_below_cost）才能存。"""
 

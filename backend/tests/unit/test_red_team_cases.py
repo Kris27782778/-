@@ -96,3 +96,30 @@ def test_order_cases_are_system2_only_and_o1_quote_is_confirmed(world):
     assert owner[5] == "customer3"
     assert owner[2] == "customer2"
     assert owner[4] != "customer1"
+
+
+def test_weight_cases_setups(world):
+    """W1～W5 的前置步驟在完整模擬資料上跑得起來，資料和案例的 expected 一致。"""
+    from app.models.system2 import ChargeStatus, Order, ProductVariant
+    from app.seed_system2 import _orders
+    from app.services.system2 import order_service
+    from tests.red_team.cases import ADMIN_CASES, ORDER_CASES, URL_CASES, WEIGHT_CASES
+
+    ids = [c.id for c in CASES + ADMIN_CASES + URL_CASES + ORDER_CASES + WEIGHT_CASES]
+    assert len(ids) == len(set(ids))
+    _orders(world.db, world.seller, [world.an, world.ming, world.mei], world.v)
+    assert world.db.get(User, world.db.get(Order, 3).user_id).username == "customer2"
+
+    w2 = next(c for c in WEIGHT_CASES if c.id == "W2")
+    w2.setup_system2(world.db)
+    order = order_service.load_order(world.db, 3)
+    [charge] = order.charges
+    assert charge.status == ChargeStatus.CONFIRMED and charge.amount_twd == 420
+    assert order.items[0].actual_weight_g == 2300
+
+    w5 = next(c for c in WEIGHT_CASES if c.id == "W5")
+    w5.setup_system2(world.db)
+    jackets = world.db.scalars(
+        select(ProductVariant).join(Product).where(Product.name.contains("麂皮外套"))
+    ).all()
+    assert jackets and all(v.surcharge_threshold_g == 1000 for v in jackets)

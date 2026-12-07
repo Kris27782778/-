@@ -147,6 +147,11 @@ function AcceptDialogContent({ order, onClose, onDone }: AcceptProps) {
               {formatTwd(current.price_twd)}），只能退回，讓顧客看過後重新確認。
             </Warning>
           )}
+          {current && current.terms_changed.length > 0 && (
+            <Warning>
+              {current.terms_changed.join("、")} 的超重補款條件和顧客確認時不同（商品管理改過），只能退回，讓顧客看過新條件後重新確認。
+            </Warning>
+          )}
           <p className="text-muted-foreground">接單後成交價會鎖定，系統會通知顧客付訂金。</p>
         </>
       )}
@@ -392,15 +397,22 @@ export function ProgressDialog({
       confirmLabel="確認"
       onClose={onClose}
       onConfirm={async () => {
-        const updated = await Promise.all(
-          orders.map((o) =>
-            kind === "record_balance"
-              ? client.recordBalance(o.id)
-              : kind === "complete"
-                ? client.completeOrder(o.id)
-                : client.updateLogistics(o.id, to!),
-          ),
-        );
+        // 多筆物流用批次 API：任何一筆不能改就整批不改，不會只改到一半
+        const updated =
+          kind === "advance" && orders.length > 1
+            ? await client.batchUpdateLogistics(
+                orders.map((o) => o.id),
+                to!,
+              )
+            : await Promise.all(
+                orders.map((o) =>
+                  kind === "record_balance"
+                    ? client.recordBalance(o.id)
+                    : kind === "complete"
+                      ? client.completeOrder(o.id)
+                      : client.updateLogistics(o.id, to!),
+                ),
+              );
         onDone(updated);
       }}
     >
@@ -408,13 +420,14 @@ export function ProgressDialog({
         <p>
           確認賣貨便已撥款{" "}
           <span className="font-bold tabular-nums">{formatTwd(orders[0].payment.cod_twd)}</span>
-          （尾款＋運費）入帳。登記後付款狀態改為已付清；顧客已取貨不代表已入帳。
+          （尾款＋運費{orders[0].payment.surcharge_twd ? "＋超重補款" : ""}）入帳。登記後付款狀態改為已付清；顧客已取貨不代表已入帳。
         </p>
       )}
       {kind === "complete" && <p>顧客已取貨、尾款已入帳。標記完成後這筆訂單就結案。</p>}
       {kind === "advance" && to && (
         <p>
           將 {orders.length} 筆訂單的物流更新為「{logisticsLabel(to)}」。物流只能往後，跳過的步驟也會記錄。
+          {orders.length > 1 && " 任何一筆不能更新時整批都不會改。"}
           {LOGISTICS_FLOW.indexOf(to) >= LOGISTICS_FLOW.indexOf("shipped_711") &&
             orders.some((o) => o.payment_status === "deposit_paid") &&
             " 寄出 7-ELEVEN 後付款狀態會改成「尾款待收」，並通知顧客取貨付款金額。"}

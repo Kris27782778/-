@@ -20,7 +20,9 @@ import type {
   SellerOrder,
   SellerPaymentProof,
   SellerProductRequest,
+  ShippingClass,
   StatusHistory,
+  SurchargeTermsInput,
   Variant,
   WeightEstimate,
 } from "@/lib/system2-domain";
@@ -29,6 +31,7 @@ import { ApiError } from "@/lib/system2-api";
 import { LOGISTICS_FLOW } from "@/lib/system2-types";
 import type {
   CardLine,
+  CardSurcharge,
   HistoryKind,
   LogisticsStatus,
   OrderStatus,
@@ -78,10 +81,15 @@ const ESTIMATES: WeightEstimate[] = [
 // 假資料的商品：圖片與上架狀態用預設值（沒有圖片、已上架）
 type MockProductSeed = Omit<
   Product,
-  "image_url" | "has_uploaded_image" | "image_src" | "listed" | "listed_changed_at"
->;
+  "image_url" | "has_uploaded_image" | "image_src" | "listed" | "listed_changed_at" | "variants"
+> & { variants: Omit<Variant, "surcharge">[] };
+// 假資料只有這件外套是特殊商品，讓沒接後端時也看得到補款條件的畫面
+const SEED_SURCHARGE: Record<number, CardSurcharge> = {
+  5: { threshold_per_unit_g: 1800, currency: "KRW", rate: "6880.00", note: "外套實際重量超過 1.8 kg 補收運費" },
+};
 const withListing = (p: MockProductSeed): Product => ({
   ...p,
+  variants: p.variants.map((v) => ({ ...v, surcharge: SEED_SURCHARGE[v.id] ?? null })),
   image_url: null,
   has_uploaded_image: false,
   image_src: null,
@@ -169,6 +177,7 @@ const lineOf = (variantId: number, qty: number): CardLine => {
         unit_price_krw: v.price_krw,
         weight_g: v.weight_g ?? 0,
         weight_type: v.weight_type,
+        surcharge: v.surcharge,
       };
     }
   }
@@ -446,6 +455,8 @@ function toCustomer(o: MockOrder): CustomerOrder {
       o.payment_status === "unpaid" &&
       !pending,
     can_reconfirm: o.status === "rejected",
+    items: [],
+    charges: [],
     created_at: o.created_at,
     updated_at: o.status_changed_at,
   });
@@ -488,6 +499,9 @@ function toSeller(o: MockOrder): SellerOrder {
     allowed_logistics: allowedLogistics(o),
     can_complete: canComplete(o),
     can_record_balance: canRecordBalance(o),
+    items: [],
+    charges: [],
+    surcharge_blockers: [],
     history: o.history,
     status_changed_at: o.status_changed_at,
     created_at: o.created_at,
@@ -532,6 +546,22 @@ const toCustomerRequest = (r: SellerProductRequest): ProductRequest => {
   return copy as ProductRequest;
 };
 
+// 補款條件只照輸入存起來給畫面顯示；門檻不能低於重量、費率上限等檢查只在真的後端（pricing_service）。
+// 幣別與費率沒填時，用假資料的分類運費示意值。
+const MOCK_FREIGHT_KRW: Record<ShippingClass, string> = { apparel: "6880.00", beauty: "7180.00", food: "7180.00" };
+function mockSurcharge(
+  input: SurchargeTermsInput | null | undefined,
+  shippingClass: ShippingClass,
+): CardSurcharge | null {
+  if (!input) return null;
+  return {
+    threshold_per_unit_g: input.threshold_per_unit_g,
+    currency: input.currency ?? "KRW",
+    rate: input.currency && input.rate ? Number(input.rate).toFixed(2) : MOCK_FREIGHT_KRW[shippingClass],
+    note: input.note ?? "",
+  };
+}
+
 function createProductFrom(body: ProductCreate): Product {
   const product: Product = {
     id: newId(),
@@ -559,6 +589,7 @@ function createProductFrom(body: ProductCreate): Product {
         weight_g: est ? est.weight_g : (v.weight_g ?? null),
         weight_type: est ? "estimated" : (v.weight_type ?? "official"),
         weight_source: est ? `備用重量表：${est.item_type}` : (v.weight_source ?? ""),
+        surcharge: mockSurcharge(v.surcharge, body.shipping_class),
       };
     }),
   };
@@ -817,6 +848,7 @@ export const mockClient: System2Client = {
       price_twd: o.price_changed ? o.price_twd + 120 : price,
       confirmed_price_twd: o.price_twd,
       price_changed: o.price_changed,
+      terms_changed: [],
       divisor_is_today: divisorConfirmedToday,
       can_accept: canAccept,
       cost_twd: o.cost_twd,
@@ -973,7 +1005,9 @@ export const mockClient: System2Client = {
       const v = p.variants.find((x) => x.id === variantId);
       if (!v) continue;
       const priceChanged = body.price_krw !== undefined && body.price_krw !== v.price_krw;
-      Object.assign(v, body);
+      const { surcharge, ...rest } = body;
+      Object.assign(v, rest);
+      if (surcharge !== undefined) v.surcharge = mockSurcharge(surcharge, p.shipping_class);
       if (priceChanged && body.price_verified === undefined) v.price_verified = false;
       if (body.weight_estimate_id) {
         const est = ESTIMATES.find((e) => e.id === body.weight_estimate_id)!;
@@ -1046,6 +1080,14 @@ export const mockClient: System2Client = {
   divisorHistory: notMocked,
   dashboardTodo: notMocked,
   dashboardRevenue: notMocked,
+  // 物流頁、付款頁的新功能（批次物流、實際重量、補款、付款紀錄）只接真的後端
+  batchUpdateLogistics: notMocked,
+  surchargePreview: notMocked,
+  recordActualWeight: notMocked,
+  orderCharges: notMocked,
+  confirmCharge: notMocked,
+  waiveCharge: notMocked,
+  paymentRecords: notMocked,
   parseProductUrl: notMocked,
   parseProductText: notMocked,
 };

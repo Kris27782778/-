@@ -13,8 +13,10 @@ from fastapi import APIRouter, Query, Response
 from app.api.system2 import presenters
 from app.api.system2.deps import CurrentUser, DbSession, SellerUser
 from app.schemas.system2.domain import (
+    ActualWeightUpdate,
     BalancePayment,
     CustomerOrderOut,
+    LogisticsBatchUpdate,
     LogisticsUpdate,
     OrderCancel,
     OrderComplete,
@@ -22,9 +24,10 @@ from app.schemas.system2.domain import (
     OrderStatusUpdate,
     ReviewPreviewOut,
     SellerOrderOut,
+    SurchargePreviewOut,
 )
 from app.schemas.system2.enums import LogisticsStatus, OrderStatus, PaymentStatus, Role
-from app.services.system2 import cart_service, order_service, payment_service
+from app.services.system2 import cart_service, charge_service, order_service, payment_service
 from app.services.system2.errors import ValidationFailed
 from app.services.system2.pricing_service import LineInput
 
@@ -104,6 +107,7 @@ def review_preview(
         price_twd=calc.price_twd,
         confirmed_price_twd=preview.confirmed_price_twd,
         price_changed=preview.price_changed,
+        terms_changed=preview.terms_changed,
         divisor_is_today=preview.divisor_is_today,
         can_accept=preview.can_accept,
         cost_twd=calc.cost_twd,
@@ -130,6 +134,17 @@ def review(order_id: int, body: OrderReview, user: SellerUser, db: DbSession) ->
             db, user, order_id, body.reason or "", items=items, margin_override=body.margin_override
         )
     return presenters.seller_order(db, user, order)
+
+
+@router.post("/logistics:batch", response_model=list[SellerOrderOut])
+def batch_update_logistics(
+    body: LogisticsBatchUpdate, user: SellerUser, db: DbSession
+) -> list[SellerOrderOut]:
+    """批次更新物流（例如同一批寄往台灣）。任何一筆不能改就整批不改，409 的訊息列出每筆原因。"""
+    orders = order_service.batch_update_logistics(
+        db, user, body.order_ids, body.to_status, body.note
+    )
+    return [presenters.seller_order(db, user, order) for order in orders]
 
 
 @router.patch("/{order_id}/logistics", response_model=SellerOrderOut)
@@ -183,5 +198,35 @@ def record_balance(
 ) -> SellerOrderOut:
     """登記尾款入帳（到店或取貨後）。金額由系統帶入；訂金一律經由匯款證明核對，不在這裡登記。"""
     payment_service.record_balance(db, user, order_id, body.note if body else "")
+    order = order_service.load_order(db, order_id)
+    return presenters.seller_order(db, user, order)
+
+
+@router.get("/{order_id}/items/{item_id}/surcharge-preview", response_model=SurchargePreviewOut)
+def surcharge_preview(
+    order_id: int,
+    item_id: int,
+    user: SellerUser,
+    db: DbSession,
+    actual_weight_g: Annotated[int, Query(gt=0, le=100_000)],
+) -> SurchargePreviewOut:
+    """記錄重量對話框的即時試算：這個重量會產生多少補款。不寫入，金額由 pricing_service 計算。"""
+    order, item, result = charge_service.preview_surcharge(
+        db, user, order_id, item_id, actual_weight_g
+    )
+    return presenters.surcharge_preview(order, item, actual_weight_g, result)
+
+
+@router.put("/{order_id}/items/{item_id}/actual-weight", response_model=SellerOrderOut)
+def record_actual_weight(
+    order_id: int, item_id: int, body: ActualWeightUpdate, user: SellerUser, db: DbSession
+) -> SellerOrderOut:
+    """記錄或修改品項的實際重量（韓國倉收貨後）。有補款條件且超過門檻時，訂單多一筆建議補款。
+
+    補款金額由程式依顧客同意的條件計算，管理者只能在付款頁確認或不收（docs/10 第 3 節）。
+    """
+    charge_service.record_actual_weight(
+        db, user, order_id, item_id, body.actual_weight_g, update_variant=body.update_variant
+    )
     order = order_service.load_order(db, order_id)
     return presenters.seller_order(db, user, order)

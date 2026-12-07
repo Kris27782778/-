@@ -10,6 +10,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.system2.cards import CardSurcharge
+from app.schemas.system2.domain import SurchargeTermsIn
 from app.schemas.system2.enums import (
     AdminQuoteStatus,
     FreightCurrency,
@@ -65,6 +67,8 @@ class AdminQuoteItemIn(_Request):
     high_risk: bool | None = None
     price_krw: int | None = Field(default=None, gt=0, le=10_000_000)
     weight: WeightIn | None = None
+    # 不傳＝已建檔規格帶入規格上的超重補款條件；null＝這張報價不設條件；有值＝這張報價自己的條件
+    surcharge: SurchargeTermsIn | None = None
 
 
 class AdminQuoteCreate(_Request):
@@ -102,6 +106,7 @@ class AdminQuoteItemUpdate(_Request):
     weight: WeightIn | None = None
     high_risk: bool | None = None
     spec: str | None = Field(default=None, min_length=1, max_length=120)
+    surcharge: SurchargeTermsIn | None = None  # 有傳才改：條件＝設定或修改，null＝拿掉
 
 
 class FinalPriceIn(_Request):
@@ -179,6 +184,7 @@ class AdminQuoteItemOut(_Response):
     line_price_twd: int
     gross_profit_twd: Decimal
     actual_margin: Decimal | None
+    surcharge: CardSurcharge | None  # 這張報價的超重補款條件
     price_changes: list[PriceChangeOut]
 
 

@@ -21,8 +21,8 @@
 - 只有已取貨＋已付清，管理者才能標記完成。
 """
 
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -47,6 +47,7 @@ from app.schemas.system2.cards import (
     StatusHistoryEntry,
 )
 from app.schemas.system2.enums import (
+    ChargeStatus,
     HistoryKind,
     LogisticsStatus,
     OrderStatus,
@@ -64,6 +65,7 @@ from app.services.system2.errors import (
     InvalidTransition,
     NotFound,
     PriceChanged,
+    TermsChanged,
     ValidationFailed,
 )
 from app.services.system2.permission_service import Action, Actor, require
@@ -128,14 +130,55 @@ COD_FROM = L.SHIPPED_711
 BALANCE_RECORDABLE = frozenset({L.AT_STORE, L.PICKED_UP})
 
 
+CHARGE_LABELS: dict[ChargeStatus, str] = {
+    ChargeStatus.PROPOSED: "待確認補款",
+    ChargeStatus.CONFIRMED: "已確認補款",
+    ChargeStatus.WAIVED: "不收補款",
+    ChargeStatus.CANCELLED: "補款建議作廢",
+}
+
+
 def label_of(kind: HistoryKind, value: str) -> str:
     """狀態紀錄的顯示名稱。2026-12-06 前的舊值查不到就照原值顯示。"""
+    if kind == HistoryKind.WEIGHT:
+        return f"實際重量 {int(value):,} g" if value.isdigit() else value
     table: dict[Any, str] = {
         HistoryKind.ORDER: STATUS_LABELS,
         HistoryKind.PAYMENT: PAYMENT_LABELS,
         HistoryKind.LOGISTICS: LOGISTICS_LABELS,
+        HistoryKind.CHARGE: CHARGE_LABELS,
     }[kind]
     return table.get(value, value)
+
+
+# ─────────────────────────── 超重補款（docs/10 第 3 節，純函式） ───────────────────────────
+
+
+def item_terms(order: Order, item: OrderItem) -> QuoteItem | None:
+    """這個品項在鎖價報價裡的超重補款條件（顧客同意的）；沒有條件回傳 None。"""
+    line = next((q for q in order.quote.items if q.variant_id == item.variant_id), None)
+    return line if line is not None and line.has_surcharge_terms else None
+
+
+def confirmed_surcharge(order: Order) -> int:
+    """已確認的超重補款合計，取貨時和尾款一起收。"""
+    return sum(c.amount_twd for c in order.charges if c.status == ChargeStatus.CONFIRMED)
+
+
+def surcharge_blockers(order: Order) -> list[str]:
+    """寄 7-ELEVEN 前補款要先決定：有條件的品項要有實際重量，且沒有待確認的補款。"""
+    blockers: list[str] = []
+    for item in order.items:
+        if item_terms(order, item) is None:
+            continue
+        name = f"{item.variant.product.name}（{item.variant.spec}）"
+        if item.actual_weight_g is None:
+            blockers.append(f"{name} 有超重補款條件，還沒記錄實際重量")
+        elif any(
+            c.order_item_id == item.id and c.status == ChargeStatus.PROPOSED for c in order.charges
+        ):
+            blockers.append(f"{name} 的超重補款還沒確認或決定不收")
+    return blockers
 
 
 # ─────────────────────────── 狀態檢查（純函式，verify-mcp 也用） ───────────────────────────
@@ -192,6 +235,11 @@ def check_logistics(order: Order, to_status: LogisticsStatus) -> tuple[bool, str
         )
     if order.status == S.CONFIRMED and order.payment_status != P.DEPOSIT_PAID:
         return False, f"{_not_paid_reason(order)}，不能開始採購"
+    if LOGISTICS_FLOW.index(to_status) >= LOGISTICS_FLOW.index(COD_FROM):
+        # 寄出後賣貨便的代收金額就定了，補款要在這之前決定（docs/10 第 3.3 節）
+        blockers = surcharge_blockers(order)
+        if blockers:
+            return False, "；".join(blockers)
     return True, ""
 
 
@@ -262,6 +310,7 @@ def _order_query():  # type: ignore[no-untyped-def]
         selectinload(Order.history),
         selectinload(Order.proofs),
         selectinload(Order.payments),
+        selectinload(Order.charges),
         selectinload(Order.quote).selectinload(Quote.items).selectinload(QuoteItem.variant),
     )
 
@@ -328,6 +377,7 @@ def order_payment(db: Session, order: Order, settings: PricingSettings | None = 
         deposit_rate=settings.deposit_rate,
         tw_shipping_twd=order.tw_shipping_twd,
         deposit_received=received,
+        surcharge_twd=confirmed_surcharge(order),
     )
 
 
@@ -355,6 +405,7 @@ def _card_lines_from_calc(calc: QuoteCalculation) -> list[CardLine]:
             unit_price_krw=line.unit_price_krw,
             weight_g=line.unit_weight_g,
             weight_type=line.weight_type,
+            surcharge=line.surcharge,
         )
         for line in calc.lines
     ]
@@ -501,6 +552,8 @@ class ReviewPreview:
     calc: QuoteCalculation
     confirmed_price_twd: int  # 顧客確認時的售價
     divisor_is_today: bool
+    # 超重補款條件和顧客確認時不同的品項（商品管理改過條件）；不同也只能退回
+    terms_changed: list[str] = field(default_factory=list)
 
     @property
     def price_changed(self) -> bool:
@@ -508,7 +561,7 @@ class ReviewPreview:
 
     @property
     def can_accept(self) -> bool:
-        return self.divisor_is_today and not self.price_changed
+        return self.divisor_is_today and not self.price_changed and not self.terms_changed
 
 
 def _margin_for(order: Order, margin_override: Decimal | float | str | None) -> Decimal | None:
@@ -534,6 +587,7 @@ def preview_review(
         calc=calc,
         confirmed_price_twd=order.price_twd,
         divisor_is_today=fx_service.is_confirmed_today(divisor),
+        terms_changed=pricing_service.surcharge_terms_changed(order.quote.items, calc.lines),
     )
 
 
@@ -559,6 +613,14 @@ def accept_order(
             "請退回讓顧客看過新價格後重新確認",
             new_price_twd=calc.price_twd,
             confirmed_price_twd=order.price_twd,
+        )
+    changed = pricing_service.surcharge_terms_changed(order.quote.items, calc.lines)
+    if changed:
+        # 條件是顧客按確認下單時同意的，管理者不能直接換掉（docs/10 第 3.1 節）
+        raise TermsChanged(
+            f"{'、'.join(changed)} 的超重補款條件和顧客確認時不同，"
+            "請退回讓顧客看過新條件後重新確認",
+            items=changed,
         )
     quote = pricing_service.save_quote(db, order.user_id, calc, locked_by=actor.id)
     _apply_quote(db, order, quote, calc)
@@ -626,6 +688,58 @@ def update_logistics(
     allowed, reason = check_logistics(order, to_status)
     if not allowed:
         raise InvalidTransition(reason, order_id=order_id, to_status=str(to_status))
+    _apply_logistics(db, actor, order, to_status, note)
+    db.commit()
+    return order
+
+
+BATCH_MAX = 100
+
+
+def batch_update_logistics(
+    db: Session,
+    actor: Actor,
+    order_ids: Sequence[int],
+    to_status: LogisticsStatus,
+    note: str = "",
+) -> list[Order]:
+    """批次更新物流（POST /api/orders/logistics:batch），例如同一批寄往台灣。
+
+    先逐筆檢查，任何一筆不能改就整批不改，錯誤訊息列出每一筆的原因（docs/10 第 4.2 節）；
+    全部可以才一起改、一次 commit。每筆的規則和單筆更新相同。
+    """
+    require(actor, Action.UPDATE_ORDER_STATUS)
+    ids = list(dict.fromkeys(order_ids))
+    if not ids:
+        raise ValidationFailed("請至少選一筆訂單")
+    if len(ids) > BATCH_MAX:
+        raise ValidationFailed(f"一次最多更新 {BATCH_MAX} 筆")
+    orders = {o.id: o for o in db.scalars(_order_query().where(Order.id.in_(ids)))}
+    problems: list[str] = []
+    for order_id in ids:
+        order = orders.get(order_id)
+        if order is None:
+            problems.append(f"#{order_id}：找不到這筆訂單")
+            continue
+        allowed, reason = check_logistics(order, to_status)
+        if not allowed:
+            problems.append(f"#{order_id}：{reason}")
+    if problems:
+        raise InvalidTransition(
+            f"有 {len(problems)} 筆不能更新，整批都沒有改。" + "；".join(problems),
+            order_ids=ids,
+            to_status=str(to_status),
+        )
+    for order_id in ids:
+        _apply_logistics(db, actor, orders[order_id], to_status, note)
+    db.commit()
+    return [orders[order_id] for order_id in ids]
+
+
+def _apply_logistics(
+    db: Session, actor: Actor, order: Order, to_status: LogisticsStatus, note: str
+) -> None:
+    """已經檢查過可以改：記錄每一步、改付款狀態、通知顧客。不 commit。"""
     note = note.strip()
     if order.status == S.CONFIRMED:
         _change_status(db, order, S.PROCESSING, actor)
@@ -639,12 +753,17 @@ def update_logistics(
         set_payment_status(order, P.BALANCE_PENDING, actor)
     params: dict[str, Any] = {}
     if to_status in (L.SHIPPED_711, L.AT_STORE):
-        params["cod_twd"] = order_payment(db, order).cod_twd
+        payment = order_payment(db, order)
+        params["cod_twd"] = payment.cod_twd
+        params["cod_parts"] = cod_parts(payment.surcharge_twd)
     notification_service.notify(
         db, order.user_id, f"logistics_{to_status}", order_id=order.id, **params
     )
-    db.commit()
-    return order
+
+
+def cod_parts(surcharge_twd: int) -> str:
+    """通知裡說明取貨付款金額包含哪些項目。"""
+    return "尾款＋台灣運費＋超重補款" if surcharge_twd else "尾款＋台灣運費"
 
 
 def complete_order(db: Session, actor: Actor, order_id: int, note: str = "") -> Order:

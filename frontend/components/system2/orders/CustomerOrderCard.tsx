@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Hourglass, MessageSquareWarning, RotateCcw, X } from "pulsoicon-react";
+import { ChevronDown, Hourglass, MessageSquareWarning, RotateCcw, Scale, X } from "pulsoicon-react";
 import { useState } from "react";
 
 import CardItems from "@/components/system2/cards/CardItems";
@@ -13,6 +13,8 @@ import { formatDateTime, formatTwd } from "@/lib/format";
 import { logisticsTone, paymentTone, statusTone } from "@/lib/labels";
 import { client } from "@/lib/system2-client";
 import type { CustomerOrder, PaymentInfo } from "@/lib/system2-domain";
+
+const grams = new Intl.NumberFormat("zh-TW");
 
 // 顧客的一筆訂單。按鈕只依後端給的 can_* 欄位顯示，前端不判斷流程。
 export default function CustomerOrderCard({
@@ -55,6 +57,25 @@ export default function CustomerOrderCard({
       <div className="grid gap-5 px-4 py-4 md:grid-cols-[1fr_16rem]">
         <div className="flex flex-col gap-4">
           <CardItems items={card.items} />
+
+          {order.charges.map((charge) => (
+            <p
+              key={charge.id}
+              className={`flex items-start gap-2 rounded-md px-3 py-2.5 text-sm ${
+                charge.status === "confirmed" ? "bg-warning-soft text-warning" : "bg-muted text-muted-foreground"
+              }`}
+            >
+              <Scale size={18} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0" />
+              <span>
+                <span className="font-bold">{charge.item_name}</span> 韓國倉實際重量{" "}
+                {grams.format(charge.actual_weight_g)} g，約定門檻 {grams.format(charge.threshold_g)} g（超出{" "}
+                {grams.format(charge.excess_g)} g）。
+                {charge.status === "confirmed"
+                  ? `依下單時同意的條件補收運費 ${formatTwd(charge.amount_twd)}，取貨時和尾款一起付。`
+                  : "這次不收超重補款。"}
+              </span>
+            </p>
+          ))}
 
           {order.reject_reason && (
             <div className="flex flex-col gap-3 rounded-md border border-danger/25 bg-danger-soft px-3 py-3 text-sm">

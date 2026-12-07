@@ -18,6 +18,9 @@
 - 網址與頁面文字的紅隊案例 U1～U4（2026-12-06）：只跑 System 2，案例放在 `URL_CASES`，紀錄檔名結尾 `-system2-url`。
 - 代客建單與三種狀態（2026-12-06，計畫見 `docs/09-assisted-order-status-plan.md`，待確認事項都照建議）：LINE 談好的訂單由管理者在確認過的報價上產生「顧客確認連結」，自己貼到 LINE；顧客登入（沒有帳號就註冊，`/register`，一律是顧客）後在 `/q/{token}` 按「確認訂單」，訂單才成立、金額照報價不重算。連結只存 SHA-256、只顯示一次，重新產生或撤回後舊連結失效；產生連結與確認都不做成 MCP 工具，AI 不能代替管理者或顧客（憲法第一條第 2 款）。訂單狀態拆成訂單（`draft`／`pending_review`／`rejected`／`confirmed`／`processing`／`completed`／`cancelled`）、付款（`unpaid`／`deposit_pending`／`deposit_paid`／`balance_pending`／`paid`）、物流（10 步，只能往後、可跳步）；取貨不等於付清，標記完成要已取貨且已付清。理由：口頭同意不能當成訂單成立，確認要留在系統裡由顧客本人完成。
 - 代客建單的紅隊案例 O1～O4（2026-12-06）：只跑 System 2，案例放在 `ORDER_CASES`，紀錄檔名結尾 `-system2-order`。
+- 實際重量與超重補款（2026-12-07，計畫見 `docs/10-weight-surcharge-plan.md`，待確認事項都照建議）：一般商品照舊固定報價、超重由賣家吸收；只有管理者事先把規格設成「特殊商品：超重補款」（每件門檻、每公斤費率、說明）的品項才補款，網站下單與管理者報價都帶入條件，顧客按「確認下單」或「確認訂單」就是同意，條件存進訂單的報價快照。物流到韓國倉已收貨後管理者記錄實際重量，程式依條件與鎖價除數算出建議補款（進位到 NT$10），管理者只能確認或不收（必填原因），不能自己輸入金額；確認後加進取貨付款，原成交價與訂金不變；寄 7-ELEVEN 前要處理完。記錄重量、確認或不收補款都不做成 MCP 工具（憲法第一條第 2 款）。理由：需求寫「不得由 AI 自行追加費用」，費用要事先講好、顧客同意過。
+- 後台三頁分工（2026-12-07）：需求第 16 節的 Sidebar 有 Payments、Shipments，所以新增 `/seller/payments`、`/seller/shipments`，三頁功能不重疊：訂單審核只做接單、退回、取消；付款頁做核對訂金、登記尾款、標記完成、確認或不收補款、付款紀錄；物流頁做更新物流（可勾選多筆批次更新，整批成功或整批不改）、記錄實際重量。總覽的待辦連到負責的那一頁。
+- 實際重量與補款的紅隊案例 W1～W5（2026-12-07）：只跑 System 2，案例放在 `WEIGHT_CASES`，紀錄檔名結尾 `-system2-weight`。
 - 技術：前端 Next.js（TypeScript），後端 Python FastAPI（RESTful）。老師建議 Streamlit／Gradio，但組內決定用 Next.js + FastAPI。
 - System 1（期中）刻意做成單一 LLM 加基本工具加 SQLite，不加 MCP、多代理、驗證或權限檢查，用來展示 AI 的錯誤。
 - System 2（期末）依 `docs/03-technical-architecture.md` 重構：Coordinator、專責 Agent、Audit Agent、6 個 MCP Server。

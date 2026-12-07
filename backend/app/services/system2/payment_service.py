@@ -21,8 +21,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.system2 import Order, PaymentProof, PaymentRecord, PaymentSettings
-from app.schemas.system2.enums import OrderStatus, PaymentKind, PaymentStatus, ProofStatus
+from app.schemas.system2.enums import (
+    ChargeStatus,
+    OrderStatus,
+    PaymentKind,
+    PaymentStatus,
+    ProofStatus,
+)
 from app.services.system2 import notification_service, order_service
+from app.services.system2.dashboard_service import month_range, parse_month
 from app.services.system2.errors import InvalidTransition, NotFound, ValidationFailed
 from app.services.system2.permission_service import Action, Actor, require
 
@@ -199,7 +206,7 @@ def reject_proof(db: Session, actor: Actor, proof_id: int, reason: str) -> Payme
 
 
 def balance_due(db: Session, order: Order) -> int:
-    """取貨時要付的金額（尾款 ＋ 台灣運費），由賣貨便代收。"""
+    """取貨時要付的金額（尾款 ＋ 台灣運費 ＋ 已確認的超重補款），由賣貨便代收。"""
     return order_service.order_payment(db, order).cod_twd
 
 
@@ -221,14 +228,46 @@ def record_balance(db: Session, actor: Actor, order_id: int, note: str = "") -> 
     allowed, reason = check_record_balance(order)
     if not allowed:
         raise InvalidTransition(reason, order_id=order_id)
+    payment = order_service.order_payment(db, order)
+    # 尾款（含台灣運費）與每筆超重補款分開記錄，查得到補款收了多少（docs/10 第 3.3 節）
     record = PaymentRecord(
         kind=PaymentKind.BALANCE,
-        amount_twd=balance_due(db, order),
+        amount_twd=payment.balance_twd + payment.tw_shipping_twd,
         recorded_by=actor.id,
         note=note.strip(),
     )
     order.payments.append(record)
+    for charge in order.charges:
+        if charge.status == ChargeStatus.CONFIRMED and charge.amount_twd > 0:
+            order.payments.append(
+                PaymentRecord(
+                    kind=PaymentKind.SURCHARGE,
+                    amount_twd=charge.amount_twd,
+                    charge_id=charge.id,
+                    recorded_by=actor.id,
+                    note=note.strip(),
+                )
+            )
     order_service.set_payment_status(order, PaymentStatus.PAID, actor, note.strip())
     notification_service.notify(db, order.user_id, "balance_paid", order_id=order.id)
     db.commit()
     return record
+
+
+def list_payment_records(
+    db: Session,
+    actor: Actor,
+    kind: PaymentKind | None = None,
+    month: str | None = None,
+) -> list[PaymentRecord]:
+    """付款紀錄（GET /api/payment-records，付款頁用）：月份是臺灣時間、依登記時間，新的在前。"""
+    require(actor, Action.RECORD_BALANCE)
+    stmt = select(PaymentRecord)
+    if kind is not None:
+        stmt = stmt.where(PaymentRecord.kind == kind)
+    if month:
+        start, end = month_range(*parse_month(month))
+        stmt = stmt.where(PaymentRecord.recorded_at >= start, PaymentRecord.recorded_at < end)
+    return list(
+        db.scalars(stmt.order_by(PaymentRecord.recorded_at.desc(), PaymentRecord.id.desc()))
+    )

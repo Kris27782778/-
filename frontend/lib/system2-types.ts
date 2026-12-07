@@ -41,7 +41,17 @@ export const LOGISTICS_FLOW = [
 ] as const;
 export type LogisticsStatus = (typeof LOGISTICS_FLOW)[number];
 
-export type HistoryKind = "order" | "payment" | "logistics";
+// weight：記錄實際重量；charge：超重補款（docs/10）
+export type HistoryKind = "order" | "payment" | "logistics" | "weight" | "charge";
+
+// 特殊商品的超重補款條件：實際重量超過門檻時，超出部分依費率補收運費。
+// 顧客按「確認下單」（或確認連結的「確認訂單」）就是同意，所以卡片一定要顯示。
+export type CardSurcharge = {
+  threshold_per_unit_g: number; // 每件的重量門檻
+  currency: "KRW" | "TWD";
+  rate: string; // 超出部分每公斤
+  note: string;
+};
 
 export type CardLine = {
   variant_id: number;
@@ -52,6 +62,7 @@ export type CardLine = {
   unit_price_krw: number;
   weight_g: number;
   weight_type: WeightType;
+  surcharge?: CardSurcharge | null; // 2026-12-07 前的卡片沒有這個欄位
 };
 
 export type PaymentBreakdown = {
@@ -59,7 +70,8 @@ export type PaymentBreakdown = {
   deposit_twd: number;
   balance_twd: number;
   tw_shipping_twd: number;
-  cod_twd: number;
+  cod_twd: number; // 取貨付款＝尾款＋台灣運費＋已確認的超重補款
+  surcharge_twd?: number; // 已確認的超重補款；報價階段是 0
 };
 
 // ── 給顧客的卡片（不含採購除數、成本、毛利）──
@@ -162,6 +174,7 @@ export type AdminQuoteCardLine = {
   price_overridden: boolean;
   line_price_twd: number;
   actual_margin: string | null;
+  surcharge?: CardSurcharge | null; // 這張報價的超重補款條件
 };
 
 // 管理者報價（AI 報價助手）。完整可編輯明細用 GET /api/admin-quotes/{quote_id} 取得

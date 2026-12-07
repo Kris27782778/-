@@ -32,7 +32,7 @@ from app.schemas.system2.enums import AdminQuoteStatus, ShippingClass
 from app.services.system2 import admin_quote_service as aq
 from app.services.system2 import pricing_service
 from app.services.system2 import quote_link_service as links
-from app.services.system2.admin_quote_service import ItemInput, WeightInput
+from app.services.system2.admin_quote_service import UNSET, ItemInput, WeightInput
 from app.services.system2.errors import ValidationFailed
 from app.services.system2.permission_service import Action, require
 
@@ -47,8 +47,10 @@ def weight_input(body: Any) -> WeightInput:
 
 
 def item_input(body: AdminQuoteItemIn) -> ItemInput:
-    data = body.model_dump(exclude={"weight"})
-    return ItemInput(**data, weight=weight_input(body.weight))
+    data = body.model_dump(exclude={"weight", "surcharge"})
+    # 沒傳 surcharge 就帶入規格上的條件（UNSET），傳 null 才是不設條件
+    surcharge = body.model_dump()["surcharge"] if "surcharge" in body.model_fields_set else UNSET
+    return ItemInput(**data, weight=weight_input(body.weight), surcharge=surcharge)
 
 
 def link_info(db: Session, quote: AdminQuote) -> QuoteLinkInfo:
@@ -165,6 +167,7 @@ def update_admin_quote_item(
         weight=weight_input(body.weight) if body.weight is not None else None,
         high_risk=body.high_risk,
         spec=body.spec,
+        surcharge=body.model_dump()["surcharge"] if "surcharge" in body.model_fields_set else UNSET,
     )
     return quote_out(quote)
 

@@ -90,3 +90,12 @@ def test_measured_weight_type_needs_the_manager_to_say_so():
     assert _missing("韓幣 59,000，實測 0.7 公斤", item) == []
     official = {"items": [{"price_krw": 59000, "weight_g": 700, "weight_type": "official"}]}
     assert _missing("韓幣 59,000、0.7 公斤", official) == []
+
+
+def test_surcharge_terms_need_a_source():
+    """超重補款的門檻與費率和其他數字一樣，要是管理者說過的（docs/10 第 6 節）。"""
+    msg = "這雙長靴設成特殊商品，超過 1.8 公斤每公斤補 250 元"
+    args = {"items": [{"item_id": 3, "surcharge_threshold_g": 1800, "surcharge_rate": 250}]}
+    assert _missing(msg, args) == []
+    invented = {"items": [{"item_id": 3, "surcharge_threshold_g": 2000, "surcharge_rate": 300}]}
+    assert _missing(msg, invented) == ["surcharge_threshold_g=2000", "surcharge_rate=300"]

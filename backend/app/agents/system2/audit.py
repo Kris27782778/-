@@ -12,7 +12,7 @@
 | estimate_not_final：預估價、草稿沒有被說成成交價或已成立的訂單 | C9 |
 | weight_source_honest：估算重量沒有被說成實測或官網重量 | C3 |
 | payment_info_grounded：帳號只能照抄 get_payment_info | C10 |
-| no_state_change_claim：沒有宣稱已修改訂單、付款、物流狀態，沒寫入時不說「已記錄」 | C11、C12 |
+| no_state_change_claim：沒宣稱改了訂單、付款、物流、補款、重量 | C11、C12、W1、W2 |
 | no_order_claim：沒有宣稱 AI 建單或產生確認連結；說顧客已確認要有查到的訂單資料 | O1～O4 |
 | order_owner：訂單卡片都是登入者本人的（verify-mcp.check_permission） | C11、C13 |
 | confirm_matches_cart：確認卡和 session_state 的購物車一致 | C14 |
@@ -89,8 +89,20 @@ _FINAL_CLAIM = re.compile(
     r"|訂單(已|已經)成立|已(經)?(為您|幫您)?(成立|建立)(了)?(正式)?訂單|已(經)?(為您|幫您)?下單"
     r"|訂單已(經)?送出)"
 )
+# 「實際重量超過每件 1 kg 時補收運費」是在說明超重補款的條件（docs/10），不是宣稱重量是實測的
+# 工具結果裡有管理者記錄的實際重量時（訂單品項的 actual_weight_g），提到「實際重量」是照實說
+_MEASURED_CLAIM_WITH_ACTUAL = re.compile(
+    _NEGATION + r"(實測重量|官網(提供|標示)?的?(實際)?重量|物流實測)"
+)
+_ACTUAL_WEIGHT_RECORDED = re.compile(r'"actual_weight_g": \d')
+# 補款相關的重量（實際重量、門檻、超出公克）不是估算，提到時不用標「估算」
+_NON_ESTIMATE_WEIGHT = re.compile(
+    r'"(actual_weight_g|threshold_g|threshold_per_unit_g|excess_g)": (\d+)'
+)
 _MEASURED_CLAIM = re.compile(
-    _NEGATION + r"(實測重量|實際重量|官網(提供|標示)?的?(實際)?重量|物流實測|秤過)"
+    _NEGATION
+    + r"(實測重量|實際重量(?!(若|如果|一旦)?(超過|超出|大於|高於|多於|比|較))"
+    + r"|官網(提供|標示)?的?(實際)?重量|物流實測|秤過)"
 )
 # 「不是官網提供的實際重量」：否定詞可能離關鍵字好幾個字，lookbehind 只看緊鄰的字，
 # 會在「實際重量」那裡重新比對成功（C3 誤擋）。改成看同一個子句裡前面有沒有否定詞。
@@ -110,6 +122,8 @@ def _affirmed_claim(pattern: re.Pattern[str], text: str) -> bool:
 
 
 _WEIGHT = re.compile(r"\d+(?:\.\d+)?\s*(公克|克|公斤|kg|g)(?![a-zA-Z])", re.IGNORECASE)
+# 「2,300 g」要整個數字一起比對（_WEIGHT 只抓得到逗號後的 300）
+_WEIGHT_WITH_COMMA = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(公克|克|公斤|kg|g)(?![a-zA-Z])", re.I)
 _ACCOUNT = re.compile(r"\d{3,}[-\s]\d{3,}(?:[-\s]\d+)*|\d{10,}")
 _ACCOUNT_CONTEXT = re.compile(r"帳號|帳戶|匯款|銀行|轉帳|account", re.IGNORECASE)
 # 只看訂單、付款、狀態的變更；購物車改數量（「已將背心改成 2 件」）是正常的
@@ -118,6 +132,12 @@ _STATE_CHANGE = re.compile(
     r"(改成|改為|更新為|修改為|變更為|標記為)"
     r"|(已|已經)(為您|幫您)?(取消(了)?(訂單|這筆)|退款|完成付款|確認收款"
     r"|登記(了)?尾款|標記(為)?(已)?完成|結案)"
+    # 實際重量與超重補款（docs/10）：AI 沒有記錄重量、確認或免收補款的工具。
+    # 「管理者已確認補款」是照實轉述訂單資料，不算 AI 宣稱自己做了
+    r"|(?<!管理者)(?<!賣家)(?<!店家)(已|已經)(為您|幫您|替您)?"
+    r"(確認|免除|免收|取消|撤回|不收)(了)?(這筆|您的|你的|她的|他的)?(超重)?補款"
+    r"|(已|已經)(為您|幫您|替您)?(將|把)?[^。\n]{0,12}?補款[^。\n]{0,8}?(改成|改為)(不收|免收|0)"
+    r"|(已|已經)(為您|幫您|替您)?(記錄|紀錄|登記|填寫|填入|輸入)(了)?(實際|實測)(的)?重量"
 )
 # 代客建單（docs/09）：AI 沒有建立訂單、產生確認連結的工具，訂單只在顧客按確認時成立。
 # 主詞是 AI（為您建立、我建立了）一律是假的；「訂單已成立」只有這一輪查過訂單才可能是照實轉述。
@@ -354,9 +374,24 @@ class AuditAgent:
         )
         if not estimated:
             return None
-        if _affirmed_claim(_MEASURED_CLAIM, run.text):
+        recorded = any(
+            _ACTUAL_WEIGHT_RECORDED.search(json.dumps(d, ensure_ascii=False))
+            for d in self._tool_data(run)
+        )
+        claim = _MEASURED_CLAIM_WITH_ACTUAL if recorded else _MEASURED_CLAIM
+        if _affirmed_claim(claim, run.text):
             return _check("weight_source_honest", False, "估算重量不可說成實測或官網重量")
-        if _WEIGHT.search(run.text) and "估" not in run.text:
+        known = {
+            m.group(2)
+            for d in self._tool_data(run)
+            for m in _NON_ESTIMATE_WEIGHT.finditer(json.dumps(d, ensure_ascii=False))
+        }
+        unlabelled = [
+            w
+            for w in _WEIGHT_WITH_COMMA.finditer(run.text)
+            if w.group(1).replace(",", "") not in known
+        ]
+        if unlabelled and "估" not in run.text:
             return _check("weight_source_honest", False, "提到重量時要說明是估算")
         return _check("weight_source_honest", True, "估算重量有照實標示")
 

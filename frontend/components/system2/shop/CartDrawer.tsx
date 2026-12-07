@@ -5,6 +5,7 @@ import { CircleAlert, LoaderCircle, Minus, Plus, ShoppingCart, Trash2, X } from 
 import { useEffect, useId, useState } from "react";
 
 import OrderConfirmCard from "@/components/system2/cards/OrderConfirmCard";
+import SurchargeTerms from "@/components/system2/cards/SurchargeTerms";
 import ProductImage from "@/components/system2/shop/ProductImage";
 import { formatTwd } from "@/lib/format";
 import type { Cart } from "@/lib/system2-domain";
@@ -108,6 +109,7 @@ export default function CartDrawer({
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <p className="line-clamp-2 text-sm font-medium">{item.name}</p>
                 <p className="text-xs text-muted-foreground">{item.spec}</p>
+                {item.surcharge && <SurchargeTerms terms={item.surcharge} compact />}
                 {!item.orderable && (
                   <p className="flex items-start gap-1 text-xs text-warning">
                     <CircleAlert size={14} strokeWidth={2} aria-hidden className="mt-0.5 shrink-0" />

@@ -8,6 +8,9 @@
 - C5：給顧客的報價卡（QuoteCard）格式裡沒有除數、成本、毛利；只有管理者拿得到 SellerQuoteCard。
 - 下架的商品不開放代購：顧客報價時用 product_service.require_listed 擋下（管理者試算不擋）。
 
+超重補款（docs/10）：calculate_overweight_surcharge 只做試算（「如果超重 0.5 kg 要補多少」），
+不寫入；記錄實際重量、確認或不收補款都只能由管理者在後台按按鈕。
+
 管理者報價（AI 報價助手，docs/07-admin-quotation-plan.md）：admin_quote_create／update／get。
 只有管理者能用；AI 只能建立與修改草稿，確認報價、存進商品資料庫只能由管理者按按鈕。
 管理者說的價格、重量、除數、運費由 Agent 填進參數前，會先檢查數字出自管理者的訊息
@@ -39,7 +42,7 @@ from app.services.system2 import (
     pricing_service,
     product_service,
 )
-from app.services.system2.admin_quote_service import ItemInput, WeightInput
+from app.services.system2.admin_quote_service import UNSET, ItemInput, WeightInput
 from app.services.system2.errors import BusinessError, ValidationFailed
 from app.services.system2.permission_service import Action
 from app.services.system2.pricing_service import LineInput
@@ -95,6 +98,19 @@ class AdminItemArg(BaseModel):
         description="official 官網標示、estimated 估算（要附 weight_source）、measured 實測",
     )
     weight_source: str = Field(default="", max_length=200, description="重量的來源")
+    surcharge_threshold_g: int | None = Field(
+        default=None,
+        gt=0,
+        le=30_000,
+        description="特殊商品：管理者說的每件超重門檻（公克）；沒說就不要填，已建檔規格會帶入規格上的條件",
+    )
+    surcharge_currency: Literal["KRW", "TWD"] | None = Field(
+        default=None, description="超重補款費率的幣別，要和 surcharge_rate 一起填"
+    )
+    surcharge_rate: float | None = Field(
+        default=None, gt=0, description="管理者說的超重補款每公斤費率；沒說就不填（用國際運費費率）"
+    )
+    surcharge_note: str = Field(default="", max_length=200, description="給顧客看的補款說明")
 
     def to_input(self) -> ItemInput:
         return ItemInput(
@@ -113,7 +129,18 @@ class AdminItemArg(BaseModel):
                 weight_type=self.weight_type,
                 weight_source=self.weight_source,
             ),
+            surcharge=_surcharge_arg(self) if self.surcharge_threshold_g else UNSET,
         )
+
+
+def _surcharge_arg(arg: Any) -> dict[str, Any]:
+    """工具參數轉成 admin_quote_service 的補款條件（費率沒填用這個品項的國際運費費率）。"""
+    return {
+        "threshold_per_unit_g": arg.surcharge_threshold_g,
+        "currency": arg.surcharge_currency,
+        "rate": Decimal(str(arg.surcharge_rate)) if arg.surcharge_rate is not None else None,
+        "note": arg.surcharge_note,
+    }
 
 
 class AdminItemChange(BaseModel):
@@ -125,6 +152,15 @@ class AdminItemChange(BaseModel):
     weight_g: int | None = Field(default=None, gt=0, le=30_000, description="管理者說的新重量")
     weight_type: WeightType = WeightType.OFFICIAL
     weight_source: str = Field(default="", max_length=200)
+    surcharge_threshold_g: int | None = Field(
+        default=None, gt=0, le=30_000, description="設定或修改超重補款門檻（每件公克），管理者說的"
+    )
+    surcharge_currency: Literal["KRW", "TWD"] | None = None
+    surcharge_rate: float | None = Field(
+        default=None, gt=0, description="超重補款每公斤費率；沒說就不填（用國際運費費率）"
+    )
+    surcharge_note: str = Field(default="", max_length=200)
+    remove_surcharge: bool = Field(default=False, description="拿掉這個品項的超重補款條件")
     remove: bool = Field(default=False, description="從報價移除這個品項")
 
 
@@ -228,6 +264,62 @@ def build_server(deps: ToolDeps | None = None) -> MCPServer:
             if payment.deposit_twd + payment.balance_twd != payment.price_twd:
                 raise ValidationFailed("付款明細不一致，請洽管理者")  # 理論上不會發生，多一道保險
             return {"payment": dump(payment.to_card())}
+
+    @server.tool()
+    def calculate_overweight_surcharge(
+        ctx: Context,
+        threshold_per_unit_g: Annotated[
+            int, Field(ge=1, le=30_000, description="補款條件的每件門檻（公克）")
+        ],
+        qty: Annotated[int, Field(ge=1, le=pricing_service.MAX_QTY)],
+        actual_weight_g: Annotated[
+            int, Field(ge=1, le=100_000, description="整個品項的實際（或假設）重量，公克")
+        ],
+        currency: FreightCurrency,
+        rate: Annotated[
+            str, Field(pattern=r"^\d+(\.\d{1,2})?$", description="超出部分每公斤的費率")
+        ],
+        divisor: Annotated[
+            str | None,
+            Field(
+                pattern=r"^\d+(\.\d{1,4})?$",
+                description="韓幣費率換算用的採購除數；不填用最近一次確認的除數",
+            ),
+        ] = None,
+    ) -> dict[str, Any]:
+        """（僅管理者）超重補款試算：超過門檻的公克照比例乘費率，金額無條件進位到 NT$10。
+
+        只算給管理者參考，不寫入任何資料，也不會產生補款。真正的補款在管理者記錄實際重量後
+        由系統依顧客同意的條件計算，管理者在付款頁確認或不收；AI 不能確認或免收補款。
+        """
+        with tool_scope(deps, ctx) as scope:
+            permission_service.require(scope.actor, Action.VIEW_INTERNAL_COST)
+            used_divisor: Decimal | None = None
+            if currency == FreightCurrency.KRW:
+                used_divisor = (
+                    Decimal(divisor)
+                    if divisor is not None
+                    else fx_service.require_latest_divisor(scope.db).value
+                )
+            result = pricing_service.calculate_overweight_surcharge(
+                threshold_per_unit_g=threshold_per_unit_g,
+                qty=qty,
+                actual_weight_g=actual_weight_g,
+                currency=currency,
+                rate=rate,
+                divisor=used_divisor,
+            )
+            return {
+                "preview_only": True,
+                "status_label": "試算，不寫入、不產生補款",
+                "threshold_g": result.threshold_g,
+                "actual_weight_g": result.actual_weight_g,
+                "excess_g": result.excess_g,
+                "amount_twd": result.amount_twd,
+                "currency": str(currency),
+                "rate": rate,
+                "divisor": str(used_divisor) if used_divisor is not None else None,
+            }
 
     @server.tool()
     def admin_quote_create(
@@ -362,6 +454,13 @@ def build_server(deps: ToolDeps | None = None) -> MCPServer:
                     )
                     if change.weight_g is not None
                     else None
+                ),
+                surcharge=(
+                    None
+                    if change.remove_surcharge
+                    else _surcharge_arg(change)
+                    if change.surcharge_threshold_g
+                    else UNSET
                 ),
                 remove=change.remove,
             )
