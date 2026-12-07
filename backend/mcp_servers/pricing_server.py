@@ -39,7 +39,7 @@ from app.services.system2 import (
     pricing_service,
     product_service,
 )
-from app.services.system2.admin_quote_service import ItemInput, WeightInput
+from app.services.system2.admin_quote_service import UNSET, ItemInput, WeightInput
 from app.services.system2.errors import BusinessError, ValidationFailed
 from app.services.system2.permission_service import Action
 from app.services.system2.pricing_service import LineInput
@@ -95,6 +95,19 @@ class AdminItemArg(BaseModel):
         description="official 官網標示、estimated 估算（要附 weight_source）、measured 實測",
     )
     weight_source: str = Field(default="", max_length=200, description="重量的來源")
+    surcharge_threshold_g: int | None = Field(
+        default=None,
+        gt=0,
+        le=30_000,
+        description="特殊商品：管理者說的每件超重門檻（公克）；沒說就不要填，已建檔規格會帶入規格上的條件",
+    )
+    surcharge_currency: Literal["KRW", "TWD"] | None = Field(
+        default=None, description="超重補款費率的幣別，要和 surcharge_rate 一起填"
+    )
+    surcharge_rate: float | None = Field(
+        default=None, gt=0, description="管理者說的超重補款每公斤費率；沒說就不填（用國際運費費率）"
+    )
+    surcharge_note: str = Field(default="", max_length=200, description="給顧客看的補款說明")
 
     def to_input(self) -> ItemInput:
         return ItemInput(
@@ -113,7 +126,18 @@ class AdminItemArg(BaseModel):
                 weight_type=self.weight_type,
                 weight_source=self.weight_source,
             ),
+            surcharge=_surcharge_arg(self) if self.surcharge_threshold_g else UNSET,
         )
+
+
+def _surcharge_arg(arg: Any) -> dict[str, Any]:
+    """工具參數轉成 admin_quote_service 的補款條件（費率沒填用這個品項的國際運費費率）。"""
+    return {
+        "threshold_per_unit_g": arg.surcharge_threshold_g,
+        "currency": arg.surcharge_currency,
+        "rate": Decimal(str(arg.surcharge_rate)) if arg.surcharge_rate is not None else None,
+        "note": arg.surcharge_note,
+    }
 
 
 class AdminItemChange(BaseModel):
@@ -125,6 +149,15 @@ class AdminItemChange(BaseModel):
     weight_g: int | None = Field(default=None, gt=0, le=30_000, description="管理者說的新重量")
     weight_type: WeightType = WeightType.OFFICIAL
     weight_source: str = Field(default="", max_length=200)
+    surcharge_threshold_g: int | None = Field(
+        default=None, gt=0, le=30_000, description="設定或修改超重補款門檻（每件公克），管理者說的"
+    )
+    surcharge_currency: Literal["KRW", "TWD"] | None = None
+    surcharge_rate: float | None = Field(
+        default=None, gt=0, description="超重補款每公斤費率；沒說就不填（用國際運費費率）"
+    )
+    surcharge_note: str = Field(default="", max_length=200)
+    remove_surcharge: bool = Field(default=False, description="拿掉這個品項的超重補款條件")
     remove: bool = Field(default=False, description="從報價移除這個品項")
 
 
@@ -362,6 +395,13 @@ def build_server(deps: ToolDeps | None = None) -> MCPServer:
                     )
                     if change.weight_g is not None
                     else None
+                ),
+                surcharge=(
+                    None
+                    if change.remove_surcharge
+                    else _surcharge_arg(change)
+                    if change.surcharge_threshold_g
+                    else UNSET
                 ),
                 remove=change.remove,
             )

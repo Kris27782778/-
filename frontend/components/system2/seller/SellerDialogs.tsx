@@ -147,6 +147,11 @@ function AcceptDialogContent({ order, onClose, onDone }: AcceptProps) {
               {formatTwd(current.price_twd)}），只能退回，讓顧客看過後重新確認。
             </Warning>
           )}
+          {current && current.terms_changed.length > 0 && (
+            <Warning>
+              {current.terms_changed.join("、")} 的超重補款條件和顧客確認時不同（商品管理改過），只能退回，讓顧客看過新條件後重新確認。
+            </Warning>
+          )}
           <p className="text-muted-foreground">接單後成交價會鎖定，系統會通知顧客付訂金。</p>
         </>
       )}

@@ -128,6 +128,9 @@ class ItemInput:
     high_risk: bool | None = None
     price_krw: int | None = None
     weight: WeightInput = WeightInput()
+    # 超重補款條件：不傳（UNSET）＝已建檔規格帶入規格上的條件；None＝沒有條件；
+    # dict（threshold_per_unit_g、currency、rate、note）＝這張報價自己的條件
+    surcharge: Any = UNSET
 
 
 # ─────────────────────────── 檢查 ───────────────────────────
@@ -532,8 +535,32 @@ def _new_item(db: Session, quote: AdminQuote, data: ItemInput) -> AdminQuoteItem
         _set_admin_price(item, data.price_krw)
     _apply_weight(db, item, data.weight)
     _apply_freight(db, quote, item)
+    if data.surcharge is not UNSET:
+        _apply_surcharge(item, data.surcharge)
+    elif data.variant_id is not None:
+        _apply_surcharge(item, variant.surcharge)  # 規格上的條件，管理者之後可以單張修改
     item.target_margin = Decimal(quote.default_margin)
     return item
+
+
+def _apply_surcharge(item: AdminQuoteItem, terms: Any) -> None:
+    """設定或拿掉這張報價品項的超重補款條件（docs/10 第 3.1 節）。
+
+    費率沒填用這個品項的國際運費費率；門檻不能低於這件的重量（規則在 pricing_service）。
+    """
+    if terms is None:
+        item.set_surcharge(None)
+        return
+    assert item.freight_currency is not None and item.freight_rate is not None
+    checked = pricing_service.check_surcharge_terms(
+        threshold_per_unit_g=int(terms["threshold_per_unit_g"]),
+        currency=terms.get("currency"),
+        rate=terms.get("rate"),
+        note=terms.get("note") or "",
+        unit_weight_g=item.unit_weight_g,
+        default=(FreightCurrency(item.freight_currency), Decimal(item.freight_rate)),
+    )
+    item.set_surcharge(checked.model_dump())
 
 
 # ─────────────────────────── 寫入 ───────────────────────────
@@ -634,6 +661,7 @@ class ItemChange:
     weight: WeightInput | None = None
     high_risk: bool | None = None
     spec: str | None = None
+    surcharge: Any = UNSET  # 不傳＝不改；None＝拿掉條件；dict＝設定或修改
     remove: bool = False
 
 
@@ -724,6 +752,10 @@ def _apply_item_change(db: Session, quote: AdminQuote, change: ItemChange) -> No
         item.high_risk = change.high_risk
     if change.spec is not None:
         item.spec = _text(change.spec, "規格", 120)
+    if change.surcharge is not UNSET:
+        _apply_surcharge(item, change.surcharge)
+    elif item.surcharge is not None and change.weight is not None and change.weight.given:
+        _apply_surcharge(item, item.surcharge)  # 重量改了，門檻不能低於新的重量
 
 
 def _apply_add_item(db: Session, quote: AdminQuote, data: ItemInput) -> None:
@@ -805,10 +837,11 @@ def update_item(
     weight: WeightInput | None = None,
     high_risk: bool | None = None,
     spec: str | None = None,
+    surcharge: Any = UNSET,
 ) -> AdminQuote:
-    """修改品項的數量、韓幣價格、重量、高風險標記、規格文字。"""
+    """修改品項的數量、韓幣價格、重量、高風險標記、規格文字、超重補款條件。"""
     quote = _editable(db, actor, quote_id)
-    change = ItemChange(item_id, qty, price_krw, weight, high_risk, spec)
+    change = ItemChange(item_id, qty, price_krw, weight, high_risk, spec, surcharge)
     return _save(db, actor, quote, lambda: _apply_item_change(db, quote, change))
 
 
@@ -937,6 +970,7 @@ def save_item_as_product(
                 weight_type=item.weight_type,
                 weight_source=item.weight_source or "管理者輸入",
                 price_verified=True,
+                surcharge=item.surcharge,  # 這張報價設的條件也成為規格的預設條件
             )
         ],
     )
@@ -985,6 +1019,7 @@ def build_card(quote: AdminQuote, now: datetime | None = None) -> AdminQuoteCard
                 price_overridden=i.final_price_override_twd is not None,
                 line_price_twd=i.line_price_twd,
                 actual_margin=i.actual_margin,
+                surcharge=i.surcharge,
             )
             for i in quote.items
         ],

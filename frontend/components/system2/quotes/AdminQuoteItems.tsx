@@ -3,7 +3,13 @@
 import { ExternalLink, Pencil, Store, Tag, Trash2 } from "pulsoicon-react";
 import { useId, useState } from "react";
 
+import SurchargeTerms from "@/components/system2/cards/SurchargeTerms";
 import { WEIGHT_TYPE_LABEL } from "@/components/system2/products/ProductForm";
+import SurchargeTermsFields, {
+  surchargeDraftOf,
+  surchargeInput,
+  surchargeProblem,
+} from "@/components/system2/products/SurchargeTermsFields";
 import { INPUT } from "@/components/system2/seller/SellerDialogs";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { formatDateTime, formatKrw, formatTwd } from "@/lib/format";
@@ -205,6 +211,8 @@ function ItemSummary({ item }: { item: AdminQuoteItem }) {
         </Field>
       </dl>
 
+      {item.surcharge && <SurchargeTerms terms={item.surcharge} compact />}
+
       {complete && (
         <details className="text-sm">
           <summary className="w-fit cursor-pointer text-secondary-text select-none">
@@ -276,6 +284,8 @@ function ItemEditForm({
   const [weightType, setWeightType] = useState<WeightType>(item.weight_type);
   const [highRisk, setHighRisk] = useState(item.high_risk);
   const [spec, setSpec] = useState(item.spec);
+  const [surcharge, setSurcharge] = useState(() => surchargeDraftOf(item.surcharge));
+  const surchargeError = surchargeProblem(surcharge);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -294,6 +304,11 @@ function ItemEditForm({
     }
     if (highRisk !== item.high_risk) body.high_risk = highRisk;
     if (spec.trim() !== item.spec) body.spec = spec.trim();
+    // 超重補款條件有改才送；null＝拿掉這張報價的條件（只改這張，不改商品規格）
+    const terms = surchargeInput(surcharge);
+    if (JSON.stringify(terms) !== JSON.stringify(surchargeInput(surchargeDraftOf(item.surcharge)))) {
+      body.surcharge = terms;
+    }
     return body;
   }
   const body = changes();
@@ -316,7 +331,7 @@ function ItemEditForm({
       className="flex flex-col gap-3 rounded-md border border-border bg-background p-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (dirty) void submit();
+        if (dirty && !surchargeError) void submit();
       }}
     >
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -346,6 +361,16 @@ function ItemEditForm({
           高風險商品（用高風險毛利率）
         </label>
       </div>
+      <SurchargeTermsFields
+        value={surcharge}
+        onChange={setSurcharge}
+        hint={
+          item.variant_id === null
+            ? "存進商品資料庫時，這個條件也會成為規格的預設條件。"
+            : "只改這張報價；商品規格上的條件要到商品管理修改。"
+        }
+      />
+      {surchargeError && <p className="text-sm text-danger">{surchargeError}</p>}
       {!item.price_confirmed && item.unit_price_krw !== null && (
         <p className="text-sm text-warning">韓幣價格尚未確認：核對官網後按「儲存」即視為管理者確認。</p>
       )}
@@ -358,7 +383,7 @@ function ItemEditForm({
         <button type="button" onClick={onCancel} disabled={submitting} className="press min-h-11 cursor-pointer rounded-md border border-border-strong bg-card px-4 font-medium hover:bg-muted disabled:opacity-50">
           取消
         </button>
-        <button type="submit" disabled={submitting || !dirty} className="press min-h-11 cursor-pointer rounded-md bg-primary px-4 font-medium text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50">
+        <button type="submit" disabled={submitting || !dirty || surchargeError !== null} className="press min-h-11 cursor-pointer rounded-md bg-primary px-4 font-medium text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50">
           {submitting ? "儲存中…" : "儲存並重新計算"}
         </button>
       </div>

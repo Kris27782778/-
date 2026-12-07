@@ -105,6 +105,7 @@ def review_preview(
         price_twd=calc.price_twd,
         confirmed_price_twd=preview.confirmed_price_twd,
         price_changed=preview.price_changed,
+        terms_changed=preview.terms_changed,
         divisor_is_today=preview.divisor_is_today,
         can_accept=preview.can_accept,
         cost_twd=calc.cost_twd,

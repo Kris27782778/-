@@ -6,6 +6,7 @@ import { useParams, usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import PaymentSummary from "@/components/system2/cards/PaymentSummary";
+import SurchargeTerms from "@/components/system2/cards/SurchargeTerms";
 import { Loading, Notice } from "@/components/system/Guards";
 import { useSession } from "@/components/system/SessionProvider";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
@@ -93,6 +94,11 @@ function LinkContent({ token }: { token: string }) {
                   <span className="block text-xs text-muted-foreground">每件 {formatTwd(item.unit_price_twd)}</span>
                 )}
               </span>
+              {item.surcharge && (
+                <div className="basis-full">
+                  <SurchargeTerms terms={item.surcharge} compact />
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -114,6 +120,11 @@ function LinkContent({ token }: { token: string }) {
             <p className="flex items-center gap-1.5 text-muted-foreground">
               <Clock size={16} strokeWidth={1.75} aria-hidden />
               報價有效至 {formatDateTime(quote.valid_until)}
+            </p>
+          )}
+          {quote.items.some((item) => item.surcharge) && (
+            <p className="text-warning">
+              有特殊商品：按「確認訂單」也代表同意上面的超重補款條件；韓國倉秤重超過門檻時，補款和尾款一起在取貨時付款。
             </p>
           )}
           <p className="text-muted-foreground">

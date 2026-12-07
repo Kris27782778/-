@@ -91,6 +91,8 @@ export default function OrderConfirmCard({
           <>
             <p className="text-sm text-muted-foreground">
               送出後由管理者確認報價，確認後訂單才會成立。
+              {card.items.some((item) => item.surcharge) &&
+                "按「確認下單」也代表同意上面特殊商品的超重補款條件。"}
             </p>
             {state === "error" && (
               <p

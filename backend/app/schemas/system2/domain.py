@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.schemas.system2.cards import (
     AuditCheck,
     Card,
+    CardSurcharge,
     OrderStatusCard,
     PaymentBreakdown,
     SellerQuoteCard,
@@ -78,6 +79,7 @@ class QuoteLinkLine(_Response):
     qty: int
     unit_price_twd: int
     line_price_twd: int
+    surcharge: CardSurcharge | None = None  # 超重補款條件，按確認訂單就是同意
     weight_type: WeightType
 
 
@@ -133,6 +135,16 @@ class VariantOut(_Response):
     weight_g: int | None
     weight_type: WeightType
     weight_source: str
+    surcharge: CardSurcharge | None  # 特殊商品的超重補款條件；None 是固定報價、不補款
+
+
+class SurchargeTermsIn(_Request):
+    """設定超重補款條件（特殊商品）。幣別與費率都不填就用該分類的國際運費費率。"""
+
+    threshold_per_unit_g: PositiveInt = Field(le=30_000)  # 每件門檻（公克）
+    currency: FreightCurrency | None = None
+    rate: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)  # 每公斤
+    note: str = Field(default="", max_length=200)  # 給顧客看的說明
 
 
 class ProductOut(_Response):
@@ -212,6 +224,7 @@ class VariantCreate(_Request):
     weight_source: str = Field(default="", max_length=200)
     weight_estimate_id: PositiveInt | None = None
     price_verified: bool = False  # 表單上的「確認價格」勾選；沒勾就不能正式報價
+    surcharge: SurchargeTermsIn | None = None  # 勾選「特殊商品：超重補款」時填
 
 
 class ProductCreate(_Request):
@@ -255,6 +268,8 @@ class VariantUpdate(_Request):
     weight_type: WeightType | None = None
     weight_source: str | None = Field(default=None, max_length=200)
     weight_estimate_id: PositiveInt | None = None
+    # 有傳才改：傳條件＝設定或修改，傳 null＝取消特殊商品。只影響之後的新報價、新訂單
+    surcharge: SurchargeTermsIn | None = None
 
 
 class WeightEstimateOut(_Response):
@@ -603,6 +618,7 @@ class ReviewPreviewOut(BaseModel):
     price_twd: int
     confirmed_price_twd: int  # 顧客確認時的售價
     price_changed: bool  # 金額不同時只能退回，不能接單
+    terms_changed: list[str]  # 超重補款條件和顧客確認時不同的品項；有就只能退回
     divisor_is_today: bool
     can_accept: bool
     cost_twd: int
@@ -733,6 +749,7 @@ class StorefrontVariantOut(BaseModel):
     reason: str  # 不能下單的原因
     estimate_twd: int | None  # 單件預估售價，以管理者接單鎖價為準
     weight_is_estimated: bool
+    surcharge: CardSurcharge | None  # 特殊商品：實際重量超過門檻要補收運費
 
 
 class StorefrontProductOut(BaseModel):
@@ -771,6 +788,7 @@ class CartLineOut(BaseModel):
     qty: int
     orderable: bool
     reason: str
+    surcharge: CardSurcharge | None  # 特殊商品的超重補款條件
 
 
 class CartOut(BaseModel):

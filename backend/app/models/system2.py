@@ -4,6 +4,7 @@
 只用 SQLAlchemy 的通用型別（JSON、Numeric、Enum 存成字串），SQLite 與 PostgreSQL 都能用。
 """
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -164,6 +165,25 @@ class SurchargeTerms:
     @property
     def has_surcharge_terms(self) -> bool:
         return self.surcharge_threshold_g is not None
+
+    @property
+    def surcharge(self) -> dict[str, Any] | None:
+        """條件整理成一份（cards.CardSurcharge 的格式）；不是特殊商品回傳 None。"""
+        if self.surcharge_threshold_g is None:
+            return None
+        return {
+            "threshold_per_unit_g": self.surcharge_threshold_g,
+            "currency": self.surcharge_currency,
+            "rate": self.surcharge_rate,
+            "note": self.surcharge_note or "",
+        }
+
+    def set_surcharge(self, terms: Mapping[str, Any] | None) -> None:
+        """寫入（或清空）條件。檢查由 pricing_service.check_surcharge_terms 負責。"""
+        self.surcharge_threshold_g = terms["threshold_per_unit_g"] if terms else None
+        self.surcharge_currency = terms["currency"] if terms else None
+        self.surcharge_rate = terms["rate"] if terms else None
+        self.surcharge_note = (terms.get("note") or "") if terms else ""
 
 
 class ProductVariant(SurchargeTerms, Base):

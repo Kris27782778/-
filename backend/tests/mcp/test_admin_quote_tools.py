@@ -176,3 +176,40 @@ async def test_verify_admin_quote(env: McpEnv) -> None:
     # 驗算是唯讀的
     env.db.expire_all()
     assert env.db.get(AdminQuote, quote_id).price_twd == 500
+
+
+async def test_update_sets_and_removes_surcharge_terms(env: McpEnv) -> None:
+    """AI 報價助手可以在報價草稿設定或拿掉超重補款條件；費率沒說就用報價的國際運費費率。"""
+    quote_id = (await _create(env))["quote_id"]
+    item_id = admin_quote_service.get_quote(env.db, env.seller, quote_id).items[0].id
+    result = data(
+        await env.call(
+            "pricing",
+            "admin_quote_update",
+            {"quote_id": quote_id, "items": [{"item_id": item_id, "surcharge_threshold_g": 1800}]},
+            as_user=env.seller,
+        )
+    )
+    terms = result["card"]["items"][0]["surcharge"]
+    assert terms["threshold_per_unit_g"] == 1800 and terms["currency"] in {"KRW", "TWD"}
+
+    result = data(
+        await env.call(
+            "pricing",
+            "admin_quote_update",
+            {"quote_id": quote_id, "items": [{"item_id": item_id, "remove_surcharge": True}]},
+            as_user=env.seller,
+        )
+    )
+    assert result["card"]["items"][0]["surcharge"] is None
+
+    # 門檻低於重量：整批不存
+    msg = error(
+        await env.call(
+            "pricing",
+            "admin_quote_update",
+            {"quote_id": quote_id, "items": [{"item_id": item_id, "surcharge_threshold_g": 10}]},
+            as_user=env.seller,
+        )
+    )
+    assert "都沒有儲存" in msg

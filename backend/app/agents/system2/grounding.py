@@ -33,6 +33,8 @@ CHECKED_KEYS = frozenset(
         "packaging_twd",
         "other_cost_twd",
         "unit_price_twd",
+        "surcharge_threshold_g",  # 超重補款門檻（docs/10 第 3.1 節）
+        "surcharge_rate",
     }
 )
 
@@ -185,7 +187,7 @@ class Evidence:
             return key in self.said_none or number in self.plain
         if number in self.plain:
             return True
-        if key == "weight_g":
+        if key in {"weight_g", "surcharge_threshold_g"}:
             return number / 1000 in self.kg or number / 1000 in self.plain
         if key == "margin":
             return number * 100 in self.percent or number * 100 in self.plain

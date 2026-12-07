@@ -30,6 +30,7 @@ export default function AdminQuoteChatCard({
           <li key={item.item_id} className="flex justify-between gap-3 tabular-nums">
             <span className="min-w-0 truncate">
               {item.product_name}・{item.spec} × {item.qty}
+              {item.surcharge && <span className="ml-1 text-xs text-warning">特殊商品</span>}
             </span>
             <span className="shrink-0">
               {formatTwd(item.final_unit_price_twd)}／件

@@ -11,8 +11,10 @@
   （2026-12-06 決定），所以這個檢查不放在 pricing_service.load_quotable_variants。
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from urllib.parse import urlparse
 
 from sqlalchemy import select
@@ -20,6 +22,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models.system2 import Product, ProductVariant, WeightEstimate
 from app.schemas.system2.enums import ShippingClass, WeightType
+from app.services.system2 import pricing_service
 from app.services.system2.errors import CannotQuote, NotFound, ValidationFailed
 from app.services.system2.permission_service import Action, Actor, require
 
@@ -43,6 +46,11 @@ class VariantInput:
     weight_source: str = ""
     weight_estimate_id: int | None = None
     price_verified: bool = False  # 表單上的「確認價格」勾選
+    # 超重補款條件（特殊商品）：threshold_per_unit_g、currency、rate、note；None 是固定報價
+    surcharge: Mapping[str, Any] | None = None
+
+
+_KEEP: Any = object()  # update_variant 沒傳 surcharge（和傳 None＝取消分開）
 
 
 # ─────────────────────────── 檢查 ───────────────────────────
@@ -112,11 +120,35 @@ def _set_verified(variant: ProductVariant, actor: Actor, verified: bool) -> None
     variant.verified_at = datetime.now(UTC) if verified else None
 
 
-def _new_variant(db: Session, actor: Actor, data: VariantInput) -> ProductVariant:
+def _apply_surcharge(
+    db: Session,
+    variant: ProductVariant,
+    shipping_class: ShippingClass,
+    terms: Mapping[str, Any] | None,
+) -> None:
+    """設定或取消超重補款條件（docs/10 第 3.1 節）。門檻不能低於這個規格的重量。"""
+    if terms is None:
+        variant.set_surcharge(None)
+        return
+    checked = pricing_service.check_surcharge_terms(
+        threshold_per_unit_g=int(terms["threshold_per_unit_g"]),
+        currency=terms.get("currency"),
+        rate=terms.get("rate"),
+        note=terms.get("note") or "",
+        unit_weight_g=variant.weight_g,
+        default=pricing_service.default_surcharge_rate(db, shipping_class),
+    )
+    variant.set_surcharge(checked.model_dump())
+
+
+def _new_variant(
+    db: Session, actor: Actor, data: VariantInput, shipping_class: ShippingClass
+) -> ProductVariant:
     if not 0 < data.price_krw <= MAX_PRICE_KRW:
         raise ValidationFailed("韓幣價格不正確")
     variant = ProductVariant(spec=_required_text(data.spec, "規格", 120), price_krw=data.price_krw)
     _apply_weight(db, variant, data)
+    _apply_surcharge(db, variant, shipping_class, data.surcharge)
     _set_verified(variant, actor, data.price_verified)
     return variant
 
@@ -204,7 +236,7 @@ def create_product(
         listed=listed,
         listed_changed_at=datetime.now(UTC),
     )
-    product.variants = [_new_variant(db, actor, v) for v in variants]
+    product.variants = [_new_variant(db, actor, v, product.shipping_class) for v in variants]
     db.add(product)
     db.commit()
     return get_product(db, product.id)
@@ -263,7 +295,7 @@ def add_variant(db: Session, actor: Actor, product_id: int, data: VariantInput) 
     product = get_product(db, product_id)
     if any(v.spec == data.spec.strip() for v in product.variants):
         raise ValidationFailed("這個規格已經存在")
-    variant = _new_variant(db, actor, data)
+    variant = _new_variant(db, actor, data, product.shipping_class)
     product.variants.append(variant)
     db.commit()
     return variant
@@ -280,10 +312,12 @@ def update_variant(
     weight_type: WeightType | None = None,
     weight_source: str | None = None,
     weight_estimate_id: int | None = None,
+    surcharge: Mapping[str, Any] | None = _KEEP,
 ) -> ProductVariant:
     """人工確認或修改規格（PATCH /api/products/variants/{id}）。
 
     改了價格但沒有同時勾「確認價格」，價格會變回未確認，避免未確認的價格被當正式報價。
+    超重補款條件：傳條件＝設定或修改，傳 None＝取消；只影響之後的報價，已下的訂單照下單時的條件。
     """
     require(actor, Action.MANAGE_PRODUCTS)
     variant = db.get(ProductVariant, variant_id)
@@ -311,6 +345,12 @@ def update_variant(
         )
     elif weight_type is not None or weight_source is not None:
         raise ValidationFailed("修改重量來源時請一併填寫重量")
+
+    if surcharge is not _KEEP:
+        _apply_surcharge(db, variant, variant.product.shipping_class, surcharge)
+    elif variant.surcharge is not None:
+        # 重量改了也要重新檢查：門檻不能低於新的重量
+        _apply_surcharge(db, variant, variant.product.shipping_class, variant.surcharge)
 
     if price_verified is not None:
         _set_verified(variant, actor, price_verified)

@@ -3,6 +3,7 @@
 import { CircleAlert, ExternalLink, LoaderCircle, Minus, Plus, ShoppingCart } from "pulsoicon-react";
 import { useId, useState } from "react";
 
+import SurchargeTerms from "@/components/system2/cards/SurchargeTerms";
 import ProductImage from "@/components/system2/shop/ProductImage";
 import { formatDateTime, formatKrw, formatTwd } from "@/lib/format";
 import type { StorefrontProduct } from "@/lib/system2-domain";
@@ -75,6 +76,11 @@ export default function ProductCard({
               官網參考價 {formatKrw(variant.price_krw)}
               {variant.weight_is_estimated && " · 重量為估算"}
             </p>
+          )}
+          {variant?.surcharge && (
+            <div className="mt-2">
+              <SurchargeTerms terms={variant.surcharge} compact />
+            </div>
           )}
         </div>
 

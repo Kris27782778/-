@@ -22,7 +22,7 @@
 """
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -65,6 +65,7 @@ from app.services.system2.errors import (
     InvalidTransition,
     NotFound,
     PriceChanged,
+    TermsChanged,
     ValidationFailed,
 )
 from app.services.system2.permission_service import Action, Actor, require
@@ -404,6 +405,7 @@ def _card_lines_from_calc(calc: QuoteCalculation) -> list[CardLine]:
             unit_price_krw=line.unit_price_krw,
             weight_g=line.unit_weight_g,
             weight_type=line.weight_type,
+            surcharge=line.surcharge,
         )
         for line in calc.lines
     ]
@@ -550,6 +552,8 @@ class ReviewPreview:
     calc: QuoteCalculation
     confirmed_price_twd: int  # 顧客確認時的售價
     divisor_is_today: bool
+    # 超重補款條件和顧客確認時不同的品項（商品管理改過條件）；不同也只能退回
+    terms_changed: list[str] = field(default_factory=list)
 
     @property
     def price_changed(self) -> bool:
@@ -557,7 +561,7 @@ class ReviewPreview:
 
     @property
     def can_accept(self) -> bool:
-        return self.divisor_is_today and not self.price_changed
+        return self.divisor_is_today and not self.price_changed and not self.terms_changed
 
 
 def _margin_for(order: Order, margin_override: Decimal | float | str | None) -> Decimal | None:
@@ -583,6 +587,7 @@ def preview_review(
         calc=calc,
         confirmed_price_twd=order.price_twd,
         divisor_is_today=fx_service.is_confirmed_today(divisor),
+        terms_changed=pricing_service.surcharge_terms_changed(order.quote.items, calc.lines),
     )
 
 
@@ -608,6 +613,14 @@ def accept_order(
             "請退回讓顧客看過新價格後重新確認",
             new_price_twd=calc.price_twd,
             confirmed_price_twd=order.price_twd,
+        )
+    changed = pricing_service.surcharge_terms_changed(order.quote.items, calc.lines)
+    if changed:
+        # 條件是顧客按確認下單時同意的，管理者不能直接換掉（docs/10 第 3.1 節）
+        raise TermsChanged(
+            f"{'、'.join(changed)} 的超重補款條件和顧客確認時不同，"
+            "請退回讓顧客看過新條件後重新確認",
+            items=changed,
         )
     quote = pricing_service.save_quote(db, order.user_id, calc, locked_by=actor.id)
     _apply_quote(db, order, quote, calc)

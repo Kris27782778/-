@@ -4,6 +4,12 @@ import { CircleAlert, LoaderCircle, Plus, Trash2, X } from "pulsoicon-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { PastePageText, RecognizeUrlButton } from "@/components/system2/products/ProductImport";
+import SurchargeTermsFields, {
+  emptySurcharge,
+  surchargeInput,
+  surchargeProblem,
+  type SurchargeDraft,
+} from "@/components/system2/products/SurchargeTermsFields";
 import { INPUT } from "@/components/system2/seller/SellerDialogs";
 import { formatKrw } from "@/lib/format";
 import type {
@@ -44,6 +50,7 @@ type VariantDraft = {
   estimateId: string;
   verified: boolean;
   fromText: boolean; // 由貼上文字整理帶入、還沒改過：欄位旁提醒管理者確認
+  surcharge: SurchargeDraft; // 特殊商品：超重補款條件
 };
 
 let draftKey = 0;
@@ -58,6 +65,7 @@ const emptyVariant = (): VariantDraft => ({
   estimateId: "",
   verified: false,
   fromText: false,
+  surcharge: emptySurcharge(),
 });
 
 const FROM_TEXT = "由貼上文字整理，請確認";
@@ -106,7 +114,7 @@ export default function ProductForm({
     if (!positiveInt(v.price)) return "韓幣價格要是正整數";
     if (v.weightMode === "manual" && !positiveInt(v.weight)) return "重量要是正整數（公克）";
     if (v.weightMode === "estimate" && !v.estimateId) return "請從備用重量表選品項";
-    return null;
+    return surchargeProblem(v.surcharge);
   });
   const valid =
     brand.trim() &&
@@ -192,7 +200,12 @@ export default function ProductForm({
         image_url: imageUrl.trim() || null,
         listed,
         variants: variants.map((v): VariantCreate => {
-          const base = { spec: v.spec.trim(), price_krw: Number(v.price), price_verified: v.verified };
+          const base = {
+            spec: v.spec.trim(),
+            price_krw: Number(v.price),
+            price_verified: v.verified,
+            surcharge: surchargeInput(v.surcharge),
+          };
           if (v.weightMode === "manual") {
             return { ...base, weight_g: Number(v.weight), weight_type: v.weightType, weight_source: v.weightSource.trim() };
           }
@@ -348,6 +361,11 @@ export default function ProductForm({
               <input type="checkbox" checked={v.verified} onChange={(e) => updateVariant(v.key, { verified: e.target.checked })} className="size-5 cursor-pointer accent-primary" />
               已確認價格（勾選後才能正式報價）
             </label>
+            <SurchargeTermsFields
+              value={v.surcharge}
+              onChange={(surcharge) => updateVariant(v.key, { surcharge })}
+              hint=""
+            />
             {variantProblems[i] && <p className="text-xs text-muted-foreground">尚未完成：{variantProblems[i]}</p>}
           </div>
         ))}

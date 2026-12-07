@@ -7,6 +7,7 @@ import type {
   AdminQuoteStatus,
   AuditCheck,
   Card,
+  CardSurcharge,
   HistoryKind,
   LogisticsStatus,
   OrderStatus,
@@ -31,6 +32,15 @@ export type Variant = {
   weight_g: number | null;
   weight_type: WeightType;
   weight_source: string;
+  surcharge: CardSurcharge | null; // 特殊商品的超重補款條件；null 是固定報價
+};
+
+// 設定超重補款條件：幣別與費率都不填就用該分類的國際運費費率
+export type SurchargeTermsInput = {
+  threshold_per_unit_g: number;
+  currency?: FreightCurrency | null;
+  rate?: string | null;
+  note?: string;
 };
 
 export type Product = {
@@ -61,6 +71,7 @@ export type VariantCreate = {
   weight_source?: string;
   weight_estimate_id?: number | null;
   price_verified?: boolean;
+  surcharge?: SurchargeTermsInput | null;
 };
 
 export type ProductCreate = {
@@ -95,6 +106,7 @@ export type VariantUpdate = {
   weight_type?: WeightType;
   weight_source?: string;
   weight_estimate_id?: number;
+  surcharge?: SurchargeTermsInput | null; // 有傳才改：null＝取消特殊商品
 };
 
 export type WeightEstimate = {
@@ -174,6 +186,8 @@ export type CustomerOrder = {
   logistics_label: string;
   source: OrderSource;
   card: OrderStatusCard;
+  items: CustomerOrderLine[];
+  charges: CustomerCharge[];
   reject_reason: string | null;
   has_pending_proof: boolean;
   latest_proof: PaymentProof | null;
@@ -182,6 +196,57 @@ export type CustomerOrder = {
   can_reconfirm: boolean;
   created_at: string;
   updated_at: string;
+};
+
+// ── 實際重量與超重補款（docs/10）──
+
+export type SurchargeTerms = CardSurcharge & { threshold_g: number }; // threshold_g＝門檻×數量
+
+export type CustomerOrderLine = {
+  id: number;
+  name: string;
+  qty: number;
+  actual_weight_g: number | null;
+  surcharge_terms: SurchargeTerms | null;
+};
+
+export type SellerOrderLine = CustomerOrderLine & {
+  variant_id: number;
+  estimated_weight_g: number | null;
+  weighed_at: string | null;
+  can_record_weight: boolean;
+  record_weight_reason: string;
+};
+
+export type ChargeStatus = "proposed" | "confirmed" | "waived" | "cancelled";
+
+// 顧客只看得到已確認、不收兩種；沒有除數與不收的原因
+export type CustomerCharge = {
+  id: number;
+  order_item_id: number;
+  item_name: string;
+  status: ChargeStatus;
+  status_label: string;
+  amount_twd: number;
+  threshold_g: number;
+  actual_weight_g: number;
+  excess_g: number;
+};
+
+export type SellerCharge = {
+  id: number;
+  order_id: number;
+  order_item_id: number;
+  item_name: string;
+  kind: "overweight";
+  status: ChargeStatus;
+  status_label: string;
+  amount_twd: number;
+  basis: Record<string, string | number | null>;
+  reason: string;
+  created_at: string;
+  decided_at: string | null;
+  can_decide: boolean;
 };
 
 // 管理者後台的訂單（GET /api/orders）：含內部成本與毛利，只回傳給管理者。
@@ -203,6 +268,9 @@ export type SellerOrder = {
   customer_confirmed_at: string | null;
   quote: SellerQuoteCard;
   payment: PaymentBreakdown;
+  items: SellerOrderLine[];
+  charges: SellerCharge[];
+  surcharge_blockers: string[]; // 寄 7-ELEVEN 前還沒決定的補款
   margin_override: string | null;
   reject_reason: string | null;
   has_pending_proof: boolean;
@@ -221,6 +289,7 @@ export type ReviewPreview = {
   price_twd: number;
   confirmed_price_twd: number;
   price_changed: boolean; // 金額和顧客確認時不同：只能退回，不能接單
+  terms_changed: string[]; // 超重補款條件和顧客確認時不同的品項：只能退回
   divisor_is_today: boolean;
   can_accept: boolean;
   cost_twd: number;
@@ -302,6 +371,7 @@ export type StorefrontVariant = {
   reason: string;
   estimate_twd: number | null;
   weight_is_estimated: boolean;
+  surcharge: CardSurcharge | null;
 };
 
 export type StorefrontProduct = {
@@ -328,6 +398,7 @@ export type CartLine = {
   qty: number;
   orderable: boolean;
   reason: string;
+  surcharge: CardSurcharge | null;
 };
 
 export type Cart = {
@@ -389,6 +460,7 @@ export type AdminQuoteItem = {
   line_price_twd: number;
   gross_profit_twd: string;
   actual_margin: string | null;
+  surcharge: CardSurcharge | null; // 這張報價的超重補款條件（選規格時帶入規格上的）
   price_changes: AdminQuotePriceChange[];
 };
 
@@ -459,6 +531,7 @@ export type QuoteLinkLine = {
   unit_price_twd: number;
   line_price_twd: number;
   weight_type: "official" | "estimated" | "measured";
+  surcharge?: CardSurcharge | null; // 超重補款條件，按確認訂單就是同意
 };
 
 export type QuoteLinkView = {
@@ -512,6 +585,7 @@ export type AdminQuoteItemUpdate = {
   weight?: { weight_g: number; weight_type: WeightType; weight_source?: string };
   high_risk?: boolean;
   spec?: string;
+  surcharge?: SurchargeTermsInput | null; // 有傳才改：null＝拿掉這張報價的條件
 };
 
 export type AdminFinalPrice = {

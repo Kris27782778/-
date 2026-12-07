@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from app.schemas.system2.enums import (
     AdminQuoteStatus,
+    FreightCurrency,
     HistoryKind,
     LogisticsStatus,
     OrderStatus,
@@ -40,6 +41,18 @@ class _Strict(BaseModel):
 # ─────────────────────────── 共用片段 ───────────────────────────
 
 
+class CardSurcharge(_Strict):
+    """特殊商品的超重補款條件（docs/10 第 3.1 節）：實際重量超過門檻時，超出部分依費率補收運費。
+
+    顧客按確認下單（或確認連結的確認訂單）就是同意這個條件，所以卡片一定要顯示。
+    """
+
+    threshold_per_unit_g: PositiveInt  # 每件的重量門檻
+    currency: FreightCurrency
+    rate: Decimal = Field(gt=0)  # 超出部分每公斤
+    note: str = ""
+
+
 class CardLine(_Strict):
     """卡片上的一個品項。"""
 
@@ -51,6 +64,8 @@ class CardLine(_Strict):
     unit_price_krw: PositiveInt  # 官網參考價（韓幣），顧客可見
     weight_g: PositiveInt
     weight_type: WeightType  # 估算重量要照實標示，不可說成實測（C3）
+    # 特殊商品才有；2026-12-07 前的快照沒有這個欄位，當成沒有條件
+    surcharge: CardSurcharge | None = None
 
 
 class PaymentBreakdown(_Strict):
@@ -189,6 +204,7 @@ class AdminQuoteCardLine(_Strict):
     price_overridden: bool  # 管理者自訂售價
     line_price_twd: NonNegativeInt
     actual_margin: Decimal | None
+    surcharge: CardSurcharge | None = None  # 這張報價的超重補款條件（可和商品規格的不同）
 
 
 class AdminQuoteCard(_Strict):

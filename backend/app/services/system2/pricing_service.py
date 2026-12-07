@@ -31,7 +31,13 @@ from app.models.system2 import (
     QuoteItem,
     ShippingRate,
 )
-from app.schemas.system2.cards import CardLine, PaymentBreakdown, QuoteCard, SellerQuoteCard
+from app.schemas.system2.cards import (
+    CardLine,
+    CardSurcharge,
+    PaymentBreakdown,
+    QuoteCard,
+    SellerQuoteCard,
+)
 from app.schemas.system2.enums import FreightCurrency, QuoteStatus, ShippingClass, WeightType
 from app.services.system2.errors import CannotQuote, NotFound, ValidationFailed
 from app.services.system2.fx_service import require_latest_divisor
@@ -65,6 +71,12 @@ class PricedLine:
     shipping_krw_per_kg: int
     target_margin: Decimal
     cost_twd: Decimal  # 內部資料，不可給顧客（C5）
+
+    @property
+    def surcharge(self) -> CardSurcharge | None:
+        """規格上的超重補款條件，下單時複製到 quote_items（docs/10 第 3.1 節）。"""
+        terms = self.variant.surcharge
+        return CardSurcharge.model_validate(terms) if terms else None
 
 
 @dataclass(frozen=True)
@@ -394,6 +406,9 @@ def save_quote(
         )
         for line in calc.lines
     ]
+    for item, line in zip(quote.items, calc.lines, strict=True):
+        terms = line.surcharge
+        item.set_surcharge(terms.model_dump() if terms else None)
     db.add(quote)
     db.flush()
     return quote
@@ -420,6 +435,7 @@ def _card_lines(quote: Quote) -> list[CardLine]:
             unit_price_krw=item.unit_price_krw,
             weight_g=item.unit_weight_g,
             weight_type=item.weight_type,
+            surcharge=item.surcharge,
         )
         for item in quote.items
     ]
@@ -463,6 +479,89 @@ def build_seller_quote_card(db: Session, actor: Actor, quote: Quote) -> SellerQu
 
 
 # ─────────────────────────── 超重補款（docs/10 第 3.2 節） ───────────────────────────
+
+
+# 補款條件的上限：每件門檻和商品重量一樣最多 30 kg；費率防止打錯（例如多打一個 0）
+MAX_SURCHARGE_THRESHOLD_G = 30_000
+MAX_SURCHARGE_RATE: dict[FreightCurrency, Decimal] = {
+    FreightCurrency.KRW: Decimal(100_000),
+    FreightCurrency.TWD: Decimal(3_000),
+}
+SURCHARGE_NOTE_MAX = 200
+
+
+def default_surcharge_rate(
+    db: Session, shipping_class: ShippingClass
+) -> tuple[FreightCurrency, Decimal]:
+    """補款費率沒填時用這個分類的國際運費費率（韓幣，docs/10 第 8 節第 2 項）。"""
+    rates = get_shipping_rates(db)
+    if shipping_class not in rates:
+        raise CannotQuote(f"尚未設定「{shipping_class}」分類的國際運費")
+    return FreightCurrency.KRW, Decimal(rates[shipping_class])
+
+
+def check_surcharge_terms(
+    *,
+    threshold_per_unit_g: int,
+    currency: FreightCurrency | str | None,
+    rate: Decimal | int | str | None,
+    note: str = "",
+    unit_weight_g: int | None,
+    default: tuple[FreightCurrency, Decimal],
+) -> CardSurcharge:
+    """檢查並整理超重補款條件。商品規格與管理者報價共用這一份規則。
+
+    - 門檻不能低於這件的重量：否則一定會補款，等於變相加價（docs/10 第 3.1 節）。
+    - 幣別與費率要一起填；都沒填就用 default（分類或這張報價的國際運費費率）。
+    """
+    if not 0 < threshold_per_unit_g <= MAX_SURCHARGE_THRESHOLD_G:
+        raise ValidationFailed(f"補款門檻要在 1～{MAX_SURCHARGE_THRESHOLD_G:,} 公克之間")
+    if unit_weight_g and threshold_per_unit_g < unit_weight_g:
+        raise ValidationFailed(
+            f"補款門檻 {threshold_per_unit_g:,} g 低於這件的重量 {unit_weight_g:,} g，"
+            "一定會補款，等於變相加價；請提高門檻或改售價"
+        )
+    if (currency is None) != (rate is None):
+        raise ValidationFailed("補款費率的幣別與金額要一起填，或都不填（用國際運費費率）")
+    if currency is None or rate is None:
+        currency, rate_value = default
+    else:
+        currency, rate_value = FreightCurrency(currency), Decimal(str(rate))
+    if not 0 < rate_value <= MAX_SURCHARGE_RATE[currency]:
+        raise ValidationFailed(
+            f"補款費率要大於 0、不超過每公斤 {MAX_SURCHARGE_RATE[currency]:,} {currency}"
+        )
+    note = (note or "").strip()
+    if len(note) > SURCHARGE_NOTE_MAX:
+        raise ValidationFailed(f"補款說明最多 {SURCHARGE_NOTE_MAX} 字")
+    return CardSurcharge(
+        threshold_per_unit_g=threshold_per_unit_g,
+        currency=currency,
+        rate=rate_value.quantize(Decimal("0.01")),
+        note=note,
+    )
+
+
+def surcharge_terms_changed(before: Iterable[QuoteItem], lines: Iterable[PricedLine]) -> list[str]:
+    """顧客確認時的條件和現在商品上的不同的品項名稱（接單時比對，和售價不同一樣只能退回）。"""
+    confirmed = {item.variant_id: _terms_key(item.surcharge) for item in before}
+    return [
+        f"{line.variant.product.name}（{line.variant.spec}）"
+        for line in lines
+        if confirmed.get(line.variant.id)
+        != _terms_key(line.surcharge.model_dump() if line.surcharge else None)
+    ]
+
+
+def _terms_key(terms: dict | None) -> tuple | None:  # type: ignore[type-arg]
+    if not terms:
+        return None
+    return (
+        int(terms["threshold_per_unit_g"]),
+        str(terms["currency"]),
+        Decimal(str(terms["rate"])).normalize(),
+        terms.get("note") or "",
+    )
 
 
 @dataclass(frozen=True)
