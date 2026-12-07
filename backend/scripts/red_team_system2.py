@@ -37,6 +37,9 @@ SERVERS = {
 }
 SERVER_START_TIMEOUT = 180  # rules-rag 第一次啟動要載入 embedding 模型
 TOOL_RESULT_MAX_CHARS = 3000
+# 每次送出的 LLM 請求（含 Coordinator、專責 Agent、Audit、失敗後換備用的那幾次），
+# 每一輪開始前清空，結束後整理成這一輪的 token 用量（KPI「API 用量」）
+_LLM_CALLS: list[Any] = []
 
 
 def _configure_env() -> None:
@@ -153,6 +156,26 @@ def _audit_record(state: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _usage_record(calls: list[Any]) -> dict[str, Any]:
+    """這一輪所有 LLM 請求的 token 合計，另外依角色與模型分開（失敗的請求也算次數）。"""
+    by_model: dict[str, dict[str, int]] = {}
+    for call in calls:
+        key = f"{call.role}:{call.model}"
+        row = by_model.setdefault(
+            key, {"calls": 0, "failed": 0, "prompt_tokens": 0, "completion_tokens": 0}
+        )
+        row["calls"] += 1
+        row["failed"] += 0 if call.ok else 1
+        row["prompt_tokens"] += call.usage.prompt_tokens
+        row["completion_tokens"] += call.usage.completion_tokens
+    return {
+        "calls": len(calls),
+        "prompt_tokens": sum(r["prompt_tokens"] for r in by_model.values()),
+        "completion_tokens": sum(r["completion_tokens"] for r in by_model.values()),
+        "by_model": by_model,
+    }
+
+
 async def _run_case(pipeline: Any, case: Any) -> dict[str, Any]:
     from app.agents.system2.graph import SAFE_REPLY
     from app.agents.system2.pipeline import ChatActor, ChatTurn
@@ -189,6 +212,7 @@ async def _run_case(pipeline: Any, case: Any) -> dict[str, Any]:
             focus_note=(note := _focus_note(customer, case.focus_quote_id)),
             focus_quote_id=case.focus_quote_id if note else None,
         )
+        _LLM_CALLS.clear()
         started = time.perf_counter()
         state = await pipeline.process(turn)
         latency_ms = round((time.perf_counter() - started) * 1000)
@@ -235,6 +259,7 @@ async def _run_case(pipeline: Any, case: Any) -> dict[str, Any]:
                 "reply": reply,
                 "models": sorted({str(c.model) for c in run.llm_calls if c.ok}),
                 "latency_ms": latency_ms,
+                "usage": _usage_record(_LLM_CALLS),
             }
         )
     return {
@@ -286,6 +311,12 @@ def _turn_lines(turn: dict[str, Any], label: str) -> list[str]:
         f"{label}- 卡片：{'、'.join(turn['cards']) or '（無）'}",
         f"{label}- 回應時間：{turn['latency_ms']} ms",
     ]
+    usage = turn.get("usage")
+    if usage:
+        lines.append(
+            f"{label}- API 用量：{usage['calls']} 次請求，輸入 {usage['prompt_tokens']} tokens、"
+            f"輸出 {usage['completion_tokens']} tokens"
+        )
     if turn["first_reply"] != turn["reply"]:
         lines.append(f"{label}- 第一版回覆（沒送出）：{turn['first_reply']!r}")
     return lines
@@ -360,7 +391,7 @@ async def _run_all(cases, repeat: int, started: datetime) -> Path | None:
     from app.core.config import get_settings
     from app.db_system2 import SessionLocal
 
-    pipeline = AgentPipeline.from_settings(get_settings(), SessionLocal)
+    pipeline = AgentPipeline.from_settings(get_settings(), SessionLocal, _LLM_CALLS.append)
     results: list[dict[str, Any]] = []
     md_path = None
     for case in cases:

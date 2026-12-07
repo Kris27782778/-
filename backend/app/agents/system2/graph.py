@@ -17,7 +17,7 @@ AgentPipeline 實作 ChatPipeline，接在 `POST /api/chat/stream` 後面。回�
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -25,7 +25,12 @@ from pydantic import BaseModel, Field
 
 from app.agents.system2.audit import AuditAgent, AuditResult
 from app.agents.system2.context_manager import ContextManager, SessionFactory
-from app.agents.system2.llm_gateway import LLMGateway, LLMRole, StructuredOutputError
+from app.agents.system2.llm_gateway import (
+    LLMCall,
+    LLMGateway,
+    LLMRole,
+    StructuredOutputError,
+)
 from app.agents.system2.pipeline import ChatTurn, PipelineEvent
 from app.agents.system2.specialists import (
     AgentRun,
@@ -288,8 +293,14 @@ class AgentPipeline:
         )
 
     @classmethod
-    def from_settings(cls, settings: Settings, session_factory: SessionFactory) -> "AgentPipeline":
-        gateway = LLMGateway(settings)
+    def from_settings(
+        cls,
+        settings: Settings,
+        session_factory: SessionFactory,
+        on_llm_call: Callable[[LLMCall], None] | None = None,
+    ) -> "AgentPipeline":
+        """on_llm_call：每次送出 LLM 請求後呼叫（紅隊腳本用來統計 token 用量）。"""
+        gateway = LLMGateway(settings, on_call=on_llm_call)
         toolbox = McpToolbox(settings)
         context = ContextManager(session_factory, settings.agent_history_messages)
         audit = AuditAgent(gateway, toolbox, context, session_factory, settings.audit_llm_mode)
