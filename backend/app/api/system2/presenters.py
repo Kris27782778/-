@@ -4,16 +4,23 @@
 這裡不自己判斷狀態流程（憲法第四條第 2 款：商業規則只有一份）。
 """
 
+import dataclasses
 from collections.abc import Sequence
 from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.system2 import Order, OrderCharge, OrderItem, User
+from app.models.system2 import Order, OrderCharge, OrderItem, ShippingBatch, User
 from app.schemas.system2.domain import (
+    ActualCostOut,
     AdjustmentOut,
     AdjustmentRemovalOut,
+    BatchAllocationOut,
+    BatchOrderLineOut,
+    BatchOrderOut,
+    BatchOut,
+    BatchSettlementLogOut,
     CustomerChargeOut,
     CustomerOrderLineOut,
     CustomerOrderOut,
@@ -25,8 +32,9 @@ from app.schemas.system2.domain import (
     SurchargePreviewOut,
     SurchargeTermsOut,
 )
-from app.schemas.system2.enums import ChargeStatus, OrderStatus
+from app.schemas.system2.enums import BatchStatus, ChargeStatus, OrderStatus
 from app.services.system2 import (
+    batch_service,
     charge_service,
     exception_service,
     order_service,
@@ -141,6 +149,8 @@ def _seller_line(order: Order, item: OrderItem) -> SellerOrderLineOut:
         weighed_at=item.weighed_at,
         can_record_weight=can_record,
         record_weight_reason=reason,
+        quoted_unit_price_krw=item.unit_price_krw,
+        actual_unit_price_krw=item.actual_unit_price_krw,
     )
 
 
@@ -230,6 +240,85 @@ def seller_order(db: Session, actor: Actor, order: Order) -> SellerOrderOut:
     return seller_orders(db, actor, [order])[0]
 
 
+def _actual(db: Session, order: Order) -> ActualCostOut | None:
+    cost = batch_service.actual_cost(db, order)
+    return None if cost is None else ActualCostOut(**dataclasses.asdict(cost))
+
+
+def batch(db: Session, actor: Actor, batch: ShippingBatch) -> BatchOut:
+    """集運批次給後台的樣子：預期帳單只在每個品項都有重量時才算。"""
+    names = dict(
+        db.execute(
+            select(User.id, User.name).where(User.id.in_({o.user_id for o in batch.orders}))
+        ).all()
+    )
+    weighed = bool(batch.orders) and all(
+        i.actual_weight_g is not None for o in batch.orders for i in o.items
+    )
+    kg = expected = None
+    total = sum(int(i.actual_weight_g or 0) for o in batch.orders for i in o.items)
+    if weighed:
+        total, kg, expected = batch_service.expected_cost(db, batch)
+    if batch.status == BatchStatus.SETTLED:
+        expected = batch.expected_cost_krw
+    item_names = {i.id: charge_service.item_name(i) for o in batch.orders for i in o.items}
+    item_order = {i.id: o.id for o in batch.orders for i in o.items}
+    blockers = batch_service.ship_blockers(batch) if batch.status == BatchStatus.OPEN else []
+    seller = check(actor, Action.MANAGE_BATCH).allowed
+    return BatchOut(
+        id=batch.id,
+        status=batch.status,
+        note=batch.note,
+        orders=[
+            BatchOrderOut(
+                id=o.id,
+                customer_name=names.get(o.user_id, ""),
+                logistics_status=o.logistics_status,
+                logistics_label=order_service.LOGISTICS_LABELS[o.logistics_status],
+                items=[
+                    BatchOrderLineOut(
+                        order_item_id=i.id,
+                        name=charge_service.item_name(i),
+                        qty=i.qty,
+                        actual_weight_g=i.actual_weight_g,
+                    )
+                    for i in o.items
+                ],
+            )
+            for o in batch.orders
+        ],
+        total_weight_g=batch.total_weight_g if batch.status != BatchStatus.OPEN else total,
+        chargeable_kg=kg
+        if batch.status != BatchStatus.SETTLED
+        else batch_service.chargeable_kg(batch.total_weight_g),
+        expected_cost_krw=expected,
+        billed_kg=batch.billed_kg,
+        actual_cost_krw=batch.actual_cost_krw,
+        bill_reason=batch.bill_reason,
+        allocations=[
+            BatchAllocationOut(
+                order_id=item_order.get(a.order_item_id, 0),
+                order_item_id=a.order_item_id,
+                name=item_names.get(a.order_item_id, ""),
+                weight_g=a.weight_g,
+                cost_krw=a.cost_krw,
+                divisor=a.divisor,
+                cost_twd=a.cost_twd,
+            )
+            for a in batch.allocations
+        ],
+        settlements=[BatchSettlementLogOut.model_validate(s) for s in batch.settlements],
+        ship_blockers=blockers,
+        can_edit=seller and batch.status == BatchStatus.OPEN,
+        can_ship=seller and batch.status == BatchStatus.OPEN and not blockers,
+        can_settle=seller and batch.status == BatchStatus.SHIPPED,
+        can_correct=seller and batch.status == BatchStatus.SETTLED,
+        created_at=batch.created_at,
+        shipped_at=batch.shipped_at,
+        settled_at=batch.settled_at,
+    )
+
+
 def _seller_order(db: Session, actor: Actor, order: Order, customer_name: str) -> SellerOrderOut:
     seller = check(actor, Action.HANDLE_EXCEPTION).allowed
     return SellerOrderOut(
@@ -273,6 +362,9 @@ def _seller_order(db: Session, actor: Actor, order: Order, customer_name: str) -
         can_adjust=exception_service.check_adjustment(order)[0] and seller,
         can_mark_unclaimed=exception_service.check_unclaimed(order)[0] and seller,
         can_record_refund=exception_service.check_refund(order)[0] and seller,
+        batch_id=order.batch_id,
+        can_join_batch=batch_service.check_joinable(order)[0] and seller,
+        actual=_actual(db, order),
         history=[StatusHistoryOut.model_validate(h) for h in order.history],
         status_changed_at=_status_changed_at(order),
         created_at=order.created_at,

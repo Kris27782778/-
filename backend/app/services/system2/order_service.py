@@ -49,6 +49,7 @@ from app.schemas.system2.cards import (
 )
 from app.schemas.system2.enums import (
     AdjustmentStatus,
+    BatchStatus,
     ChargeStatus,
     HistoryKind,
     LogisticsStatus,
@@ -247,8 +248,14 @@ def check_transition(order: Order, to_status: OrderStatus) -> tuple[bool, str]:
     return True, ""
 
 
-def check_logistics(order: Order, to_status: LogisticsStatus) -> tuple[bool, str]:
-    """物流能不能改成 to_status：只能往後；尚未採購 → 之後的步驟要先付訂金。"""
+def check_logistics(
+    order: Order, to_status: LogisticsStatus, *, via_batch: bool = False
+) -> tuple[bool, str]:
+    """物流能不能改成 to_status：只能往後；尚未採購 → 之後的步驟要先付訂金。
+
+    via_batch：集運批次寄出時呼叫（batch_service.ship_batch）。批次還沒寄出的訂單，
+    單筆不能改成已寄往台灣以後的步驟，要整批寄出（docs/11 第 4.1 節）。
+    """
     if order.status not in LOGISTICS_EDITABLE:
         return False, f"訂單是「{STATUS_LABELS[order.status]}」，不能更新物流"
     current = order.logistics_status
@@ -264,6 +271,14 @@ def check_logistics(order: Order, to_status: LogisticsStatus) -> tuple[bool, str
         return False, "部分缺貨的訂單修改還在等顧客決定，不能開始採購"
     if to_status == L.RETURNED_UNCLAIMED:
         return False, "未取貨請用「未取貨退回」處理"
+    batch = order.batch
+    if (
+        not via_batch
+        and batch is not None
+        and batch.status == BatchStatus.OPEN
+        and logistics_index(to_status) >= LOGISTICS_FLOW.index(L.SHIPPED_TW)
+    ):
+        return False, f"這筆訂單在集運批次 #{batch.id}，請用「批次寄出」"
     if logistics_index(to_status) >= LOGISTICS_FLOW.index(COD_FROM):
         # 寄出後賣貨便的代收金額就定了，補款要在這之前決定（docs/10 第 3.3 節）
         blockers = surcharge_blockers(order)
@@ -341,6 +356,7 @@ def _order_query():  # type: ignore[no-untyped-def]
         selectinload(Order.payments),
         selectinload(Order.charges),
         selectinload(Order.adjustments),
+        selectinload(Order.batch),
         selectinload(Order.quote).selectinload(Quote.items).selectinload(QuoteItem.variant),
     )
 
@@ -722,7 +738,12 @@ def reject_order(
 
 
 def update_logistics(
-    db: Session, actor: Actor, order_id: int, to_status: LogisticsStatus, note: str = ""
+    db: Session,
+    actor: Actor,
+    order_id: int,
+    to_status: LogisticsStatus,
+    note: str = "",
+    purchase_prices: dict[int, int] | None = None,
 ) -> Order:
     """更新物流狀態（PATCH /api/orders/{id}/logistics、order-mcp）。只能往後，可以跳過幾步。
 
@@ -735,6 +756,13 @@ def update_logistics(
     allowed, reason = check_logistics(order, to_status)
     if not allowed:
         raise InvalidTransition(reason, order_id=order_id, to_status=str(to_status))
+    if purchase_prices:
+        # 實際採購價只在離開「尚未採購」時填（docs/11 第 7 節第 7 項）
+        if order.logistics_status != L.NOT_PURCHASED:
+            raise ValidationFailed("實際採購價要在改成「已採購」時填")
+        from app.services.system2 import batch_service
+
+        batch_service.set_purchase_prices(order, purchase_prices)
     _apply_logistics(db, actor, order, to_status, note)
     db.commit()
     return order

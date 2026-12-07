@@ -56,6 +56,7 @@ class Action(StrEnum):
     RECORD_WEIGHT = "record_weight"  # 記錄實際重量（docs/10 第 2 節）
     DECIDE_CHARGE = "decide_charge"  # 確認或不收超重補款（docs/10 第 3.3 節）
     HANDLE_EXCEPTION = "handle_exception"  # 缺貨取消、部分缺貨、退款、未取貨（docs/11 第 3 節）
+    MANAGE_BATCH = "manage_batch"  # 集運批次：建立、寄出、結算（docs/11 第 4 節）
 
 
 OWNER_OR_SELLER = frozenset(

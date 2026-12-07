@@ -384,6 +384,52 @@ export function ProgressDialog({
   onDone: (updated: SellerOrder[]) => void;
 }) {
   const open = kind !== null && orders.length > 0;
+  // 單筆從「尚未採購」往後改：可以填實際採購價（docs/11 第 7 節第 7 項），預設是報價時的價格
+  const purchasing =
+    kind === "advance" && orders.length === 1 && orders[0].logistics_status === "not_purchased";
+  return (
+    <ProgressDialogContent
+      key={open ? `${kind}-${orders.map((o) => o.id).join(",")}-${to}` : "closed"}
+      orders={orders}
+      kind={kind}
+      to={to}
+      open={open}
+      purchasing={purchasing}
+      onClose={onClose}
+      onDone={onDone}
+    />
+  );
+}
+
+function ProgressDialogContent({
+  orders,
+  kind,
+  to,
+  open,
+  purchasing,
+  onClose,
+  onDone,
+}: {
+  orders: SellerOrder[];
+  kind: "advance" | "record_balance" | "complete" | null;
+  to: LogisticsStatus | null;
+  open: boolean;
+  purchasing: boolean;
+  onClose: () => void;
+  onDone: (updated: SellerOrder[]) => void;
+}) {
+  const [prices, setPrices] = useState<Record<number, string>>(() =>
+    purchasing
+      ? Object.fromEntries(orders[0].items.map((i) => [i.id, String(i.quoted_unit_price_krw)]))
+      : {},
+  );
+  // 和報價不同的才送出；沒改的品項當成和報價一樣
+  const changed = purchasing
+    ? orders[0].items
+        .filter((i) => Number(prices[i.id]) > 0 && Number(prices[i.id]) !== i.quoted_unit_price_krw)
+        .map((i) => ({ item_id: i.id, unit_price_krw: Math.round(Number(prices[i.id])) }))
+    : [];
+  const invalid = purchasing && orders[0].items.some((i) => !(Number(prices[i.id]) > 0));
   const title =
     kind === "record_balance"
       ? "登記尾款入帳"
@@ -395,6 +441,7 @@ export function ProgressDialog({
       open={open}
       title={title}
       confirmLabel="確認"
+      confirmDisabled={invalid}
       onClose={onClose}
       onConfirm={async () => {
         // 多筆物流用批次 API：任何一筆不能改就整批不改，不會只改到一半
@@ -410,7 +457,7 @@ export function ProgressDialog({
                     ? client.recordBalance(o.id)
                     : kind === "complete"
                       ? client.completeOrder(o.id)
-                      : client.updateLogistics(o.id, to!),
+                      : client.updateLogistics(o.id, to!, "", changed),
                 ),
               );
         onDone(updated);
@@ -432,6 +479,31 @@ export function ProgressDialog({
             orders.some((o) => o.payment_status === "deposit_paid") &&
             " 寄出 7-ELEVEN 後付款狀態會改成「尾款待收」，並通知顧客取貨付款金額。"}
         </p>
+      )}
+      {purchasing && (
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-1 font-medium">實際採購價（韓幣單價，預設是報價時的價格）</legend>
+          {orders[0].items.map((item) => (
+            <label key={item.id} className="flex min-h-11 items-center justify-between gap-3">
+              <span>
+                {item.name} × {item.qty}
+              </span>
+              <span className="flex items-center gap-1">
+                ₩
+                <input
+                  type="number"
+                  min={1}
+                  inputMode="numeric"
+                  value={prices[item.id] ?? ""}
+                  onChange={(e) => setPrices((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                  aria-label={`${item.name} 實際採購單價（韓幣）`}
+                  className={`${INPUT} w-32 text-right tabular-nums`}
+                />
+              </span>
+            </label>
+          ))}
+          <p className="text-muted-foreground">只影響後台的實際毛利，不會改顧客的金額。</p>
+        </fieldset>
       )}
       <ul className="flex max-h-48 flex-col gap-1.5 overflow-y-auto">
         {orders.map((o) => (

@@ -553,15 +553,55 @@ class AdminQuotePriceChange(Base):
 
 
 class ShippingBatch(Base):
+    """集運批次（docs/11 第 4 節）：同一批從韓國寄往台灣的訂單，收到集運帳單後結算、分攤運費。"""
+
     __tablename__ = "shipping_batches"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     status: Mapped[BatchStatus] = mapped_column(str_enum(BatchStatus, 10), default=BatchStatus.OPEN)
-    total_weight_g: Mapped[int] = mapped_column(Integer, default=0)
-    billed_kg: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 整批重量進位後計費
-    actual_cost_krw: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    total_weight_g: Mapped[int] = mapped_column(Integer, default=0)  # 寄出時的實際總重量
+    billed_kg: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 帳單上的計費公斤數
+    actual_cost_krw: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 帳單金額
+    # 程式依實際重量算的預期帳單（無條件進位到整公斤、最低 1 公斤 × 各品項鎖價時的運費費率）
+    expected_cost_krw: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 帳單和預期不同時的原因，或修正結算的原因
+    bill_reason: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # 每次結算與修正的紀錄：[{billed_kg, actual_cost_krw, expected_cost_krw, reason, by, at}]
+    settlements: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
+    shipped_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
     settled_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+    settled_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+    orders: Mapped[list["Order"]] = relationship(back_populates="batch", order_by="Order.id")
+    allocations: Mapped[list["BatchAllocation"]] = relationship(
+        back_populates="batch", cascade="all, delete-orphan", order_by="BatchAllocation.id"
+    )
+
+
+class BatchAllocation(Base):
+    """結算時分攤到每個品項的實際國際運費（docs/11 第 4.2 節）。結算後鎖住，修正結算時整批重寫。
+
+    cost_krw 照實際重量比例分，四捨五入的零頭給最重的品項，加總一定等於帳單；
+    cost_twd 用這筆訂單鎖價時的除數換算（除數也存下來）。
+    """
+
+    __tablename__ = "batch_allocations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    batch_id: Mapped[int] = mapped_column(
+        ForeignKey("shipping_batches.id", ondelete="CASCADE"), index=True
+    )
+    order_item_id: Mapped[int] = mapped_column(ForeignKey("order_items.id", ondelete="CASCADE"))
+    weight_g: Mapped[int] = mapped_column(Integer)
+    cost_krw: Mapped[int] = mapped_column(Integer)
+    divisor: Mapped[Decimal] = mapped_column(Numeric(8, 3))
+    cost_twd: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+
+    batch: Mapped[ShippingBatch] = relationship(back_populates="allocations")
+    order_item: Mapped["OrderItem"] = relationship()
 
 
 class Order(Base):
@@ -619,6 +659,7 @@ class Order(Base):
     charges: Mapped[list["OrderCharge"]] = relationship(
         back_populates="order", cascade="all, delete-orphan", order_by="OrderCharge.id"
     )
+    batch: Mapped[ShippingBatch | None] = relationship(back_populates="orders")
     adjustments: Mapped[list["OrderAdjustment"]] = relationship(
         back_populates="order", cascade="all, delete-orphan", order_by="OrderAdjustment.id"
     )
@@ -636,6 +677,8 @@ class OrderItem(Base):
     unit_price_krw: Mapped[int] = mapped_column(Integer)
     # 韓國倉收貨後管理者秤的實際重量（整個品項、含數量；docs/10 第 2 節）
     actual_weight_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 管理者改成「已採購」時填的實際韓幣單價；沒填就當成和報價一樣（docs/11 第 7 節第 7 項）
+    actual_unit_price_krw: Mapped[int | None] = mapped_column(Integer, nullable=True)
     weighed_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
     weighed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 

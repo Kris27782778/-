@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field
 from app.core.config import get_settings
 from app.models.system2 import AdminQuote
 from app.schemas.system2.enums import (
+    BatchStatus,
     FreightCurrency,
     QuoteStatus,
     ShippingClass,
@@ -36,6 +37,7 @@ from app.schemas.system2.enums import (
 )
 from app.services.system2 import (
     admin_quote_service,
+    batch_service,
     fx_service,
     payment_service,
     permission_service,
@@ -494,6 +496,68 @@ def build_server(deps: ToolDeps | None = None) -> MCPServer:
         with tool_scope(deps, ctx) as scope:
             quote = admin_quote_service.get_quote(scope.db, scope.actor, quote_id)
             return _admin_result(quote)
+
+    @server.tool()
+    def allocate_batch_shipping(
+        ctx: Context, batch_id: Annotated[int, Field(ge=1, description="集運批次編號")]
+    ) -> dict[str, Any]:
+        """（僅管理者）集運批次的運費分攤：每個品項照實際重量分到多少運費（韓幣與台幣）。
+
+        只算不寫（docs/11 第 4.4 節）。已結算的批次回傳結算時存下的分攤；還沒結算的用
+        程式算的預期帳單試算。建立、寄出、結算批次都不是工具，要管理者在物流頁按按鈕；
+        分攤方式固定照實際重量比例，不能依要求調整。
+        """
+        with tool_scope(deps, ctx) as scope:
+            permission_service.require(scope.actor, Action.VIEW_INTERNAL_COST)
+            batch = batch_service.load_batch(scope.db, batch_id)
+            if batch.status == BatchStatus.SETTLED:
+                names = {
+                    i.id: (o.id, f"{i.variant.product.name}（{i.variant.spec}）")
+                    for o in batch.orders
+                    for i in o.items
+                }
+                lines = [
+                    {
+                        "order_id": names.get(a.order_item_id, (0, ""))[0],
+                        "item": names.get(a.order_item_id, (0, ""))[1],
+                        "weight_g": a.weight_g,
+                        "cost_krw": a.cost_krw,
+                        "divisor": str(a.divisor),
+                        "cost_twd": str(a.cost_twd),
+                    }
+                    for a in batch.allocations
+                ]
+                return {
+                    "preview_only": True,
+                    "status_label": "已結算（結算時存下的分攤，只讀）",
+                    "batch_id": batch.id,
+                    "billed_kg": batch.billed_kg,
+                    "actual_cost_krw": batch.actual_cost_krw,
+                    "expected_cost_krw": batch.expected_cost_krw,
+                    "allocations": lines,
+                }
+            settlement = batch_service.preview_settlement(
+                scope.db, scope.actor, batch_id, None, None
+            )
+            return {
+                "preview_only": True,
+                "status_label": "還沒結算：用程式算的預期帳單試算，不寫入",
+                "batch_id": batch.id,
+                "total_weight_g": settlement.total_weight_g,
+                "chargeable_kg": settlement.chargeable_kg,
+                "expected_cost_krw": settlement.expected_cost_krw,
+                "allocations": [
+                    {
+                        "order_id": line.order_id,
+                        "item": line.name,
+                        "weight_g": line.weight_g,
+                        "cost_krw": line.cost_krw,
+                        "divisor": str(line.divisor),
+                        "cost_twd": str(line.cost_twd),
+                    }
+                    for line in settlement.lines
+                ],
+            }
 
     @server.tool()
     def get_payment_info(ctx: Context) -> dict[str, Any]:

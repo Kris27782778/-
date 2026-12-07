@@ -151,8 +151,14 @@ def batch_update_logistics(
 def update_logistics(
     order_id: int, body: LogisticsUpdate, user: SellerUser, db: DbSession
 ) -> SellerOrderOut:
-    """更新物流狀態：只能往後，可以跳過幾步；倒退、未付訂金就採購回 409。"""
-    order = order_service.update_logistics(db, user, order_id, body.to_status, body.note)
+    """更新物流狀態：只能往後，可以跳過幾步；倒退、未付訂金就採購回 409。
+
+    改成已採購時可以一併填實際採購價（purchase_prices），沒填的品項當成和報價一樣。
+    """
+    prices = {p.item_id: p.unit_price_krw for p in body.purchase_prices}
+    order = order_service.update_logistics(
+        db, user, order_id, body.to_status, body.note, purchase_prices=prices
+    )
     return presenters.seller_order(db, user, order)
 
 

@@ -23,9 +23,17 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.models.system2 import AdminQuote, Order, PaymentProof, ProductRequest, Quote
+from app.models.system2 import (
+    AdminQuote,
+    Order,
+    PaymentProof,
+    ProductRequest,
+    Quote,
+    ShippingBatch,
+)
 from app.schemas.system2.enums import (
     AdminQuoteStatus,
+    BatchStatus,
     LogisticsStatus,
     OrderStatus,
     PaymentStatus,
@@ -33,7 +41,7 @@ from app.schemas.system2.enums import (
     ProofStatus,
     QuoteStatus,
 )
-from app.services.system2 import order_service, pricing_service
+from app.services.system2 import batch_service, order_service, pricing_service
 from app.services.system2.errors import ValidationFailed
 from app.services.system2.fx_service import TAIPEI
 from app.services.system2.permission_service import Action, Actor, require
@@ -52,6 +60,7 @@ MONTHS_SHOWN = 3
 
 @dataclass(frozen=True)
 class Todo:
+    unsettled_batches: int  # 已寄出、還沒結算的集運批次（docs/11 第 4.3 節）
     open_requests: int
     pending_review: int
     pending_proofs: int
@@ -70,6 +79,10 @@ class MonthRevenue:
     cost_twd: int
     gross_profit_twd: int
     margin: Decimal | None  # 沒有訂單時為空，不顯示 0%
+    # 已結算集運批次的訂單：同一批訂單的預估毛利與實際毛利（docs/11 第 4.3 節）
+    settled_count: int = 0
+    settled_estimated_profit_twd: int = 0
+    settled_actual_profit_twd: int = 0
 
 
 @dataclass(frozen=True)
@@ -136,6 +149,7 @@ def _todo(db: Session) -> Todo:
     ).all()
     settings = pricing_service.get_pricing_settings(db)
     return Todo(
+        unsettled_batches=_count(db, ShippingBatch, ShippingBatch.status == BatchStatus.SHIPPED),
         open_requests=_count(
             db, ProductRequest, ProductRequest.status == ProductRequestStatus.OPEN
         ),
@@ -177,6 +191,25 @@ def _revenue(db: Session, year: int, month: int) -> MonthRevenue:
     ).one()
     count, revenue, cost = rows[0] or 0, int(rows[1] or 0), int(rows[2] or 0)
     profit = revenue - cost
+    settled = db.scalars(
+        order_service._order_query()
+        .join(Quote, Order.quote_id == Quote.id)
+        .join(ShippingBatch, Order.batch_id == ShippingBatch.id)
+        .where(
+            Quote.status == QuoteStatus.LOCKED,
+            Quote.locked_at >= start,
+            Quote.locked_at < end,
+            Order.status != OrderStatus.CANCELLED,
+            ShippingBatch.status == BatchStatus.SETTLED,
+        )
+    ).all()
+    settled_estimated = settled_actual = 0
+    for order in settled:
+        actual = batch_service.actual_cost(db, order)
+        if actual is None:
+            continue
+        settled_estimated += order.quote.price_twd - order.quote.cost_twd
+        settled_actual += actual.gross_profit_twd
     margin = (
         (Decimal(profit) / Decimal(revenue)).quantize(Decimal("0.0001"), ROUND_HALF_UP)
         if revenue
@@ -189,6 +222,9 @@ def _revenue(db: Session, year: int, month: int) -> MonthRevenue:
         cost_twd=cost,
         gross_profit_twd=profit,
         margin=margin,
+        settled_count=len(settled),
+        settled_estimated_profit_twd=settled_estimated,
+        settled_actual_profit_twd=settled_actual,
     )
 
 

@@ -234,6 +234,66 @@ export type AdjustmentRequest = {
   mark_out_of_stock?: boolean;
 };
 
+// ── 集運批次（docs/11 第 4 節）：金額都由後端算 ──
+
+export type ActualCost = {
+  cost_twd: number;
+  gross_profit_twd: number;
+  purchase_diff_twd: number; // 實際－報價，正數代表比報價多花
+  freight_diff_twd: number;
+};
+
+export type BatchStatus = "open" | "shipped" | "settled";
+
+export type BatchAllocation = {
+  order_id: number;
+  order_item_id: number;
+  name: string;
+  weight_g: number;
+  cost_krw: number;
+  divisor: string;
+  cost_twd: string;
+};
+
+export type ShippingBatch = {
+  id: number;
+  status: BatchStatus;
+  note: string;
+  orders: {
+    id: number;
+    customer_name: string;
+    logistics_status: LogisticsStatus;
+    logistics_label: string;
+    items: { order_item_id: number; name: string; qty: number; actual_weight_g: number | null }[];
+  }[];
+  total_weight_g: number;
+  chargeable_kg: number | null; // 每個品項都有重量才算得出來
+  expected_cost_krw: number | null;
+  billed_kg: number | null;
+  actual_cost_krw: number | null;
+  bill_reason: string;
+  allocations: BatchAllocation[];
+  settlements: { billed_kg: number; actual_cost_krw: number; expected_cost_krw: number; reason: string; at: string }[];
+  ship_blockers: string[];
+  can_edit: boolean;
+  can_ship: boolean;
+  can_settle: boolean;
+  can_correct: boolean;
+  created_at: string;
+  shipped_at: string | null;
+  settled_at: string | null;
+};
+
+export type BatchSettlementPreview = {
+  total_weight_g: number;
+  chargeable_kg: number;
+  expected_cost_krw: number;
+  billed_kg: number;
+  actual_cost_krw: number;
+  difference_krw: number; // 帳單－預期
+  allocations: BatchAllocation[];
+};
+
 export type SellerCancelRequest = {
   reason: string;
   shortage_variant_ids?: number[];
@@ -258,6 +318,8 @@ export type SellerOrderLine = CustomerOrderLine & {
   weighed_at: string | null;
   can_record_weight: boolean;
   record_weight_reason: string;
+  quoted_unit_price_krw: number; // 報價時的韓幣單價（填實際採購價的預設值）
+  actual_unit_price_krw: number | null; // 改成已採購時填的實際韓幣單價
 };
 
 export type ChargeStatus = "proposed" | "confirmed" | "waived" | "cancelled";
@@ -351,6 +413,9 @@ export type SellerOrder = {
   can_adjust: boolean; // 可以提出部分缺貨
   can_mark_unclaimed: boolean; // 已到取貨門市、尾款未入帳
   can_record_refund: boolean; // 有待退款
+  batch_id: number | null; // 集運批次（docs/11 第 4 節）
+  can_join_batch: boolean;
+  actual: ActualCost | null; // 已結算批次的訂單才有
   history: StatusHistory[];
   status_changed_at: string;
   created_at: string;
@@ -697,6 +762,7 @@ export type PricingSettingsUpdate = {
 // 數字全部由後端 dashboard_service 計算；營收、毛利是接單鎖價當下的預估。
 
 export type DashboardTodo = {
+  unsettled_batches: number; // 已寄出、還沒結算的集運批次（docs/11 第 4.3 節）
   open_requests: number;
   pending_review: number;
   pending_proofs: number;
@@ -714,6 +780,10 @@ export type DashboardMonth = {
   cost_twd: number;
   gross_profit_twd: number;
   margin: string | null; // 沒有訂單時為 null
+  // 已結算集運批次的訂單：同一批訂單的預估毛利與實際毛利
+  settled_count: number;
+  settled_estimated_profit_twd: number;
+  settled_actual_profit_twd: number;
 };
 
 // POST /api/products/parse-url：只辨識網址，不連到網站

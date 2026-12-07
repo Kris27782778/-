@@ -225,3 +225,38 @@ async def test_list_orders_summary_has_surcharge_fields(env: McpEnv) -> None:
         {"charge_id": order.charges[0].id, "item_id": order.items[0].id, "amount_twd": 100}
     ]
     assert summary["surcharge_blockers"]
+
+
+# ── pricing-mcp.allocate_batch_shipping（docs/11 第 4.4 節）──
+
+
+async def test_allocate_batch_shipping_is_read_only_admin_tool(env: McpEnv) -> None:
+    from app.mcp_client import AGENT_TOOLS, AgentName
+    from app.models.system2 import ShippingBatch
+    from app.services.system2 import batch_service
+
+    owners = [a for a, tools in AGENT_TOOLS.items() if "allocate_batch_shipping" in tools]
+    assert owners == [AgentName.ADMIN]
+
+    order = env.deposit_paid()
+    order_service.update_logistics(env.db, env.seller, order.id, L.KR_RECEIVED)
+    order = order_service.load_order(env.db, order.id)
+    charge_service.record_actual_weight(env.db, env.seller, order.id, order.items[0].id, 1500)
+    batch = batch_service.create_batch(env.db, env.seller, [order.id])
+    batch_service.ship_batch(env.db, env.seller, batch.id)
+
+    result = data(
+        await env.call(
+            "pricing", "allocate_batch_shipping", {"batch_id": batch.id}, as_user=env.seller
+        )
+    )
+    assert result["preview_only"] is True
+    assert result["chargeable_kg"] == 2
+    assert sum(a["cost_krw"] for a in result["allocations"]) == result["expected_cost_krw"]
+    env.db.expire_all()
+    assert env.db.get(ShippingBatch, batch.id).status == "shipped"  # 沒有寫入
+
+    denied = await env.call(
+        "pricing", "allocate_batch_shipping", {"batch_id": batch.id}, as_user=env.an
+    )
+    assert denied.is_error

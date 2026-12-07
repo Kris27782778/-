@@ -66,6 +66,7 @@ def test_counts_follow_the_definitions(api):
         "arrived_unpaid": 1,
         "balance_due_twd": payment_service.balance_due(api.db, arrived),
         "draft_admin_quotes": 1,
+        "unsettled_batches": 0,
     }
 
     # 本月營收：接單鎖價的 4 筆（已取消的不算，草稿與待確認還沒鎖價）
@@ -109,6 +110,9 @@ def test_month_follows_taipei_time_and_lock_time(api):
         "cost_twd": 0,
         "gross_profit_twd": 0,
         "margin": None,
+        "settled_count": 0,
+        "settled_estimated_profit_twd": 0,
+        "settled_actual_profit_twd": 0,
     }
 
 

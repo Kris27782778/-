@@ -9,6 +9,9 @@ import { ProgressDialog } from "@/components/system2/seller/SellerDialogs";
 import SellerOrderCard, {
   type SellerAction,
 } from "@/components/system2/seller/SellerOrderCard";
+import BatchesPanel, {
+  JoinBatchDialog,
+} from "@/components/system2/shipments/BatchesPanel";
 import OrderWeights from "@/components/system2/shipments/OrderWeights";
 import WeightDialog from "@/components/system2/shipments/WeightDialog";
 import { Loading } from "@/components/system/Guards";
@@ -36,15 +39,22 @@ const IN_TRANSIT = LOGISTICS_FLOW.slice(
 );
 
 const loadOrders = () => client.sellerOrders();
+const loadBatches = () => client.batches();
+
+// 「集運批次」分頁（docs/11 第 4 節）和物流狀態分頁並列
+type Tab = LogisticsStatus | "batches";
 
 export default function ShipmentsBoard() {
   const orders = useLoad(loadOrders);
+  const batches = useLoad(loadBatches);
   const router = useRouter();
   const pathname = usePathname();
   // 分頁記在網址（?tab=物流狀態），總覽的卡片可以直接打開
   const requested = useSearchParams().get("tab");
-  const [tab, setTab] = useState<LogisticsStatus | null>(
-    LOGISTICS_FLOW.find((s) => s === requested) ?? null,
+  const [tab, setTab] = useState<Tab | null>(
+    requested === "batches"
+      ? "batches"
+      : (LOGISTICS_FLOW.find((s) => s === requested) ?? null),
   );
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [target, setTarget] = useState<LogisticsStatus | "">("");
@@ -57,6 +67,7 @@ export default function ShipmentsBoard() {
     item: SellerOrderLine;
   } | null>(null);
   const [unclaimed, setUnclaimed] = useState<SellerOrder | null>(null);
+  const [joining, setJoining] = useState<SellerOrder[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
 
   const shipping = (orders.data ?? []).filter(inShipping);
@@ -65,10 +76,19 @@ export default function ShipmentsBoard() {
     counts.set(o.logistics_status, (counts.get(o.logistics_status) ?? 0) + 1);
   // 預設打開第一個有訂單的狀態；?tab=in_transit（總覽的「運送中」）打開運送中範圍內第一個有訂單的狀態
   const range = requested === "in_transit" ? IN_TRANSIT : LOGISTICS_FLOW;
-  const active = tab ?? range.find((s) => counts.has(s)) ?? range[0];
+  const active: Tab = tab ?? range.find((s) => counts.has(s)) ?? range[0];
   const visible = shipping.filter((o) => o.logistics_status === active);
-  const selectable = visible.filter((o) => o.allowed_logistics.length > 0);
+  const selectable = visible.filter(
+    (o) => o.allowed_logistics.length > 0 || o.can_join_batch,
+  );
+  const openBatches = (batches.data ?? []).filter((b) => b.status === "open");
+  const unsettled = (batches.data ?? []).filter(
+    (b) => b.status !== "settled",
+  ).length;
   const selectedOrders = visible.filter((o) => selected.has(o.id));
+  // 每一筆都能加入批次（後端 can_join_batch）才出現「加入集運批次」
+  const canJoin =
+    selectedOrders.length > 0 && selectedOrders.every((o) => o.can_join_batch);
   // 批次只能選每一筆都允許的物流狀態；同一分頁的訂單目前狀態相同，通常選項也相同
   const commonTargets = LOGISTICS_FLOW.filter(
     (s) =>
@@ -76,7 +96,7 @@ export default function ShipmentsBoard() {
       selectedOrders.every((o) => o.allowed_logistics.includes(s)),
   );
 
-  function switchTab(next: LogisticsStatus) {
+  function switchTab(next: Tab) {
     setTab(next);
     setSelected(new Set());
     setTarget("");
@@ -100,7 +120,17 @@ export default function ShipmentsBoard() {
     setAdvance(null);
     setWeighing(null);
     setUnclaimed(null);
+    setJoining([]);
     setNotice(message);
+  }
+
+  // 批次變了：訂單的物流與 can_* 也跟著變，兩份都重新讀
+  function reloadAll(message: string) {
+    setSelected(new Set());
+    setJoining([]);
+    setNotice(message);
+    orders.reload();
+    batches.reload();
   }
 
   return (
@@ -115,6 +145,15 @@ export default function ShipmentsBoard() {
           "markUnclaimed",
           "surchargePreview",
           "recordActualWeight",
+          "batches",
+          "createBatch",
+          "addToBatch",
+          "removeFromBatch",
+          "deleteBatch",
+          "shipBatch",
+          "settlementPreview",
+          "settleBatch",
+          "correctSettlement",
         ]}
       />
 
@@ -156,6 +195,30 @@ export default function ShipmentsBoard() {
             </button>
           );
         })}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={active === "batches"}
+          onClick={() => switchTab("batches")}
+          className={`press flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap ${
+            active === "batches"
+              ? "bg-primary-soft text-primary"
+              : "text-foreground hover:bg-muted"
+          }`}
+        >
+          集運批次
+          {unsettled > 0 && (
+            <span
+              className={`min-w-5 rounded-full px-1.5 text-center text-xs tabular-nums ${
+                active === "batches"
+                  ? "bg-primary text-on-primary"
+                  : "bg-muted text-muted-foreground"
+              }`}
+            >
+              {unsettled}
+            </span>
+          )}
+        </button>
       </div>
 
       {notice && (
@@ -174,7 +237,7 @@ export default function ShipmentsBoard() {
         </p>
       )}
 
-      {selectable.length > 0 && (
+      {active !== "batches" && selectable.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-muted/60 px-4 py-2.5 text-sm">
           <label className="flex min-h-11 cursor-pointer items-center gap-2">
             <input
@@ -197,6 +260,18 @@ export default function ShipmentsBoard() {
           </span>
           {selectedOrders.length > 0 && (
             <span className="ml-auto flex flex-wrap items-center gap-2">
+              {canJoin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotice(null);
+                    setJoining(selectedOrders);
+                  }}
+                  className="press min-h-11 cursor-pointer rounded-md border border-border-strong bg-card px-4 font-medium whitespace-nowrap hover:bg-muted"
+                >
+                  加入集運批次
+                </button>
+              )}
               {commonTargets.length > 0 ? (
                 <>
                   <select
@@ -227,7 +302,7 @@ export default function ShipmentsBoard() {
                     {selectedOrders.length} 筆一起更新
                   </button>
                 </>
-              ) : (
+              ) : canJoin ? null : (
                 <span className="text-warning">
                   選到的訂單沒有共同可以更新的物流狀態，請分開更新。
                 </span>
@@ -242,7 +317,26 @@ export default function ShipmentsBoard() {
       )}
       {orders.loading && <Loading />}
 
-      {orders.data && (
+      {active === "batches" && (
+        <div role="tabpanel" aria-label="集運批次">
+          {batches.error && (
+            <ErrorBox message={batches.error} onRetry={batches.reload} />
+          )}
+          {batches.loading && <Loading />}
+          {batches.data && (
+            <BatchesPanel
+              batches={batches.data}
+              onChange={() => {
+                orders.reload();
+                batches.reload();
+              }}
+              onNotice={setNotice}
+            />
+          )}
+        </div>
+      )}
+
+      {active !== "batches" && orders.data && (
         <div
           role="tabpanel"
           aria-label={logisticsLabel(active)}
@@ -258,7 +352,9 @@ export default function ShipmentsBoard() {
               <SellerOrderCard
                 key={order.id}
                 order={order}
-                selectable={order.allowed_logistics.length > 0}
+                selectable={
+                  order.allowed_logistics.length > 0 || order.can_join_batch
+                }
                 selected={selected.has(order.id)}
                 onToggleSelect={() => toggle(order.id)}
                 actionKinds={ACTIONS}
@@ -266,7 +362,8 @@ export default function ShipmentsBoard() {
                   setNotice(null);
                   if (action.kind === "advance")
                     setAdvance({ to: action.to, orders: [order] });
-                  else if (action.kind === "mark_unclaimed") setUnclaimed(order);
+                  else if (action.kind === "mark_unclaimed")
+                    setUnclaimed(order);
                 }}
               >
                 <OrderWeights
@@ -294,11 +391,24 @@ export default function ShipmentsBoard() {
           )
         }
       />
+      <JoinBatchDialog
+        orders={joining}
+        openBatches={openBatches}
+        onClose={() => setJoining([])}
+        onDone={(b) =>
+          reloadAll(
+            `已加入集運批次 #${b.id}（共 ${b.orders.length} 筆），物流改成「等待集運」。到「集運批次」分頁寄出。`,
+          )
+        }
+      />
       <UnclaimedDialog
         order={unclaimed}
         onClose={() => setUnclaimed(null)}
         onDone={(o) =>
-          replace([o], `已把 #${o.id} 標記為未取貨退回，訂單取消、訂金不退，已通知顧客。`)
+          replace(
+            [o],
+            `已把 #${o.id} 標記為未取貨退回，訂單取消、訂金不退，已通知顧客。`,
+          )
         }
       />
       <WeightDialog

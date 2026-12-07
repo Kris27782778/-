@@ -19,6 +19,7 @@ from app.schemas.system2.cards import (
 )
 from app.schemas.system2.enums import (
     AdjustmentStatus,
+    BatchStatus,
     ChargeKind,
     ChargeStatus,
     FreightCurrency,
@@ -387,6 +388,8 @@ class SellerOrderLineOut(CustomerOrderLineOut):
     weighed_at: datetime | None
     can_record_weight: bool
     record_weight_reason: str  # 不能記錄時的原因
+    quoted_unit_price_krw: int  # 報價時的韓幣單價（填實際採購價的預設值）
+    actual_unit_price_krw: int | None  # 改成已採購時填的實際韓幣單價；沒填是 None
 
 
 class CustomerChargeOut(BaseModel):
@@ -505,11 +508,18 @@ class OrderStatusUpdate(_Request):
     note: str = Field(default="", max_length=500)
 
 
+class PurchasePriceIn(_Request):
+    item_id: PositiveInt
+    unit_price_krw: int = Field(ge=1, le=10_000_000)
+
+
 class LogisticsUpdate(_Request):
     """管理者更新物流狀態（PATCH /api/orders/{id}/logistics）：只能往後，可以跳過幾步。"""
 
     to_status: LogisticsStatus
     note: str = Field(default="", max_length=500)
+    # 改成「已採購」時可以填實際付的韓幣單價；沒填的品項當成和報價一樣（docs/11 第 7 節第 7 項）
+    purchase_prices: list[PurchasePriceIn] = Field(default_factory=list, max_length=50)
 
 
 class LogisticsBatchUpdate(_Request):
@@ -654,6 +664,15 @@ class CustomerOrderOut(BaseModel):
     updated_at: datetime
 
 
+class ActualCostOut(BaseModel):
+    """集運批次結算後的實際成本（docs/11 第 4.2 節）。差額是實際－報價，正數代表比報價多花。"""
+
+    cost_twd: int
+    gross_profit_twd: int
+    purchase_diff_twd: int
+    freight_diff_twd: int
+
+
 class SellerOrderOut(BaseModel):
     """管理者後台的訂單（GET /api/orders）：含內部成本與毛利，只回傳給管理者。
 
@@ -694,6 +713,11 @@ class SellerOrderOut(BaseModel):
     can_adjust: bool  # 部分缺貨
     can_mark_unclaimed: bool
     can_record_refund: bool
+    # 集運批次（docs/11 第 4 節）
+    batch_id: int | None
+    can_join_batch: bool  # 韓國倉已收貨／等待集運、還沒在批次裡
+    # 已結算批次的訂單才有：實際成本與毛利（內部資料，只給管理者）
+    actual: ActualCostOut | None
     history: list[StatusHistoryOut]
     status_changed_at: datetime  # 進入目前狀態的時間，前端用來顯示「已等待 N 天」
     created_at: datetime
@@ -894,6 +918,7 @@ class CartOut(BaseModel):
 class DashboardTodoOut(_Response):
     """GET /api/dashboard/todo：待辦數量（只給管理者）。"""
 
+    unsettled_batches: int  # 已寄出、還沒結算的集運批次（docs/11 第 4.3 節）
     open_requests: int
     pending_review: int
     pending_proofs: int
@@ -911,6 +936,10 @@ class DashboardMonthOut(_Response):
     cost_twd: int
     gross_profit_twd: int
     margin: Decimal | None
+    # 已結算集運批次的訂單：實際毛利與同一批訂單的預估毛利（docs/11 第 4.3 節）
+    settled_count: int
+    settled_estimated_profit_twd: int
+    settled_actual_profit_twd: int
 
 
 class DashboardRevenueOut(_Response):
@@ -921,3 +950,107 @@ class DashboardRevenueOut(_Response):
     previous_month: str
     next_month: str | None  # 已經是這個月就沒有下個月
     generated_at: datetime
+
+
+# ─────────────────────────── 集運批次（docs/11 第 4 節） ───────────────────────────
+
+
+class BatchOrderLineOut(BaseModel):
+    order_item_id: int
+    name: str  # 商品名稱（規格）
+    qty: int
+    actual_weight_g: int | None
+
+
+class BatchOrderOut(BaseModel):
+    id: int
+    customer_name: str
+    logistics_status: LogisticsStatus
+    logistics_label: str
+    items: list[BatchOrderLineOut]
+
+
+class BatchAllocationOut(BaseModel):
+    """分攤到每個品項的實際運費。cost_twd 用這筆訂單鎖價時的除數換算。"""
+
+    order_id: int
+    order_item_id: int
+    name: str
+    weight_g: int
+    cost_krw: int
+    divisor: Decimal
+    cost_twd: Decimal
+
+
+class BatchSettlementLogOut(BaseModel):
+    billed_kg: int
+    actual_cost_krw: int
+    expected_cost_krw: int
+    reason: str
+    at: datetime
+
+
+class BatchOut(BaseModel):
+    """集運批次（GET /api/batches）。能不能寄出、結算由後端判斷，前端照著顯示按鈕。"""
+
+    id: int
+    status: BatchStatus
+    note: str
+    orders: list[BatchOrderOut]
+    total_weight_g: int  # 目前記錄到的實際總重量
+    # 每個品項都有實際重量才算得出來；否則是 None
+    chargeable_kg: int | None
+    expected_cost_krw: int | None
+    billed_kg: int | None
+    actual_cost_krw: int | None
+    bill_reason: str
+    allocations: list[BatchAllocationOut]
+    settlements: list[BatchSettlementLogOut]
+    ship_blockers: list[str]  # 寄出前要處理的事；空的才能寄出
+    can_edit: bool  # 還沒寄出：可以加減訂單
+    can_ship: bool
+    can_settle: bool
+    can_correct: bool
+    created_at: datetime
+    shipped_at: datetime | None
+    settled_at: datetime | None
+
+
+class BatchCreateIn(_Request):
+    order_ids: list[PositiveInt] = Field(min_length=1, max_length=100)
+    note: str = Field(default="", max_length=300)
+
+
+class BatchAddIn(_Request):
+    order_ids: list[PositiveInt] = Field(min_length=1, max_length=100)
+
+
+class BatchShipIn(_Request):
+    note: str = Field(default="", max_length=300)
+
+
+class BatchSettleIn(_Request):
+    """結算：帳單上的計費公斤數與金額（韓幣）。和預期不同要勾選以帳單為準並寫原因。"""
+
+    billed_kg: int = Field(ge=1, le=10_000)
+    actual_cost_krw: int = Field(ge=0, le=100_000_000)
+    accept_difference: bool = False
+    reason: str = Field(default="", max_length=300)
+
+
+class BatchCorrectIn(_Request):
+    billed_kg: int = Field(ge=1, le=10_000)
+    actual_cost_krw: int = Field(ge=0, le=100_000_000)
+    reason: str = Field(min_length=1, max_length=300)
+
+
+class BatchSettlementPreviewOut(BaseModel):
+    """結算試算（不寫入）。difference_krw＝帳單－預期。"""
+
+    total_weight_g: int
+    chargeable_kg: int
+    expected_cost_krw: int
+    billed_kg: int
+    actual_cost_krw: int
+    difference_krw: int
+    allocations: list[BatchAllocationOut]
