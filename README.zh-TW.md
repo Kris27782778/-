@@ -26,7 +26,7 @@ Cherry Pick.ver 的管理者每天重複處理大量相似的工作：
 
 ![System 2 系統架構圖](docs/architecture-system2.png)
 
-高解析度：[PNG（3200×2400）](docs/architecture-system2.png)、[SVG（向量，可任意放大）](docs/architecture-system2.svg)；英文版（海報、報告用）：[PNG](docs/architecture-system2-en.png)、[SVG](docs/architecture-system2-en.svg)。圖由 [docs/make_architecture_diagram.py](docs/make_architecture_diagram.py) 產生，架構有變動時改這支程式重新產生。
+高解析度：[PNG（3200×2520）](docs/architecture-system2.png)、[SVG（向量，可任意放大）](docs/architecture-system2.svg)；英文版（海報、報告用）：[PNG](docs/architecture-system2-en.png)、[SVG](docs/architecture-system2-en.svg)。圖由 [docs/make_architecture_diagram.py](docs/make_architecture_diagram.py) 產生，架構有變動時改這支程式重新產生。
 
 ### MCP Server
 
@@ -245,6 +245,7 @@ frontend/
 | 期中報告 | 8 分鐘英文簡報 + 3 分鐘 Q&A | ✅ 完成 |
 | System 2 重構 | 多代理、6 個 MCP Server、Audit Agent、前端與管理後台 | ✅ 完成 |
 | System 2 錯誤測試 | C1～C14 各 10 次，與 System 1 比較 | ✅ 完成（2026-12-05），判定已由組員確認 |
-| A3 海報與公開 repo | 2026-12-13 23:59 上傳海報 PDF，GitHub repo 設為 Public | ⬜ |
+| A3 海報 | 2026-12-13 23:59 前上傳海報 PDF | ✅ 完成（2026-12-08） |
+| 公開 repo | 2026-12-13 23:59 前把 GitHub repo 設為 Public | ⬜ |
 | 期末發表會 | 2026-12-18 海報＋現場擺攤 Live Demo，有外部專家評審 | ⬜ |
 | 最終繳交 | 2027-01-07 23:59 最終簡報（含發表會後優化成果）＋公開 repo＋[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) | ⬜ |
