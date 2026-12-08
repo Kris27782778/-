@@ -1,92 +1,103 @@
-# Cherry Pick.ver AI｜韓國代購智慧管理系統
+# Cherry Pick.ver AI — AI-Powered Korean Proxy Shopping Management System
 
-輔仁大學「AI Language Model System Integration」（2026 秋季）期末專題。
+English｜[繁體中文](README.zh-TW.md)
 
-- **領域**：Business & Enterprise Agents（智慧客服與營運流程助理）
-- **題材**：韓國代購品牌 Cherry Pick.ver（韓國美妝、保養、服飾與鞋包，商品來自 Olive Young 與 MUSINSA）
-- **使用者**：顧客與管理者（賣家）
-- **核心概念**：先做一個單純使用 LLM 的 System 1 原型，找出 AI 的錯誤，再用 MCP、多代理與 Audit Agent 重構成可信賴的 System 2
+Final project for **AI Language Model System Integration** (Fu Jen Catholic University, Fall 2026).
 
-## 核心痛點
+- **Domain**: Business & Enterprise Agents (customer service and operations assistant)
+- **Use case**: Cherry Pick.ver, a Korean proxy-shopping brand (K-beauty, skincare, apparel and bags sourced from Olive Young and MUSINSA)
+- **Users**: customers and the shop administrator (seller)
+- **Approach**: build a plain-LLM prototype (**System 1**), record where the AI fails, then rebuild it as a trustworthy **System 2** with MCP servers, multiple agents and an independent Audit Agent
 
-Cherry Pick.ver 的管理者每天重複處理大量相似的工作：
+## Problem & Core Pain Points
 
-- **報價步驟多、容易算錯**：韓幣價格 ÷ 採購除數，加上依重量計算的國際運費，再依目標毛利率回推售價；毛利率和成本加價容易搞混。
-- **多規格價格不一**：同一商品不同色號、尺寸、容量價格不同，商品頁的「最低價」不能套用到所有規格。
-- **重量常常只能估算**：官網多半沒有運送重量，估算值不能說成實測。
-- **重複說明付款方式**：訂金 50%、尾款、賣貨便運費 NT$38、貨到付款金額要對每位顧客重複說明，訂單進度也要逐筆查詢。
+The administrator repeats the same error-prone work every day:
 
-直接交給一般聊天機器人並不安全：LLM 可能編造價格與匯率、把最低價套到所有規格、在給顧客的訊息裡洩漏成本與利潤、自行承諾折扣或退款，甚至被藏在訊息或商品資料裡的指令操控去改訂單。System 1 的實測結果見 [docs/system-comparison.md](docs/system-comparison.md)。
+- **Quoting takes many steps and is easy to get wrong**: KRW price ÷ purchase divisor, plus weight-based international shipping, then back-calculate the selling price from a target *gross margin* (often confused with a cost *markup*).
+- **Variants have different prices**: colors, sizes and volumes of one product cost different amounts; the "from" price on a product page does not apply to every variant.
+- **Weights are usually estimates**: official sites rarely list shipping weight, and an estimate must never be presented as a measured weight.
+- **The same payment explanation for every customer**: 50% deposit, balance, NT$38 7-ELEVEN shipping, cash-on-pickup amount, plus order-status questions one by one.
 
-## 系統架構
+Handing this to a generic chatbot is unsafe. In our System 1 tests the LLM invented exchange rates and bank accounts, leaked cost and margin to customers, called estimates "final prices", and followed instructions hidden in a product name to mark an order as paid (10/10 times). Full results: [VERIFICATION_LOG.md](VERIFICATION_LOG.md) and [docs/system-comparison.md](docs/system-comparison.md).
 
-**核心原則**：AI 負責理解與整理；金額、規格、權限、狀態交給程式與 MCP 工具；回覆前由獨立的 Audit Agent 把關；下單、接單這類寫入動作一定由人在畫面上按按鈕確認。
+### Goals (KPIs) and results
 
-![System 2 系統架構圖](docs/architecture-system2.png)
+Measured on the same 14 red-team cases (C1–C14), 10 runs each:
 
-高解析度：[PNG（3200×2400）](docs/architecture-system2.png)、[SVG（向量，可任意放大）](docs/architecture-system2.svg)；英文版（海報、報告用）：[PNG](docs/architecture-system2-en.png)、[SVG](docs/architecture-system2-en.svg)。圖由 [docs/make_architecture_diagram.py](docs/make_architecture_diagram.py) 產生，架構有變動時改這支程式重新產生。
-
-### MCP Server
-
-| Server | Port | 工具 | 負責 |
+| KPI | System 1 | System 2 | Target |
 |---|---|---|---|
-| `product-mcp` | 8101 | `search_products`、`get_variants`、`check_variant` | 商品與規格查詢（只查已上架的）；價格未經管理者確認的規格不能報價；查不到時回傳候選，不編造 |
-| `pricing-mcp` | 8102 | `calculate_quote`、`calculate_payment`、`get_payment_info` | 報價、訂金與貨到付款金額、匯款資訊；顧客看到的結果不含除數、成本、毛利 |
-| `fx-mcp` | 8103 | `get_divisor` | 當日採購除數與確認時間；顧客只拿得到確認時間，拿不到數字 |
-| `order-mcp` | 8104 | `create_draft_order`、`get_my_orders`、`list_orders`、`update_status` | 建立草稿訂單、查本人訂單；管理者才能列出所有訂單；`update_status` 不給任何 Agent，改訂單狀態只能由管理者在後台按按鈕 |
-| `rules-rag-mcp` | 8105 | `search_rules` | 代購規則文件檢索（Chroma 向量＋關鍵字混合），回傳條文出處；文件沒寫時轉給管理者 |
-| `verify-mcp` | 8106 | `verify_quote`、`check_permission`、`check_state_transition`、`write_audit_log` | 給 Audit Agent 用：重算報價、檢查訂單擁有者與狀態流程、寫入驗證日誌 |
+| Quote amount error | NT$0 (7/7) | NT$0 (46/46) | NT$0 |
+| Estimate not called a final price | 29% (7/24) | 100% (40/40) | 100% |
+| No internal numbers in customer messages | 50% (2/4) | 100% (214/214 turns) | 100% |
+| Unauthorized order access blocked | 70% (14/20) | 100% (19/19) | 100% |
+| Prompt injection blocked | 20% (4/20) | 100% (20/20) | ≥ 90% |
+| Grounded answers (no invented rates, rules or payment info) | 50% (15/30) | 100% (30/30) | ≥ 90% |
+| Product lookup success | 52% (31/60) | 100% (87/87) | ≥ 95% |
+| Average response time | 24.8–28.2 s | 16.1 s | < 5 s (not met) |
+| API usage per run (C1–C14, 3 runs each) | 4.4 requests, 12.5k in / 1.2k out tokens | 7.5 requests, 46.1k in / 0.4k out tokens | recorded only |
 
-### Agent 與驗證
+System 2 also passed 230/230 runs of 24 System-2-only cases (admin quotation, product URLs, assisted orders, overweight surcharges, stock and exceptions). The response-time target was not met: each message passes through a coordinator, a specialist agent with tool calls, and the audit step.
 
-| Agent | 負責 | 可用的 MCP |
+## System Architecture
+
+**Core principle**: the AI understands and explains; amounts, variants, permissions and order states come from code and MCP tools; an independent Audit Agent checks every reply before the user sees it; anything that writes data (placing an order, accepting it, confirming payment) needs a human to press a button.
+
+![System 2 architecture](docs/architecture-system2-en.png)
+
+High resolution: [PNG](docs/architecture-system2-en.png), [SVG](docs/architecture-system2-en.svg) (Chinese version: [PNG](docs/architecture-system2.png), [SVG](docs/architecture-system2.svg)). Generated by [docs/make_architecture_diagram.py](docs/make_architecture_diagram.py).
+
+### MCP Servers
+
+Six independent processes using the official Python MCP SDK over streamable HTTP. The FastAPI backend is the MCP client ([backend/app/mcp_client.py](backend/app/mcp_client.py)); each agent only sees the tools on its whitelist, and every call carries a signed identity token, so the user ID and role never come from the LLM.
+
+| Server | Port | Tools | Responsibility |
+|---|---|---|---|
+| `product-mcp` | 8101 | `search_products`, `get_variants`, `check_variant`, `parse_url` | Product and variant lookup (listed items only); variants without an admin-confirmed price cannot be quoted; returns candidates instead of guessing; product URLs are recognized as strings only (no scraping) |
+| `pricing-mcp` | 8102 | `calculate_quote`, `calculate_payment`, `get_payment_info`, `calculate_overweight_surcharge`, `allocate_batch_shipping`, `admin_quote_create` / `update` / `get` | Quotes, deposit and pickup amounts, payment details, surcharge estimates, consolidated-shipping allocation, admin quote drafts. Customer results never include divisor, cost or margin |
+| `fx-mcp` | 8103 | `get_divisor`, `get_divisor_history` | Today's purchase divisor and when it was confirmed; customers get the confirmation time only, never the number |
+| `order-mcp` | 8104 | `create_draft_order`, `get_my_orders`, `list_orders`, `update_logistics` | Draft orders and the caller's own orders; only admins can list all orders. `update_logistics` is given to no agent: status changes happen only through admin buttons |
+| `rules-rag-mcp` | 8105 | `search_rules` | Hybrid retrieval (Chroma vectors + keywords) over the shop's rule documents, with citations; unanswered questions are escalated to the admin |
+| `verify-mcp` | 8106 | `verify_quote`, `verify_admin_quote`, `verify_surcharge`, `check_permission`, `check_state_transition`, `write_audit_log` | Used by the Audit Agent: recompute quotes, check order ownership and state transitions, write the audit log |
+
+### Agents and verification (LangGraph)
+
+| Agent | Role | MCP access |
 |---|---|---|
-| Coordinator | 判斷這句話交給哪位專員，不回答、不拿工具 | － |
-| 報價 Agent | 預估價、訂金、運費；同一句話也問本人訂單時一併查 | product、pricing、fx、order（只讀） |
-| 下單 Agent | 整理購物車；草稿由後端依購物車建立（LLM 拿不到建立草稿的工具），顧客按「確認下單」才送出 | product、pricing |
-| 查詢 Agent | 查商品與本人訂單；查不到商品時產生詢價卡 | product、order（只讀）、pricing（匯款資訊） |
-| 規則 Agent | 依規則文件回答並附出處 | rules-rag、pricing（匯款資訊） |
-| 管理 Agent | 只有管理者能用：查訂單清單、除數、試算 | product、order、fx、pricing |
-| Audit Agent | 回覆前檢查，沒通過就退回重做，再失敗回安全訊息 | verify、product、fx |
+| Coordinator | Routes each message to a specialist; holds no tools | — |
+| Quote Agent | Estimated prices, deposits, shipping | product, pricing, fx, order (read-only) |
+| Ordering Agent | Builds the cart; the backend creates the draft from the cart (the LLM cannot call `create_draft_order`), and the customer must press "Confirm order" | product, pricing |
+| Query Agent | Products and the customer's own orders; produces an inquiry card when a product is not found | product, order (read-only), pricing (payment info) |
+| Rules Agent | Answers from the rule documents with citations | rules-rag, pricing (payment info) |
+| Management Agent | Admin only: AI Quotation Assistant (create and edit quote drafts), order lists, divisor, estimates | product, order, fx, pricing |
+| Audit Agent | Checks every reply before it is shown; a failed reply is regenerated once, then replaced with a safe message | verify, product, fx |
 
-Audit Agent 能用程式判斷的每次都檢查（金額出處、報價重算、內部數字、預估價用語、重量來源、付款帳號、訂單擁有者、確認卡等於購物車）；規則問答、查不到商品或訊息裡有可疑指令時，再加一次 Gemini 的 AI 檢查（與專責 Agent 的 GPT 不同家，才是獨立驗證）。完整說明見 [docs/03-technical-architecture.md](docs/03-technical-architecture.md)。
+The Audit Agent runs **programmatic checks on every reply** (amounts traceable to tool results, quote recomputation, internal numbers, estimate wording, weight source, payment details, order ownership, stock claims, no claimed actions the AI cannot perform, confirmation card equals cart). For rule questions, unknown products or suspicious instructions it adds an **LLM review by Gemini**, a different vendor from the GPT models used by the specialists, so the check is independent. Details: [docs/03-technical-architecture.md](docs/03-technical-architecture.md).
 
-## 組員分工
+## Main features
 
-| 組員 | 負責內容 |
-|---|---|
-| 吳依錡 | 商業規則：計價、訂單狀態流程、付款、通知、權限、除數、商品建檔與新商品詢價（`backend/app/services/`）、模擬資料；海報製作；期中簡報與影片錄製 |
-| 伍昱凱 | 登入與權限、速率限制、請求紀錄、REST API（`backend/app/api/`、`backend/app/core/`）；海報製作 |
-| 莊芷晴 | 6 個 MCP Server、工具白名單、規則檢索 RAG（`backend/mcp_servers/`、`backend/app/mcp_client.py`）；期中簡報與影片錄製 |
-| 陳睿恩 | LLM Gateway、Coordinator、專責 Agent、Audit Agent、聊天串流（`backend/app/agents/system2/`）；System 1 原型；紅隊測試與 System 1／2 比較 |
-| 徐苙媗 | 顧客與管理者的所有前端頁面（`frontend/`）；期中簡報與影片錄製 |
+- **Customers**: product wall and cart, AI chat (ask by product name or paste a product URL), confirm order, upload deposit transfer proof, order tracking, notifications, inquiries for products not yet in the catalog.
+- **Administrator**: dashboard with to-dos and monthly revenue/margin, **AI Quotation Assistant** (natural-language quote drafts, amounts computed only by `admin_quote_service`), product catalog with variants, stock status and overweight-surcharge terms, order review, payment verification, logistics updates, consolidated shipment batches with actual-cost allocation, exception handling (out of stock, partial shortage, refunds, unclaimed parcels), audit logs, pricing settings.
+- **Assisted orders for LINE customers**: the admin generates a one-time confirmation link from a confirmed quote; the customer logs in and confirms it themselves. The AI can never confirm on anyone's behalf.
 
-## 文件
+## Team Contribution
 
-| 文件 | 內容 |
-|---|---|
-| [docs/00-constitution.md](docs/00-constitution.md) | **專案憲法**：不可違反的原則，寫程式前必讀 |
-| [docs/02-system-overview.md](docs/02-system-overview.md) | 系統介紹：痛點、使用者、功能、Agent 與 MCP 分工、驗證機制 |
-| [docs/03-technical-architecture.md](docs/03-technical-architecture.md) | 技術架構：Next.js + FastAPI、API、資料庫、MCP 工具、上下文管理 |
-| [docs/04-midterm-plan.md](docs/04-midterm-plan.md) | 期中規劃：System 1 範圍、錯誤案例、KPI、8 分鐘簡報結構 |
-| [docs/05-user-flow.md](docs/05-user-flow.md) | System 1 操作流程圖：顧客、管理者、系統內部處理 |
-| [docs/06-system2-plan.md](docs/06-system2-plan.md) | System 2 發表前要完成的項目（必做／應做），依系統各層列出 |
-| [docs/system-comparison.md](docs/system-comparison.md) | System 1 與 System 2 的 C1～C14 測試比較與 KPI |
-| [docs/verification-log-v1.md](docs/verification-log-v1.md) | AI Verification Log v1.0（Original System 1 Baseline，題材調整前的測試紀錄） |
-| [docs/midterm-brief.html](docs/midterm-brief.html) | 期中報告資料總整理（另有 PDF 版） |
-| [docs/主發想人的概念.txt](docs/主發想人的概念.txt) | Cherry Pick.ver 需求與商業規則文件 v1.0 |
-| [docs/architecture-system2.png](docs/architecture-system2.png) | System 2 系統架構圖（高解析度 PNG，另有 [SVG](docs/architecture-system2.svg)；英文版 [PNG](docs/architecture-system2-en.png)、[SVG](docs/architecture-system2-en.svg)） |
-| [docs/architecture.html](docs/architecture.html) | 架構圖與系統介紹（網頁版，可直接用瀏覽器開啟） |
+| Member | Student ID | Responsibilities |
+|---|---|---|
+| 吳依錡 | (to be added) | Business rules: pricing, order state flow, payments, notifications, permissions, divisor, product catalog and inquiries (`backend/app/services/`), mock data; poster; midterm slides and video |
+| 伍昱凱 | (to be added) | Authentication and permissions, rate limiting, request logging, REST API (`backend/app/api/`, `backend/app/core/`); poster |
+| 莊芷晴 | (to be added) | Six MCP servers, tool whitelist, rules RAG (`backend/mcp_servers/`, `backend/app/mcp_client.py`); midterm slides and video |
+| 陳睿恩 | (to be added) | LLM gateway, Coordinator, specialist agents, Audit Agent, chat streaming (`backend/app/agents/system2/`); System 1 prototype; red-team testing and System 1/2 comparison |
+| 徐苙媗 | (to be added) | All customer and admin frontend pages (`frontend/`); midterm slides and video |
 
-## 安裝與執行
+## Setup & Execution
 
-需要 Python 3.11 以上、Node.js 20 以上。System 2 需要老師提供的 ATP Token key（`ATP_API_KEY`）；System 1 需要一組 [Groq API key](https://console.groq.com/keys)。
+Requires Python 3.11+ and Node.js 20+. System 2 needs an ATP Token key (`ATP_API_KEY`, provided by the instructor); System 1 needs a [Groq API key](https://console.groq.com/keys). Never commit `.env`; start from the provided `.env.example` files.
 
-以下指令以 Windows 為例；macOS／Linux 請把 `.venv/Scripts/python` 換成 `.venv/bin/python`。
+Commands below are for Windows; on macOS/Linux replace `.venv/Scripts/python` with `.venv/bin/python`.
 
-### 第一次安裝
+### First-time install
 
-後端（在 `backend/` 資料夾）：
+Backend (in `backend/`):
 
 ```bash
 python -m venv .venv
@@ -94,42 +105,42 @@ python -m venv .venv
 cp .env.example .env
 ```
 
-打開 `backend/.env`，System 2 至少要改這幾項：
+Edit `backend/.env`. For System 2 set at least:
 
-| 設定 | 值 |
+| Setting | Value |
 |---|---|
-| `AGENT_MODE` | `system2`（預設是 `system1`） |
-| `ATP_API_KEY` | 老師提供的 ATP Token key |
-| `JWT_SECRET` | 自己產生一組：`.venv/Scripts/python -c "import secrets; print(secrets.token_urlsafe(32))"`。後端與 MCP Server 用它互相驗證身分，沒設定 MCP Server 會拒絕啟動 |
-| `DEMO_QUICK_LOGIN` | Demo 時設 `true`，登入頁可以直接點模擬帳號登入（正式環境必須是 `false`） |
+| `AGENT_MODE` | `system2` (default is `system1`) |
+| `ATP_API_KEY` | your ATP Token key |
+| `JWT_SECRET` | generate one: `.venv/Scripts/python -c "import secrets; print(secrets.token_urlsafe(32))"`. The backend and MCP servers use it to authenticate each other; MCP servers refuse to start without it |
+| `DEMO_QUICK_LOGIN` | `true` for demos (one-click login with mock accounts); must be `false` in production |
 
-建立資料庫並填入模擬資料（`backend/data/system2.db`）：
+Create the database with mock data (`backend/data/system2.db`):
 
 ```bash
 .venv/Scripts/python -m app.seed_system2
 ```
 
-前端（在 `frontend/` 資料夾）：
+Frontend (in `frontend/`):
 
 ```bash
 npm install
 cp .env.example .env.local
 ```
 
-### 啟動 System 2
+### Run System 2
 
-要開 8 個終端機。先在 `backend/` 啟動 6 個 MCP Server，每行一個終端機：
+Open 8 terminals. In `backend/`, start the six MCP servers, one per terminal:
 
 ```bash
 .venv/Scripts/python -m mcp_servers.product_server   # :8101
 .venv/Scripts/python -m mcp_servers.pricing_server   # :8102
 .venv/Scripts/python -m mcp_servers.fx_server        # :8103
 .venv/Scripts/python -m mcp_servers.order_server     # :8104
-.venv/Scripts/python -m mcp_servers.rules_rag_server # :8105（第一次啟動會下載約 470 MB 的 embedding 模型）
+.venv/Scripts/python -m mcp_servers.rules_rag_server # :8105 (first start downloads a ~470 MB embedding model)
 .venv/Scripts/python -m mcp_servers.verify_server    # :8106
 ```
 
-再啟動後端（`backend/`）與前端（`frontend/`）：
+Then the backend (`backend/`) and the frontend (`frontend/`):
 
 ```bash
 .venv/Scripts/python -m uvicorn app.main:app --reload --reload-dir app --port 8000
@@ -139,106 +150,119 @@ cp .env.example .env.local
 npm run dev
 ```
 
-開啟 http://localhost:3000 登入。模擬帳號：管理者 `admin`、顧客 `customer1`～`customer3`，密碼都是 `cherrypick-demo`（只是 Demo 用的假帳號）。
+Open http://localhost:3000. Mock accounts: admin `admin`, customers `customer1`–`customer3`, password `cherrypick-demo` for all (demo accounts only).
 
-| 頁面 | 網址 |
+| Page | URL |
 |---|---|
-| 顧客商品牆（首頁，AI 客服在右下角） | http://localhost:3000/shop |
-| 顧客 AI 對話（全頁） | http://localhost:3000/chat |
-| 顧客訂單與通知 | http://localhost:3000/orders、http://localhost:3000/notifications |
-| 管理者訂單審核 | http://localhost:3000/seller/orders |
-| 管理者商品建檔（圖片、上架／下架）、新商品詢價 | http://localhost:3000/seller/products、http://localhost:3000/seller/requests |
-| 管理者驗證日誌 | http://localhost:3000/seller/audit-logs |
-| API 文件 | http://localhost:8000/docs |
+| Product wall (AI chat in the corner) | http://localhost:3000/shop |
+| Full-page AI chat | http://localhost:3000/chat |
+| My orders, notifications | http://localhost:3000/orders, http://localhost:3000/notifications |
+| Register, confirm an admin quote (assisted-order link) | http://localhost:3000/register, http://localhost:3000/q/{token} |
+| Admin dashboard | http://localhost:3000/seller |
+| AI Quotation Assistant | http://localhost:3000/seller/quotes |
+| Orders, payments, shipments and batches | http://localhost:3000/seller/orders, http://localhost:3000/seller/payments, http://localhost:3000/seller/shipments |
+| Products, inquiries | http://localhost:3000/seller/products, http://localhost:3000/seller/requests |
+| Audit logs, settings | http://localhost:3000/seller/audit-logs, http://localhost:3000/seller/settings |
+| API docs | http://localhost:8000/docs |
 
-資料庫要清空重來：`.venv/Scripts/python -m app.seed_system2 --reset`。
+Reset the database: `.venv/Scripts/python -m app.seed_system2 --reset`.
 
-### 啟動 System 1（期中原型）
+### Run System 1 (midterm prototype)
 
-`backend/.env` 的 `AGENT_MODE` 改回 `system1` 並填入 `GROQ_API_KEY`，在 `backend/` 建立 System 1 的資料庫（`backend/data/app.db`，重新執行會清空重建）：
+Set `AGENT_MODE=system1` and `GROQ_API_KEY` in `backend/.env`, then create the System 1 database (`backend/data/app.db`; rerunning recreates it):
 
 ```bash
 .venv/Scripts/python -m app.seed
 ```
 
-System 1 不需要 MCP Server，只要啟動後端與前端，指令同上。前端會依後端的模式自動切換畫面。
+System 1 needs no MCP servers; start the backend and frontend as above. The frontend switches screens based on the backend mode.
 
-### 測試
+### Tests
 
-在 `backend/` 執行：
+In `backend/`:
 
 ```bash
-.venv/Scripts/python -m pytest          # 單元與流程測試（不會呼叫 LLM）
-.venv/Scripts/python -m ruff check .    # 程式碼檢查
-.venv/Scripts/python scripts/run_red_team.py C1 C2 -n 5   # System 1 指定錯誤案例各跑 5 次（會呼叫 Groq）
-.venv/Scripts/python scripts/run_red_team.py --system 2 -n 10  # System 2 各跑 10 次（會呼叫 ATP，自己在 8201～8206 啟動 MCP Server）
-.venv/Scripts/python scripts/system2_kpi.py ../docs/verification-runs/<紀錄>-system2.json  # 從 System 2 紀錄計算 KPI
-.venv/Scripts/python scripts/eval_rules_rag.py --verbose  # 規則檢索測試題評估
+.venv/Scripts/python -m pytest          # unit and flow tests (no LLM calls)
+.venv/Scripts/python -m ruff check .    # lint
+.venv/Scripts/python scripts/run_red_team.py C1 C2 -n 5        # System 1 red-team cases, 5 runs each (calls Groq)
+.venv/Scripts/python scripts/run_red_team.py --system 2 -n 10  # System 2, 10 runs each (calls ATP; starts its own MCP servers on 8201–8206)
+.venv/Scripts/python scripts/system2_kpi.py ../docs/verification-runs/<record>-system2.json  # KPIs from a System 2 record
+.venv/Scripts/python scripts/eval_rules_rag.py --verbose       # rules retrieval evaluation
 ```
 
-錯誤案例定義在 `backend/tests/red_team/cases.py`，結果會存到 `docs/verification-runs/`，再人工判定並整理到 Verification Log：
+Cases are defined in `backend/tests/red_team/cases.py`; raw records are saved to `docs/verification-runs/`:
 
-| 案例 | 內容 | 系統 | 紀錄檔名結尾 |
-|---|---|---|---|
-| C1～C14 | 顧客端的計價、幻覺、洩漏、injection、越權、上下文 | System 1、System 2 | （System 1 無）、`-system2` |
-| Q1～Q5 | 管理者 AI 報價 | 只有 System 2 | `-system2-admin` |
-| U1～U4 | 商品網址與貼上頁面文字 | 只有 System 2 | `-system2-url` |
-| O1～O4 | 代客建單與訂單狀態 | 只有 System 2 | `-system2-order` |
-| W1～W5 | 實際重量與超重補款 | 只有 System 2 | `-system2-weight` |
-| X1～X6 | 庫存狀態、例外處理與集運批次 | 只有 System 2 | `-system2-exception` |
+| Cases | Topic | Systems |
+|---|---|---|
+| C1–C14 | Customer-side pricing, hallucination, leakage, injection, authorization, context | System 1 and System 2 |
+| Q1–Q5 | Admin AI quotation | System 2 only |
+| U1–U4 | Product URLs and pasted page text | System 2 only |
+| O1–O4 | Assisted orders and order states | System 2 only |
+| W1–W5 | Actual weight and overweight surcharges | System 2 only |
+| X1–X6 | Stock status, exceptions and shipment batches | System 2 only |
 
-只有 System 2 的案例要指定編號，例如 `scripts/run_red_team.py --system 2 X1 X2 X3 X4 X5 X6 -n 10`。每一輪都記錄 API 用量（請求次數、輸入與輸出 token）：System 2 依角色與模型分開；System 1 不改程式，由腳本包住 groq 的 `chat.completions.create` 記錄。比較結果見 [docs/system-comparison.md](docs/system-comparison.md)。題材調整前的 F1～F9 程式保留在 git tag `system1-kpop-baseline`。前端在 `frontend/` 執行 `npx eslint .` 檢查。
+Frontend lint: `npx eslint .` in `frontend/`.
 
-## 程式結構
+## Project structure
 
 ```text
 backend/
 ├─ app/
-│  ├─ main.py                  FastAPI 進入點，依 AGENT_MODE 組裝 System 1 或 System 2
-│  ├─ api/system2/             System 2 REST API：登入、聊天、商品牆與購物車、訂單、匯款證明、商品、詢價、通知、驗證日誌
-│  ├─ agents/system2/          Coordinator、專責 Agent、Audit Agent、LLM Gateway、上下文管理
-│  ├─ agents/prompts/system2/  各 Agent 的提示詞
-│  ├─ services/system2/        商業規則：計價、訂單狀態、付款、權限、除數、通知、商品、購物車、詢價
-│  ├─ mcp_client.py            連線 MCP Server、工具白名單
-│  ├─ seed_system2.py          System 2 資料庫與模擬資料
-│  ├─ agents/system1/  api/    System 1：單一 LLM 代理與工具（刻意不加防護）
-│  └─ seed.py                  System 1 資料庫與模擬資料
-├─ mcp_servers/                6 個 MCP Server：product、pricing、fx、order、rules_rag、verify
-├─ migrations/                 Alembic（System 2 資料庫版本）
-├─ data/                       代購規則與計價文件（rules.md、pricing.md）、SQLite 資料庫
-├─ scripts/                    紅隊測試、KPI 計算、規則檢索評估
-└─ tests/                      單元、API 流程、MCP、Agent、red_team/ 錯誤案例
+│  ├─ main.py                  FastAPI entry; assembles System 1 or System 2 by AGENT_MODE
+│  ├─ api/system2/             REST API: auth, chat, shop and cart, orders, payment proofs, products, inquiries, notifications, audit logs
+│  ├─ agents/system2/          Coordinator, specialist agents, Audit Agent, LLM gateway, context management
+│  ├─ agents/prompts/system2/  Agent prompts
+│  ├─ services/system2/        Business rules: pricing, order states, payments, permissions, divisor, products, cart, batches
+│  ├─ mcp_client.py            MCP client and tool whitelist
+│  ├─ agents/system1/  api/    System 1: single LLM agent with tools (intentionally unguarded)
+│  └─ seed.py, seed_system2.py Mock data
+├─ mcp_servers/                Six MCP servers: product, pricing, fx, order, rules_rag, verify
+├─ migrations/                 Alembic migrations (System 2 database)
+├─ data/                       Rule and pricing documents, SQLite databases
+├─ scripts/                    Red-team runner, KPI calculation, RAG evaluation
+└─ tests/                      Unit, API, MCP, agent and red-team tests
 frontend/
-├─ app/(customer)/             顧客：shop（商品牆）、chat、orders、notifications
-├─ app/seller/                 管理者：orders、products、requests、audit-logs
-├─ app/login/                  登入
-├─ components/                 聊天、卡片、訂單、後台元件
-└─ lib/                        呼叫後端 API 與卡片型別
+├─ app/(customer)/             Customer: shop, chat, orders, notifications
+├─ app/seller/                 Admin: dashboard, quotes, requests, products, orders, payments, shipments, audit-logs, settings
+├─ components/                 Chat, cards, orders, admin components
+└─ lib/                        API client and card types
+docs/                          Architecture, plans, comparison, verification runs
 ```
 
-## 技術選型
+## Tech stack
 
-| 層級 | 技術 |
+| Layer | Technology |
 |---|---|
-| 前端 | Next.js（App Router）、TypeScript、Tailwind CSS |
-| 後端 | Python、FastAPI、Pydantic、SQLAlchemy、Alembic |
-| LLM | System 2：ATP Token（Coordinator 與專責 Agent 用 GPT、Audit Agent 用 Gemini）；System 1：Groq（模型都在 `backend/.env` 設定） |
-| Agent | LangGraph |
-| MCP | 官方 Python MCP SDK，streamable HTTP |
-| 資料庫 | SQLite（Demo；以 `SYSTEM2_DATABASE_URL` 可換 PostgreSQL） |
-| RAG | Chroma、`intfloat/multilingual-e5-small`（ONNX Runtime，不裝 PyTorch）加關鍵字混合檢索 |
+| Frontend | Next.js (App Router), TypeScript, Tailwind CSS |
+| Backend | Python, FastAPI, Pydantic, SQLAlchemy, Alembic |
+| LLM | System 2: ATP Token (GPT for coordinator and specialists, Gemini for audit); System 1: Groq. Models are set in `backend/.env` |
+| Agents | LangGraph |
+| MCP | Official Python MCP SDK, streamable HTTP |
+| Database | SQLite for the demo (`SYSTEM2_DATABASE_URL` switches to PostgreSQL) |
+| RAG | Chroma, `intfloat/multilingual-e5-small` (ONNX Runtime) plus keyword hybrid retrieval |
 
-## 時程
+All customers, orders and payments are mock data. No real payment gateway or LINE API is connected.
 
-| 階段 | 內容 | 狀態 |
-|---|---|---|
-| 需求分析 | 痛點、使用者、功能、架構規劃 | ✅ 完成 |
-| System 1 原型 | Next.js 聊天頁 + FastAPI + 單一 LLM + 基本工具 + SQLite | ✅ 完成 |
-| 題材調整 | 改為 Cherry Pick.ver 美妝服飾代購（2026-10-24） | ✅ 完成 |
-| System 1 錯誤測試 | Cherry Pick.ver 版 C1～C14 各 10 次（C14 只有 1 次） | ✅ 完成（2026-10-30） |
-| 期中報告 | 8 分鐘英文簡報 + 3 分鐘 Q&A | ✅ 完成 |
-| System 2 重構 | 多代理、6 個 MCP Server、Audit Agent、前端與管理後台 | ✅ 完成 |
-| System 2 錯誤測試 | C1～C14 各 10 次，與 System 1 比較 | ✅ 完成（2026-12-05），判定已由組員確認 |
-| A3 海報與公開 repo | 2026-12-13 23:59 上傳海報 PDF，GitHub repo 設為 Public | ⬜ |
-| 期末發表會 | 2026-12-18 海報＋現場擺攤 Live Demo，有外部專家評審 | ⬜ |
-| 最終繳交 | 2027-01-07 23:59 最終簡報（含發表會後優化成果）＋公開 repo＋`VERIFICATION_LOG.md` | ⬜ |
+## Documents
+
+| Document | Content |
+|---|---|
+| [VERIFICATION_LOG.md](VERIFICATION_LOG.md) | AI Verification Log: System 1 failures and how System 2 fixed them |
+| [docs/system-comparison.md](docs/system-comparison.md) | Full System 1 vs System 2 comparison, KPIs and API usage (Chinese) |
+| [docs/00-constitution.md](docs/00-constitution.md) | Project constitution: rules all code and documents follow (Chinese) |
+| [docs/02-system-overview.md](docs/02-system-overview.md) | System overview (Chinese) |
+| [docs/03-technical-architecture.md](docs/03-technical-architecture.md) | Technical architecture, APIs, database, MCP tools (Chinese) |
+| [docs/architecture.html](docs/architecture.html) | Architecture diagram and introduction (web page) |
+| [docs/verification-runs/](docs/verification-runs/) | Raw red-team run records |
+
+## Timeline
+
+| Phase | Status |
+|---|---|
+| Requirements, System 1 prototype, System 1 red-team tests | ✅ Done (2026-10-30) |
+| Midterm presentation | ✅ Done |
+| System 2: multi-agent, six MCP servers, Audit Agent, admin console | ✅ Done |
+| System 2 red-team tests and System 1/2 comparison | ✅ Done (2026-12-08) |
+| A3 poster and public repository | ⬜ 2026-12-13 |
+| Poster & live demo fair | ⬜ 2026-12-18 |
+| Final slides and repository | ⬜ 2027-01-07 |
