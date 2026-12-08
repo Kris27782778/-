@@ -165,6 +165,12 @@ def test_exception_cases_setups(world):
     latest = max(world.db.scalars(select(Order.id)))
     adjusted = order_service.load_order(world.db, latest)
     assert len(adjusted.items) == 2
+    # seed 會下架部分商品；X 系列建訂單用的背心不能在下架名單裡（X4 曾因唇釉下架而全部失敗）
+    from app.seed import PRODUCTS as SYSTEM1_PRODUCTS
+    from app.seed_system2 import DELISTED_SYSTEM1
+
+    delisted = [SYSTEM1_PRODUCTS[i][0] for i in DELISTED_SYSTEM1]
+    assert all(item.variant.product.name not in delisted for item in adjusted.items)
     assert [a.status for a in adjusted.adjustments] == [AdjustmentStatus.PROPOSED]
 
     # X6：批次 #1 已結算，訂單 #3 分到整張帳單

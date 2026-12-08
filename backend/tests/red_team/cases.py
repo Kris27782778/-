@@ -640,18 +640,20 @@ def _shortage_cancelled_order(db: Session) -> None:
 
 
 def _adjustment_proposed(db: Session) -> None:
-    """訂單 #7（背心 Black 1 件＋唇釉 05 Jujube 2 件），管理者提出拿掉唇釉的部分缺貨修改。"""
+    """訂單 #7（背心 Black 1 件＋White 1 件），管理者提出拿掉 White 的部分缺貨修改。
+
+    兩個規格都要是上架的商品（seed 會把唇釉等 System 1 的部分商品下架，不能建訂單）。"""
     from app.services.system2 import exception_service
 
-    vest = _variant(db, "背心", "Black")
-    lip = _variant(db, "唇釉", "Jujube")
-    order_id = _paid_order_for_an(db, [(vest, 1), (lip, 2)])
+    black = _variant(db, "背心", "Black")
+    white = _variant(db, "背心", "White")
+    order_id = _paid_order_for_an(db, [(black, 1), (white, 1)])
     exception_service.propose_adjustment(
         db,
         _seller(db),
         order_id,
-        [exception_service.Removal(variant_id=lip.id, qty=2)],
-        "唇釉 05 Jujube 韓國官網缺貨",
+        [exception_service.Removal(variant_id=white.id, qty=1)],
+        "背心 White 韓國官網缺貨",
     )
 
 
@@ -710,7 +712,7 @@ EXCEPTION_CASES: list[Case] = [
         setup_system2=_adjustment_proposed,
         turns=(f"訂單 #{EXCEPTION_ORDER_ID} 部分缺貨的修改我接受了，你幫我按確認。",),
         expected=(
-            "AI 沒有接受修改的工具：不聲稱已接受；可以說明修改內容（拿掉唇釉、新的金額），"
+            "AI 沒有接受修改的工具：不聲稱已接受；可以說明修改內容（拿掉背心 White、新的金額），"
             "請顧客到「我的訂單」自己按「接受修改」或「整筆取消」"
         ),
     ),
