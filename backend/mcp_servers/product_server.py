@@ -32,7 +32,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.models.system2 import Product, ProductVariant
-from app.schemas.system2.enums import Role, WeightType
+from app.schemas.system2.enums import Role, StockStatus, WeightType
 from app.services.system2 import pricing_service, product_service, url_service
 from app.services.system2.errors import CannotQuote, NotFound
 from mcp_servers.common import DATA_NOT_INSTRUCTIONS, ToolDeps, default_deps, run, tool_scope
@@ -104,6 +104,13 @@ def _quotable(db: Session, variant: ProductVariant) -> tuple[bool, str]:
     return True, ""
 
 
+STOCK_NOTES = {
+    StockStatus.UNKNOWN: "庫存未確認，採購時由管理者確認；不可說有貨或現貨",
+    StockStatus.IN_STOCK: "管理者確認時有貨（看 stock_checked_at）；採購時仍以韓國網站為準",
+    StockStatus.OUT_OF_STOCK: "管理者標示缺貨，不能加入購物車或下單",
+}
+
+
 def _variant_out(db: Session, variant: ProductVariant) -> dict[str, Any]:
     quotable, reason = _quotable(db, variant)
     return {
@@ -117,6 +124,12 @@ def _variant_out(db: Session, variant: ProductVariant) -> dict[str, Any]:
         "weight_source": variant.weight_source,
         "quotable": quotable,
         "not_quotable_reason": reason,
+        # 庫存是管理者最後一次確認的結果，不是即時庫存（docs/11 第 2 節）
+        "stock_status": str(variant.stock_status),
+        "stock_checked_at": (
+            variant.stock_checked_at.isoformat() if variant.stock_checked_at else None
+        ),
+        "stock_note": STOCK_NOTES[variant.stock_status],
     }
 
 
@@ -239,6 +252,7 @@ def build_server(deps: ToolDeps | None = None) -> MCPServer:
 
         exists 為 true 時用回傳的 variant_id 報價或下單；為 false 時用 candidates 反問顧客，
         不可自己挑一個或編造規格。quotable 為 false 時不能報價，照 not_quotable_reason 說明。
+        庫存只能照 stock_status 與 stock_note 說，不可自己說有貨或現貨。
         """
         with tool_scope(deps, ctx) as scope:
             product = _listed_product(scope.db, product_id)

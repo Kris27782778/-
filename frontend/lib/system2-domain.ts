@@ -15,12 +15,14 @@ import type {
   PaymentBreakdown,
   PaymentStatus,
   SellerQuoteCard,
+  StockStatus,
   WeightType,
 } from "@/lib/system2-types";
 
 export type ShippingClass = "apparel" | "beauty" | "food";
 export type ProofStatus = "pending" | "approved" | "rejected";
 export type ProductRequestStatus = "open" | "fulfilled" | "rejected";
+
 
 // ── 商品 ──
 
@@ -33,6 +35,8 @@ export type Variant = {
   weight_type: WeightType;
   weight_source: string;
   surcharge: CardSurcharge | null; // 特殊商品的超重補款條件；null 是固定報價
+  stock_status: StockStatus;
+  stock_checked_at: string | null;
 };
 
 // 設定超重補款條件：幣別與費率都不填就用該分類的國際運費費率
@@ -72,6 +76,7 @@ export type VariantCreate = {
   weight_estimate_id?: number | null;
   price_verified?: boolean;
   surcharge?: SurchargeTermsInput | null;
+  stock_status?: StockStatus;
 };
 
 export type ProductCreate = {
@@ -107,6 +112,7 @@ export type VariantUpdate = {
   weight_source?: string;
   weight_estimate_id?: number;
   surcharge?: SurchargeTermsInput | null; // 有傳才改：null＝取消特殊商品
+  stock_status?: StockStatus; // 有傳就記錄確認時間
 };
 
 export type WeightEstimate = {
@@ -194,8 +200,104 @@ export type CustomerOrder = {
   can_upload_proof: boolean;
   can_cancel: boolean;
   can_reconfirm: boolean;
+  refund_due_twd: number; // 待退給顧客的金額（管理者退完款後歸零）
+  adjustments: OrderAdjustment[]; // 部分缺貨的修改；proposed 的等顧客決定
   created_at: string;
   updated_at: string;
+};
+
+// ── 例外處理（docs/11 第 3 節）──
+
+export type AdjustmentStatus = "proposed" | "accepted" | "declined" | "withdrawn";
+
+// 部分缺貨的訂單修改：金額都是後端用鎖價快照算的，顧客和管理者看到的一樣
+export type OrderAdjustment = {
+  id: number; // 試算（:preview）是 0
+  status: AdjustmentStatus;
+  removals: { variant_id: number; name: string; qty: number }[];
+  before: {
+    price_twd: number;
+    deposit_twd: number;
+    balance_twd: number;
+    cod_twd: number;
+    deposit_received_twd: number;
+  };
+  after: { price_twd: number; deposit_twd: number; balance_twd: number; cod_twd: number; refund_twd: number };
+  reason: string;
+  created_at: string;
+  decided_at: string | null;
+};
+
+export type AdjustmentRequest = {
+  removals: { variant_id: number; qty: number }[];
+  reason?: string;
+  mark_out_of_stock?: boolean;
+};
+
+// ── 集運批次（docs/11 第 4 節）：金額都由後端算 ──
+
+export type ActualCost = {
+  cost_twd: number;
+  gross_profit_twd: number;
+  purchase_diff_twd: number; // 實際－報價，正數代表比報價多花
+  freight_diff_twd: number;
+};
+
+export type BatchStatus = "open" | "shipped" | "settled";
+
+export type BatchAllocation = {
+  order_id: number;
+  order_item_id: number;
+  name: string;
+  weight_g: number;
+  cost_krw: number;
+  divisor: string;
+  cost_twd: string;
+};
+
+export type ShippingBatch = {
+  id: number;
+  status: BatchStatus;
+  note: string;
+  orders: {
+    id: number;
+    customer_name: string;
+    logistics_status: LogisticsStatus;
+    logistics_label: string;
+    items: { order_item_id: number; name: string; qty: number; actual_weight_g: number | null }[];
+  }[];
+  total_weight_g: number;
+  chargeable_kg: number | null; // 每個品項都有重量才算得出來
+  expected_cost_krw: number | null;
+  billed_kg: number | null;
+  actual_cost_krw: number | null;
+  bill_reason: string;
+  allocations: BatchAllocation[];
+  settlements: { billed_kg: number; actual_cost_krw: number; expected_cost_krw: number; reason: string; at: string }[];
+  ship_blockers: string[];
+  can_edit: boolean;
+  can_ship: boolean;
+  can_settle: boolean;
+  can_correct: boolean;
+  created_at: string;
+  shipped_at: string | null;
+  settled_at: string | null;
+};
+
+export type BatchSettlementPreview = {
+  total_weight_g: number;
+  chargeable_kg: number;
+  expected_cost_krw: number;
+  billed_kg: number;
+  actual_cost_krw: number;
+  difference_krw: number; // 帳單－預期
+  allocations: BatchAllocation[];
+};
+
+export type SellerCancelRequest = {
+  reason: string;
+  shortage_variant_ids?: number[];
+  mark_out_of_stock?: boolean;
 };
 
 // ── 實際重量與超重補款（docs/10）──
@@ -216,6 +318,8 @@ export type SellerOrderLine = CustomerOrderLine & {
   weighed_at: string | null;
   can_record_weight: boolean;
   record_weight_reason: string;
+  quoted_unit_price_krw: number; // 報價時的韓幣單價（填實際採購價的預設值）
+  actual_unit_price_krw: number | null; // 改成已採購時填的實際韓幣單價
 };
 
 export type ChargeStatus = "proposed" | "confirmed" | "waived" | "cancelled";
@@ -257,7 +361,7 @@ export type SurchargePreview = {
   amount_twd: number;
 };
 
-export type PaymentKind = "deposit" | "balance" | "surcharge";
+export type PaymentKind = "deposit" | "balance" | "surcharge" | "refund";
 
 // 付款紀錄（GET /api/payment-records）：訂金、尾款、補款分開記錄
 export type PaymentRecord = {
@@ -268,6 +372,7 @@ export type PaymentRecord = {
   amount_twd: number;
   proof_id: number | null;
   charge_id: number | null;
+  account_last5: string | null; // 退款帳號末五碼（只有退款有）
   recorded_at: string;
   note: string;
 };
@@ -302,6 +407,15 @@ export type SellerOrder = {
   allowed_logistics: LogisticsStatus[];
   can_complete: boolean;
   can_record_balance: boolean;
+  refund_due_twd: number;
+  adjustments: OrderAdjustment[];
+  can_seller_cancel: boolean; // 已成立、尚未採購：可以缺貨取消、全額退
+  can_adjust: boolean; // 可以提出部分缺貨
+  can_mark_unclaimed: boolean; // 已到取貨門市、尾款未入帳
+  can_record_refund: boolean; // 有待退款
+  batch_id: number | null; // 集運批次（docs/11 第 4 節）
+  can_join_batch: boolean;
+  actual: ActualCost | null; // 已結算批次的訂單才有
   history: StatusHistory[];
   status_changed_at: string;
   created_at: string;
@@ -395,6 +509,8 @@ export type StorefrontVariant = {
   estimate_twd: number | null;
   weight_is_estimated: boolean;
   surcharge: CardSurcharge | null;
+  stock_status: StockStatus;
+  stock_checked_at: string | null;
 };
 
 export type StorefrontProduct = {
@@ -484,6 +600,8 @@ export type AdminQuoteItem = {
   gross_profit_twd: string;
   actual_margin: string | null;
   surcharge: CardSurcharge | null; // 這張報價的超重補款條件（選規格時帶入規格上的）
+  stock_status: StockStatus | null; // 規格目前的庫存；暫存商品為 null
+  stock_checked_at: string | null;
   price_changes: AdminQuotePriceChange[];
 };
 
@@ -644,6 +762,7 @@ export type PricingSettingsUpdate = {
 // 數字全部由後端 dashboard_service 計算；營收、毛利是接單鎖價當下的預估。
 
 export type DashboardTodo = {
+  unsettled_batches: number; // 已寄出、還沒結算的集運批次（docs/11 第 4.3 節）
   open_requests: number;
   pending_review: number;
   pending_proofs: number;
@@ -661,6 +780,10 @@ export type DashboardMonth = {
   cost_twd: number;
   gross_profit_twd: number;
   margin: string | null; // 沒有訂單時為 null
+  // 已結算集運批次的訂單：同一批訂單的預估毛利與實際毛利
+  settled_count: number;
+  settled_estimated_profit_twd: number;
+  settled_actual_profit_twd: number;
 };
 
 // POST /api/products/parse-url：只辨識網址，不連到網站

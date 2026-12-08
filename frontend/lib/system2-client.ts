@@ -54,6 +54,11 @@ import type {
   PaymentRecord,
   SellerCharge,
   SurchargePreview,
+  AdjustmentRequest,
+  OrderAdjustment,
+  SellerCancelRequest,
+  ShippingBatch,
+  BatchSettlementPreview,
 } from "@/lib/system2-domain";
 import { API_BASE, ApiError, post, request } from "@/lib/system2-api";
 import type {
@@ -98,7 +103,13 @@ export type System2Client = {
   reviewPreview: (orderId: number, marginOverride: string | null) => Promise<ReviewPreview>;
   reviewOrder: (orderId: number, body: OrderReview) => Promise<SellerOrder>;
   // 物流只能往後；處理中由物流帶動，完成要已取貨＋已付清（後端判斷）
-  updateLogistics: (orderId: number, to: LogisticsStatus, note?: string) => Promise<SellerOrder>;
+  updateLogistics: (
+    orderId: number,
+    to: LogisticsStatus,
+    note?: string,
+    // 改成已採購時可以填實際韓幣單價（docs/11 第 7 節第 7 項）
+    purchasePrices?: { item_id: number; unit_price_krw: number }[],
+  ) => Promise<SellerOrder>;
   // 批次更新物流：任何一筆不能改就整批不改（409 的訊息列出每筆原因）
   batchUpdateLogistics: (
     orderIds: number[],
@@ -123,6 +134,35 @@ export type System2Client = {
   paymentRecords: (kind?: PaymentKind, month?: string) => Promise<PaymentRecord[]>;
   sellerCancelOrder: (orderId: number, reason: string) => Promise<SellerOrder>;
   recordBalance: (orderId: number, note?: string) => Promise<SellerOrder>;
+  // 例外處理（docs/11 第 3 節）：金額都由後端算，請求裡沒有金額
+  exceptionCancel: (orderId: number, body: SellerCancelRequest) => Promise<SellerOrder>;
+  previewAdjustment: (orderId: number, body: AdjustmentRequest) => Promise<OrderAdjustment>;
+  proposeAdjustment: (orderId: number, body: AdjustmentRequest) => Promise<SellerOrder>;
+  withdrawAdjustment: (orderId: number, adjustmentId: number) => Promise<SellerOrder>;
+  acceptAdjustment: (orderId: number, adjustmentId: number) => Promise<CustomerOrder>;
+  declineAdjustment: (orderId: number, adjustmentId: number) => Promise<CustomerOrder>;
+  recordRefund: (orderId: number, accountLast5: string, note?: string) => Promise<PaymentRecord>;
+  markUnclaimed: (orderId: number, note: string) => Promise<SellerOrder>;
+  // 集運批次（docs/11 第 4 節）
+  batches: () => Promise<ShippingBatch[]>;
+  createBatch: (orderIds: number[], note?: string) => Promise<ShippingBatch>;
+  addToBatch: (batchId: number, orderIds: number[]) => Promise<ShippingBatch>;
+  removeFromBatch: (batchId: number, orderId: number) => Promise<ShippingBatch>;
+  deleteBatch: (batchId: number) => Promise<void>;
+  shipBatch: (batchId: number, note?: string) => Promise<ShippingBatch>;
+  settlementPreview: (
+    batchId: number,
+    billedKg?: number,
+    actualCostKrw?: number,
+  ) => Promise<BatchSettlementPreview>;
+  settleBatch: (
+    batchId: number,
+    body: { billed_kg: number; actual_cost_krw: number; accept_difference: boolean; reason: string },
+  ) => Promise<ShippingBatch>;
+  correctSettlement: (
+    batchId: number,
+    body: { billed_kg: number; actual_cost_krw: number; reason: string },
+  ) => Promise<ShippingBatch>;
   paymentProofs: () => Promise<SellerPaymentProof[]>;
   approveProof: (proofId: number, note?: string) => Promise<SellerPaymentProof>;
   rejectProof: (proofId: number, reason: string) => Promise<SellerPaymentProof>;
@@ -268,7 +308,8 @@ export const realClient: System2Client = {
       `/api/orders/${id}/review-preview${margin ? `?margin_override=${encodeURIComponent(margin)}` : ""}`,
     ),
   reviewOrder: (id, body) => post(`/api/orders/${id}/review`, body),
-  updateLogistics: (id, to, note = "") => patch(`/api/orders/${id}/logistics`, { to_status: to, note }),
+  updateLogistics: (id, to, note = "", purchasePrices = []) =>
+    patch(`/api/orders/${id}/logistics`, { to_status: to, note, purchase_prices: purchasePrices }),
   batchUpdateLogistics: (ids, to, note = "") =>
     post("/api/orders/logistics:batch", { order_ids: ids, to_status: to, note }),
   completeOrder: (id, note = "") => post(`/api/orders/${id}/complete`, { note }),
@@ -291,6 +332,30 @@ export const realClient: System2Client = {
   },
   sellerCancelOrder: (id, reason) => post(`/api/orders/${id}/cancel`, { reason }),
   recordBalance: (id, note = "") => post(`/api/orders/${id}/payments`, { note }),
+  exceptionCancel: (id, body) => post(`/api/orders/${id}/seller-cancel`, body),
+  previewAdjustment: (id, body) => post(`/api/orders/${id}/adjustments:preview`, body),
+  proposeAdjustment: (id, body) => post(`/api/orders/${id}/adjustments`, body),
+  withdrawAdjustment: (id, aid) => post(`/api/orders/${id}/adjustments/${aid}/withdraw`),
+  acceptAdjustment: (id, aid) => post(`/api/orders/${id}/adjustments/${aid}/accept`),
+  declineAdjustment: (id, aid) => post(`/api/orders/${id}/adjustments/${aid}/decline`),
+  recordRefund: (id, accountLast5, note = "") =>
+    post(`/api/orders/${id}/refund`, { account_last5: accountLast5, note }),
+  markUnclaimed: (id, note) => post(`/api/orders/${id}/unclaimed`, { note }),
+  batches: () => request("/api/batches"),
+  createBatch: (orderIds, note = "") => post("/api/batches", { order_ids: orderIds, note }),
+  addToBatch: (id, orderIds) => post(`/api/batches/${id}/orders`, { order_ids: orderIds }),
+  removeFromBatch: (id, orderId) => request(`/api/batches/${id}/orders/${orderId}`, { method: "DELETE" }),
+  deleteBatch: (id) => request(`/api/batches/${id}`, { method: "DELETE" }),
+  shipBatch: (id, note = "") => post(`/api/batches/${id}/ship`, { note }),
+  settlementPreview: (id, billedKg, actualCostKrw) => {
+    const params = new URLSearchParams();
+    if (billedKg !== undefined) params.set("billed_kg", String(billedKg));
+    if (actualCostKrw !== undefined) params.set("actual_cost_krw", String(actualCostKrw));
+    const query = params.toString();
+    return request(`/api/batches/${id}/settlement-preview${query ? `?${query}` : ""}`);
+  },
+  settleBatch: (id, body) => post(`/api/batches/${id}/settle`, body),
+  correctSettlement: (id, body) => post(`/api/batches/${id}/correct`, body),
   paymentProofs: () => request("/api/payment-proofs"),
   approveProof: (id, note = "") => post(`/api/payment-proofs/${id}/approve`, { note }),
   rejectProof: (id, reason) => post(`/api/payment-proofs/${id}/reject`, { reason }),
@@ -386,6 +451,23 @@ const WIRED: (keyof System2Client)[] = [
   "paymentRecords",
   "sellerCancelOrder",
   "recordBalance",
+  "exceptionCancel",
+  "previewAdjustment",
+  "proposeAdjustment",
+  "withdrawAdjustment",
+  "acceptAdjustment",
+  "declineAdjustment",
+  "recordRefund",
+  "markUnclaimed",
+  "batches",
+  "createBatch",
+  "addToBatch",
+  "removeFromBatch",
+  "deleteBatch",
+  "shipBatch",
+  "settlementPreview",
+  "settleBatch",
+  "correctSettlement",
   "paymentProofs",
   "approveProof",
   "rejectProof",

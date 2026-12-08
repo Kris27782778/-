@@ -26,6 +26,7 @@ from app.schemas.system2.enums import (
     OrderStatus,
     PaymentStatus,
     QuoteStatus,
+    StockStatus,
     WeightType,
 )
 
@@ -66,6 +67,9 @@ class CardLine(_Strict):
     weight_type: WeightType  # 估算重量要照實標示，不可說成實測（C3）
     # 特殊商品才有；2026-12-07 前的快照沒有這個欄位，當成沒有條件
     surcharge: CardSurcharge | None = None
+    # 產生卡片當下，管理者最後一次確認的庫存（docs/11 第 2 節）；舊快照沒有，當成未確認
+    stock_status: StockStatus = StockStatus.UNKNOWN
+    stock_checked_at: datetime | None = None
 
 
 class PaymentBreakdown(_Strict):
@@ -205,6 +209,8 @@ class AdminQuoteCardLine(_Strict):
     line_price_twd: NonNegativeInt
     actual_margin: Decimal | None
     surcharge: CardSurcharge | None = None  # 這張報價的超重補款條件（可和商品規格的不同）
+    stock_status: StockStatus | None = None  # 資料庫裡的規格才有；暫存商品為空
+    stock_checked_at: datetime | None = None
 
 
 class AdminQuoteCard(_Strict):

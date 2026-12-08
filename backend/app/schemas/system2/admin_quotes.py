@@ -17,6 +17,7 @@ from app.schemas.system2.enums import (
     FreightCurrency,
     OrderSource,
     ShippingClass,
+    StockStatus,
     WeightType,
 )
 
@@ -185,6 +186,8 @@ class AdminQuoteItemOut(_Response):
     gross_profit_twd: Decimal
     actual_margin: Decimal | None
     surcharge: CardSurcharge | None  # 這張報價的超重補款條件
+    stock_status: StockStatus | None  # 規格目前的庫存；暫存商品為空
+    stock_checked_at: datetime | None
     price_changes: list[PriceChangeOut]
 
 

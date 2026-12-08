@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models.system2 import Order, OrderCharge, OrderItem
 from app.schemas.system2.enums import (
+    BatchStatus,
     ChargeKind,
     ChargeStatus,
     HistoryKind,
@@ -32,7 +33,7 @@ REASON_MAX = 200
 
 
 def _index(status: LogisticsStatus) -> int:
-    return order_service.LOGISTICS_FLOW.index(status)
+    return order_service.logistics_index(status)
 
 
 def _cod_fixed(order: Order) -> bool:
@@ -55,6 +56,8 @@ def check_record_weight(order: Order, item: OrderItem) -> tuple[bool, str]:
         return False, f"訂單是「{label}」，不能記錄實際重量"
     if _index(order.logistics_status) < _index(L.KR_RECEIVED):
         return False, "商品送達韓國倉（物流「韓國倉已收貨」）之後才能記錄實際重量"
+    if order.batch is not None and order.batch.status == BatchStatus.SETTLED:
+        return False, f"集運批次 #{order.batch.id} 已結算，運費照當時的重量分攤，不能再改重量"
     if order_service.item_terms(order, item) is not None and _cod_fixed(order):
         return False, "已經寄出 7-ELEVEN，有補款條件的品項不能再改重量"
     if any(

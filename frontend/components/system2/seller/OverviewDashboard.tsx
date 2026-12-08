@@ -20,6 +20,7 @@ const ORDER_ITEMS: TodoItem[] = [
   { key: "pending_proofs", label: "待核對訂金", hint: "顧客上傳了匯款證明", href: "/seller/payments?tab=deposit" },
   { key: "to_purchase", label: "待採購", hint: "已付訂金，可以去韓國下單", href: "/seller/shipments?tab=not_purchased" },
   { key: "in_transit", label: "運送中", hint: "已採購到打包中，還沒寄 7-ELEVEN", href: "/seller/shipments?tab=in_transit" },
+  { key: "unsettled_batches", label: "待結算批次", hint: "集運已寄出，等帳單結算運費", href: "/seller/shipments?tab=batches" },
   { key: "arrived_unpaid", label: "取貨與尾款", hint: "已寄 7-ELEVEN，等取貨與尾款入帳", href: "/seller/payments?tab=balance" },
 ];
 
@@ -194,6 +195,18 @@ function RevenueSection({
         <Figure label="接單筆數" value={String(selected.order_count)} />
       </dl>
 
+      {selected.settled_count > 0 && (
+        <p className="rounded-md border border-border bg-card px-4 py-3 text-sm">
+          其中 {selected.settled_count} 筆的集運已結算：預估毛利{" "}
+          <span className="tabular-nums">{formatTwd(selected.settled_estimated_profit_twd)}</span>，實際毛利{" "}
+          <span className="font-bold tabular-nums">{formatTwd(selected.settled_actual_profit_twd)}</span>
+          （
+          {selected.settled_actual_profit_twd >= selected.settled_estimated_profit_twd ? "比預估多 " : "比預估少 "}
+          {formatTwd(Math.abs(selected.settled_actual_profit_twd - selected.settled_estimated_profit_twd))}
+          ，用實際採購價與分攤的集運帳單計算）。
+        </p>
+      )}
+
       <div className="overflow-x-auto rounded-md border border-border bg-card">
         <table className="w-full min-w-[36rem] text-sm">
           <caption className="sr-only">近三個月的預估營收與毛利</caption>
@@ -223,7 +236,7 @@ function RevenueSection({
       </div>
 
       <p className="text-xs text-muted-foreground">
-        依接單鎖價的時間分月（臺灣時間），不含已取消的訂單；成本用接單當下估算的運費，集運實際運費尚未結算，所以是預估。賣貨便運費由顧客支付，不算營收。資料時間{" "}
+        依接單鎖價的時間分月（臺灣時間），不含已取消的訂單；成本用接單當下估算的運費，所以是預估；集運批次結算後另外列出那些訂單的實際毛利。賣貨便運費由顧客支付，不算營收。資料時間{" "}
         {formatDateTime(generatedAt)}。
       </p>
     </section>

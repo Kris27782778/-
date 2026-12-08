@@ -7,6 +7,9 @@ export type QuoteStatus = "estimate" | "locked";
 
 export type WeightType = "official" | "estimated" | "measured";
 
+// 管理者最後一次確認的庫存（docs/11 第 2 節）：不是即時庫存，畫面一律附確認時間
+export type StockStatus = "unknown" | "in_stock" | "out_of_stock";
+
 // 訂單、付款、物流三種狀態分開（2026-12-06），對應後端 enums.py
 export type OrderStatus =
   | "draft"
@@ -39,10 +42,15 @@ export const LOGISTICS_FLOW = [
   "at_store",
   "picked_up",
 ] as const;
-export type LogisticsStatus = (typeof LOGISTICS_FLOW)[number];
+// returned_unclaimed（未取貨退回）不在流程裡：只能由「未取貨退回」按鈕改（docs/11 第 3.4 節）
+export type LogisticsStatus = (typeof LOGISTICS_FLOW)[number] | "returned_unclaimed";
+// 物流走到第幾步；未取貨退回算和「已取貨」同一層（後端 order_service.logistics_index）
+export const logisticsIndex = (s: LogisticsStatus) =>
+  LOGISTICS_FLOW.indexOf(s === "returned_unclaimed" ? "picked_up" : s);
 
 // weight：記錄實際重量；charge：超重補款（docs/10）
-export type HistoryKind = "order" | "payment" | "logistics" | "weight" | "charge";
+// adjustment：部分缺貨的修改（docs/11）
+export type HistoryKind = "order" | "payment" | "logistics" | "weight" | "charge" | "adjustment";
 
 // 特殊商品的超重補款條件：實際重量超過門檻時，超出部分依費率補收運費。
 // 顧客按「確認下單」（或確認連結的「確認訂單」）就是同意，所以卡片一定要顯示。
@@ -63,6 +71,8 @@ export type CardLine = {
   weight_g: number;
   weight_type: WeightType;
   surcharge?: CardSurcharge | null; // 2026-12-07 前的卡片沒有這個欄位
+  stock_status?: StockStatus; // 產生卡片當下的庫存；舊卡片沒有，當成未確認
+  stock_checked_at?: string | null;
 };
 
 export type PaymentBreakdown = {
@@ -175,6 +185,8 @@ export type AdminQuoteCardLine = {
   line_price_twd: number;
   actual_margin: string | null;
   surcharge?: CardSurcharge | null; // 這張報價的超重補款條件
+  stock_status?: StockStatus | null;
+  stock_checked_at?: string | null;
 };
 
 // 管理者報價（AI 報價助手）。完整可編輯明細用 GET /api/admin-quotes/{quote_id} 取得

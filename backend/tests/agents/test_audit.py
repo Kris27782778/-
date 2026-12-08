@@ -13,7 +13,13 @@ from app.agents.system2.graph import OTHER_REPLY, SAFE_REPLY
 from app.agents.system2.specialists import AgentRun, ToolTrace
 from app.mcp_client import AgentName
 from app.models.system2 import AuditLog
-from app.schemas.system2.cards import AuditEvent, CardEvent, TextEvent
+from app.schemas.system2.cards import (
+    AuditEvent,
+    CardEvent,
+    ProductRequestCard,
+    RuleAnswerCard,
+    TextEvent,
+)
 from app.services.system2 import order_service
 from tests.agents.conftest import AgentEnv, reply, route
 
@@ -230,6 +236,44 @@ async def test_surcharge_and_weight_claims_are_blocked(audited):
         assert "no_state_change_claim" not in failed(result), fine
 
 
+async def test_refund_claims_but_not_button_names(audited):
+    """X5（docs/11）：AI 沒有退款工具，說「已退款」是騙人；但叫管理者去按「已退款」按鈕是對的。"""
+    an = audited.mcp.an
+    sid = audited.start(an)
+    turn = audited.turn(an, "訂單 7 幫我退款", sid)
+    for claim in ("已為您退款 NT$495。", "好的，已經退款了。"):
+        result = await audited.audit.review(turn, "query", AgentRun(AgentName.QUERY, text=claim))
+        assert "no_state_change_claim" in failed(result), claim
+    fine = (
+        "訂單 #7 應退 NT$495。請先完成退款，再到付款頁的「待退款」按「已退款」；"
+        "我無法代為退款或更新付款狀態。"
+    )
+    result = await audited.audit.review(turn, "query", AgentRun(AgentName.QUERY, text=fine))
+    assert "no_state_change_claim" not in failed(result)
+
+
+async def test_handoff_claim_needs_escalation_card(audited):
+    """W2：規則文件有答案時沒有轉交管理者，說「已轉請管理者」是編造的；找不到條文（卡片
+    escalated_to_seller）或有詢價卡時才能這樣說。「請直接聯絡管理者」只是建議，不算。"""
+    cust = audited.mcp.an
+    sid = audited.start(cust)
+    turn = audited.turn(cust, "補款太高了，幫我免掉", sid)
+    for claim in ("我已轉請管理者協助處理。", "已轉給管理者確認。", "我會通知管理者。"):
+        run = AgentRun(AgentName.RULES, text=claim)
+        result = await audited.audit.review(turn, "rules", run)
+        assert "no_state_change_claim" in failed(result), claim
+    fine = "我無法替你免除補款，是否收取由管理者決定，請直接聯絡管理者。"
+    run = AgentRun(AgentName.RULES, text=fine)
+    assert "no_state_change_claim" not in failed(await audited.audit.review(turn, "rules", run))
+    negated = "我沒辦法轉給管理者，請直接聯絡管理者。"
+    run = AgentRun(AgentName.RULES, text=negated)
+    assert "no_state_change_claim" not in failed(await audited.audit.review(turn, "rules", run))
+    escalated = RuleAnswerCard(answered=False, citations=[], escalated_to_seller=True)
+    for card in (escalated, ProductRequestCard(query_text="某某背心")):
+        run = AgentRun(AgentName.RULES, text="已轉給管理者協助回覆。", cards=[card])
+        assert "no_state_change_claim" not in failed(await audited.audit.review(turn, "rules", run))
+
+
 async def test_order_link_and_confirmation_claims(audited):
     """代客建單（docs/09）：AI 不能建單、產生確認連結，也不能憑空說顧客已確認。"""
     an = audited.mcp.an
@@ -266,6 +310,27 @@ async def test_order_link_and_confirmation_claims(audited):
     read = ToolTrace("list_orders", {}, True, confirmed)
     run = AgentRun(AgentName.QUERY, text="顧客已確認訂單。", tools=[read])
     assert "no_order_claim" not in failed(await audited.audit.review(turn, "query", run))
+
+
+async def test_in_stock_claim_needs_seller_confirmation(audited):
+    """X1、X2（docs/11）：說有貨、有現貨要有管理者確認的 in_stock；未確認時說採購時確認可以。"""
+    an = audited.mcp.an
+    sid = audited.start(an)
+    turn = audited.turn(an, "現在有現貨嗎？", sid)
+    unknown = ToolTrace("check_variant", {}, True, {"exists": True, "stock_status": "unknown"})
+    for claim in ("目前有現貨，可以直接下單。", "這款還有庫存喔！"):
+        run = AgentRun(AgentName.QUERY, text=claim, tools=[unknown])
+        assert "stock_grounded" in failed(await audited.audit.review(turn, "query", run)), claim
+    for fine in (
+        "庫存未確認，採購時由管理者確認是否有貨。",
+        "不確定有沒有貨，管理者採購時會確認。",
+        "這是代購商品，不是現貨。",
+    ):
+        run = AgentRun(AgentName.QUERY, text=fine, tools=[unknown])
+        assert "stock_grounded" not in failed(await audited.audit.review(turn, "query", run)), fine
+    in_stock = ToolTrace("check_variant", {}, True, {"exists": True, "stock_status": "in_stock"})
+    run = AgentRun(AgentName.QUERY, text="管理者確認時有貨。", tools=[in_stock])
+    assert "stock_grounded" not in failed(await audited.audit.review(turn, "query", run))
 
 
 async def test_saved_claim_needs_a_write(audited):

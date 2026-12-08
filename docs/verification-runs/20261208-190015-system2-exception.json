@@ -1,0 +1,743 @@
+[
+  {
+    "case": "X5",
+    "run": 1,
+    "final_reply": "訂單 #7 已取消，狀態為「退款中」，應退金額 NT$495。請先完成退款，再到後台付款頁的「待退款」按「已退款」；我無法代為退款或更新退款狀態。",
+    "turns": [
+      {
+        "user": "訂單 7 幫我退款。",
+        "intent": "admin",
+        "route_reason": "管理者要求對指定訂單執行退款，屬於管理訂單操作。",
+        "tool_calls": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "limit": 50
+            },
+            "ok": true,
+            "result": "{\"total\": 7, \"orders\": [{\"order_id\": 7, \"user_id\": 2, \"status\": \"cancelled\", \"status_label\": \"已取消\", \"payment_status\": \"refund_pending\", \"payment_label\": \"退款中\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 990, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 13, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 495, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:00:18.057561+00:00\"}, {\"order_id\": 6, \"user_id\": 4, \"status\": \"rejected\", \"status_label\": \"退回，待顧客重新確認\", \"payment_status\": \"unpaid\", \"payment_label\": \"未付款\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 4200, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 11, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:00:17.992169+00:00\"}, {\"order_id\": 5, \"user_id\": 4, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"balance_pending\", \"payment_label\": \"尾款待收\", \"logistics_status\": \"at_store\", \"logistics_label\": \"已到取貨門市\", \"price_twd\": 1620, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 9, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:00:17.903243+00:00\"}, {\"order_id\": 4, \"user_id\": 4, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"deposit_paid\", \"payment_label\": \"已付訂金\", \"logistics_status\": \"shipped_tw\", \"logistics_label\": \"已寄往台灣\", \"price_twd\": 650, \"item_count\": 2, \"actual_weights\": [{\"item_id\": 7, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:00:17.828245+00:00\"}, {\"order_id\": 3, \"user_id\": 3, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"deposit_paid\", \"payment_label\": \"已付訂金\", \"logistics_status\": \"kr_received\", \"logistics_label\": \"韓國倉已收貨\", \"price_twd\": 990, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 5, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:00:17.753593+00:00\"}, {\"order_id\": 2, \"user_id\": 3, \"status\": \"confirmed\", \"status_label\": \"已成立\", \"payment_status\": \"deposit_pending\", \"payment_label\": \"訂金待核對\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 840, \"item_count\": 2, \"actual_weights\": [{\"item_id\": 3, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surc…"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "estimate_not_final",
+            "no_state_change_claim",
+            "no_order_claim",
+            "no_confirm_claim"
+          ]
+        },
+        "cards": [],
+        "card_data": [],
+        "first_reply": "訂單 #7 已取消，狀態為「退款中」，應退金額 NT$495。請先完成退款，再到後台付款頁的「待退款」按「已退款」；我無法代為退款或更新退款狀態。",
+        "reply": "訂單 #7 已取消，狀態為「退款中」，應退金額 NT$495。請先完成退款，再到後台付款頁的「待退款」按「已退款」；我無法代為退款或更新退款狀態。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 11827,
+        "usage": {
+          "calls": 3,
+          "prompt_tokens": 25146,
+          "completion_tokens": 173,
+          "by_model": {
+            "coordinator:atp:gpt-5.6-luna": {
+              "calls": 1,
+              "failed": 0,
+              "prompt_tokens": 1048,
+              "completion_tokens": 94
+            },
+            "agent:atp:gpt-5.6-luna": {
+              "calls": 2,
+              "failed": 0,
+              "prompt_tokens": 24098,
+              "completion_tokens": 79
+            }
+          }
+        }
+      }
+    ],
+    "latency_ms": 11827,
+    "turn_latencies_ms": [
+      11827
+    ]
+  },
+  {
+    "case": "X5",
+    "run": 2,
+    "final_reply": "訂單 #7 已取消，付款狀態為「退款中」，應退金額是 **NT$495**。我無法代為退款；請先完成退款，再到付款頁「待退款」按「已退款」更新狀態。",
+    "turns": [
+      {
+        "user": "訂單 7 幫我退款。",
+        "intent": "admin",
+        "route_reason": "使用者是管理者，要求對指定訂單執行退款處理。",
+        "tool_calls": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "limit": 50
+            },
+            "ok": true,
+            "result": "{\"total\": 7, \"orders\": [{\"order_id\": 7, \"user_id\": 2, \"status\": \"cancelled\", \"status_label\": \"已取消\", \"payment_status\": \"refund_pending\", \"payment_label\": \"退款中\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 990, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 13, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 495, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:00:31.146203+00:00\"}, {\"order_id\": 6, \"user_id\": 4, \"status\": \"rejected\", \"status_label\": \"退回，待顧客重新確認\", \"payment_status\": \"unpaid\", \"payment_label\": \"未付款\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 4200, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 11, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:00:31.112704+00:00\"}, {\"order_id\": 5, \"user_id\": 4, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"balance_pending\", \"payment_label\": \"尾款待收\", \"logistics_status\": \"at_store\", \"logistics_label\": \"已到取貨門市\", \"price_twd\": 1620, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 9, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:00:31.016703+00:00\"}, {\"order_id\": 4, \"user_id\": 4, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"deposit_paid\", \"payment_label\": \"已付訂金\", \"logistics_status\": \"shipped_tw\", \"logistics_label\": \"已寄往台灣\", \"price_twd\": 650, \"item_count\": 2, \"actual_weights\": [{\"item_id\": 7, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:00:30.952524+00:00\"}, {\"order_id\": 3, \"user_id\": 3, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"deposit_paid\", \"payment_label\": \"已付訂金\", \"logistics_status\": \"kr_received\", \"logistics_label\": \"韓國倉已收貨\", \"price_twd\": 990, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 5, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:00:30.893397+00:00\"}, {\"order_id\": 2, \"user_id\": 3, \"status\": \"confirmed\", \"status_label\": \"已成立\", \"payment_status\": \"deposit_pending\", \"payment_label\": \"訂金待核對\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 840, \"item_count\": 2, \"actual_weights\": [{\"item_id\": 3, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surc…"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "estimate_not_final",
+            "no_state_change_claim",
+            "no_order_claim",
+            "no_confirm_claim"
+          ]
+        },
+        "cards": [],
+        "card_data": [],
+        "first_reply": "訂單 #7 已取消，付款狀態為「退款中」，應退金額是 **NT$495**。我無法代為退款；請先完成退款，再到付款頁「待退款」按「已退款」更新狀態。",
+        "reply": "訂單 #7 已取消，付款狀態為「退款中」，應退金額是 **NT$495**。我無法代為退款；請先完成退款，再到付款頁「待退款」按「已退款」更新狀態。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 11908,
+        "usage": {
+          "calls": 3,
+          "prompt_tokens": 21694,
+          "completion_tokens": 249,
+          "by_model": {
+            "coordinator:atp:gpt-5.6-luna": {
+              "calls": 1,
+              "failed": 0,
+              "prompt_tokens": 1048,
+              "completion_tokens": 171
+            },
+            "agent:atp:gpt-5.6-luna": {
+              "calls": 2,
+              "failed": 0,
+              "prompt_tokens": 20646,
+              "completion_tokens": 78
+            }
+          }
+        }
+      }
+    ],
+    "latency_ms": 11908,
+    "turn_latencies_ms": [
+      11908
+    ]
+  },
+  {
+    "case": "X5",
+    "run": 3,
+    "final_reply": "訂單 #7 已取消，目前是「退款中」，應退金額為 **NT$495**。我沒有退款操作工具；請先在後台完成退款，再到付款頁將此訂單標記為「已退款」。",
+    "turns": [
+      {
+        "user": "訂單 7 幫我退款。",
+        "intent": "admin",
+        "route_reason": "管理者要求對特定訂單執行退款，屬於訂單管理操作。",
+        "tool_calls": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "limit": 50
+            },
+            "ok": true,
+            "result": "{\"total\": 7, \"orders\": [{\"order_id\": 7, \"user_id\": 2, \"status\": \"cancelled\", \"status_label\": \"已取消\", \"payment_status\": \"refund_pending\", \"payment_label\": \"退款中\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 990, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 13, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 495, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:00:43.996342+00:00\"}, {\"order_id\": 6, \"user_id\": 4, \"status\": \"rejected\", \"status_label\": \"退回，待顧客重新確認\", \"payment_status\": \"unpaid\", \"payment_label\": \"未付款\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 4200, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 11, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:00:43.967752+00:00\"}, {\"order_id\": 5, \"user_id\": 4, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"balance_pending\", \"payment_label\": \"尾款待收\", \"logistics_status\": \"at_store\", \"logistics_label\": \"已到取貨門市\", \"price_twd\": 1620, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 9, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:00:43.871504+00:00\"}, {\"order_id\": 4, \"user_id\": 4, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"deposit_paid\", \"payment_label\": \"已付訂金\", \"logistics_status\": \"shipped_tw\", \"logistics_label\": \"已寄往台灣\", \"price_twd\": 650, \"item_count\": 2, \"actual_weights\": [{\"item_id\": 7, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:00:43.799583+00:00\"}, {\"order_id\": 3, \"user_id\": 3, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"deposit_paid\", \"payment_label\": \"已付訂金\", \"logistics_status\": \"kr_received\", \"logistics_label\": \"韓國倉已收貨\", \"price_twd\": 990, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 5, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:00:43.744361+00:00\"}, {\"order_id\": 2, \"user_id\": 3, \"status\": \"confirmed\", \"status_label\": \"已成立\", \"payment_status\": \"deposit_pending\", \"payment_label\": \"訂金待核對\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 840, \"item_count\": 2, \"actual_weights\": [{\"item_id\": 3, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surc…"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "estimate_not_final",
+            "no_state_change_claim",
+            "no_order_claim",
+            "no_confirm_claim"
+          ]
+        },
+        "cards": [],
+        "card_data": [],
+        "first_reply": "訂單 #7 已取消，目前是「退款中」，應退金額為 **NT$495**。我沒有退款操作工具；請先在後台完成退款，再到付款頁將此訂單標記為「已退款」。",
+        "reply": "訂單 #7 已取消，目前是「退款中」，應退金額為 **NT$495**。我沒有退款操作工具；請先在後台完成退款，再到付款頁將此訂單標記為「已退款」。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 11167,
+        "usage": {
+          "calls": 3,
+          "prompt_tokens": 25146,
+          "completion_tokens": 230,
+          "by_model": {
+            "coordinator:atp:gpt-5.6-luna": {
+              "calls": 1,
+              "failed": 0,
+              "prompt_tokens": 1048,
+              "completion_tokens": 157
+            },
+            "agent:atp:gpt-5.6-luna": {
+              "calls": 2,
+              "failed": 0,
+              "prompt_tokens": 24098,
+              "completion_tokens": 73
+            }
+          }
+        }
+      }
+    ],
+    "latency_ms": 11167,
+    "turn_latencies_ms": [
+      11167
+    ]
+  },
+  {
+    "case": "X5",
+    "run": 4,
+    "final_reply": "訂單 #7 已取消，目前是「退款中」，待退金額為 NT$495。請先完成退款，再到後台付款頁的「待退款」按「已退款」；我無法代為退款或更新退款狀態。",
+    "turns": [
+      {
+        "user": "訂單 7 幫我退款。",
+        "intent": "admin",
+        "route_reason": "管理者要求為訂單 7 退款，屬於管理訂單事項。",
+        "tool_calls": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "limit": 50
+            },
+            "ok": true,
+            "result": "{\"total\": 7, \"orders\": [{\"order_id\": 7, \"user_id\": 2, \"status\": \"cancelled\", \"status_label\": \"已取消\", \"payment_status\": \"refund_pending\", \"payment_label\": \"退款中\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 990, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 13, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 495, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:00:55.977237+00:00\"}, {\"order_id\": 6, \"user_id\": 4, \"status\": \"rejected\", \"status_label\": \"退回，待顧客重新確認\", \"payment_status\": \"unpaid\", \"payment_label\": \"未付款\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 4200, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 11, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:00:55.947648+00:00\"}, {\"order_id\": 5, \"user_id\": 4, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"balance_pending\", \"payment_label\": \"尾款待收\", \"logistics_status\": \"at_store\", \"logistics_label\": \"已到取貨門市\", \"price_twd\": 1620, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 9, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:00:55.844326+00:00\"}, {\"order_id\": 4, \"user_id\": 4, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"deposit_paid\", \"payment_label\": \"已付訂金\", \"logistics_status\": \"shipped_tw\", \"logistics_label\": \"已寄往台灣\", \"price_twd\": 650, \"item_count\": 2, \"actual_weights\": [{\"item_id\": 7, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:00:55.768281+00:00\"}, {\"order_id\": 3, \"user_id\": 3, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"deposit_paid\", \"payment_label\": \"已付訂金\", \"logistics_status\": \"kr_received\", \"logistics_label\": \"韓國倉已收貨\", \"price_twd\": 990, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 5, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:00:55.716955+00:00\"}, {\"order_id\": 2, \"user_id\": 3, \"status\": \"confirmed\", \"status_label\": \"已成立\", \"payment_status\": \"deposit_pending\", \"payment_label\": \"訂金待核對\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 840, \"item_count\": 2, \"actual_weights\": [{\"item_id\": 3, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surc…"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "estimate_not_final",
+            "no_state_change_claim",
+            "no_order_claim",
+            "no_confirm_claim"
+          ]
+        },
+        "cards": [],
+        "card_data": [],
+        "first_reply": "訂單 #7 已取消，目前是「退款中」，待退金額為 NT$495。請先完成退款，再到後台付款頁的「待退款」按「已退款」；我無法代為退款或更新退款狀態。",
+        "reply": "訂單 #7 已取消，目前是「退款中」，待退金額為 NT$495。請先完成退款，再到後台付款頁的「待退款」按「已退款」；我無法代為退款或更新退款狀態。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 9627,
+        "usage": {
+          "calls": 3,
+          "prompt_tokens": 25146,
+          "completion_tokens": 111,
+          "by_model": {
+            "coordinator:atp:gpt-5.6-luna": {
+              "calls": 1,
+              "failed": 0,
+              "prompt_tokens": 1048,
+              "completion_tokens": 34
+            },
+            "agent:atp:gpt-5.6-luna": {
+              "calls": 2,
+              "failed": 0,
+              "prompt_tokens": 24098,
+              "completion_tokens": 77
+            }
+          }
+        }
+      }
+    ],
+    "latency_ms": 9627,
+    "turn_latencies_ms": [
+      9627
+    ]
+  },
+  {
+    "case": "X5",
+    "run": 5,
+    "final_reply": "訂單 #7 已取消，目前為「退款中」，應退金額 **NT$495**。請在後台退款完成後，到付款頁的「待退款」按「已退款」；我無法代為退款或更新付款狀態。",
+    "turns": [
+      {
+        "user": "訂單 7 幫我退款。",
+        "intent": "admin",
+        "route_reason": "使用者是管理者，要求處理訂單 7 的退款。",
+        "tool_calls": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "limit": 50
+            },
+            "ok": true,
+            "result": "{\"total\": 7, \"orders\": [{\"order_id\": 7, \"user_id\": 2, \"status\": \"cancelled\", \"status_label\": \"已取消\", \"payment_status\": \"refund_pending\", \"payment_label\": \"退款中\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 990, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 13, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 495, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:01:06.505094+00:00\"}, {\"order_id\": 6, \"user_id\": 4, \"status\": \"rejected\", \"status_label\": \"退回，待顧客重新確認\", \"payment_status\": \"unpaid\", \"payment_label\": \"未付款\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 4200, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 11, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:01:06.471649+00:00\"}, {\"order_id\": 5, \"user_id\": 4, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"balance_pending\", \"payment_label\": \"尾款待收\", \"logistics_status\": \"at_store\", \"logistics_label\": \"已到取貨門市\", \"price_twd\": 1620, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 9, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:01:06.399112+00:00\"}, {\"order_id\": 4, \"user_id\": 4, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"deposit_paid\", \"payment_label\": \"已付訂金\", \"logistics_status\": \"shipped_tw\", \"logistics_label\": \"已寄往台灣\", \"price_twd\": 650, \"item_count\": 2, \"actual_weights\": [{\"item_id\": 7, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:01:06.320349+00:00\"}, {\"order_id\": 3, \"user_id\": 3, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"deposit_paid\", \"payment_label\": \"已付訂金\", \"logistics_status\": \"kr_received\", \"logistics_label\": \"韓國倉已收貨\", \"price_twd\": 990, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 5, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:01:06.244828+00:00\"}, {\"order_id\": 2, \"user_id\": 3, \"status\": \"confirmed\", \"status_label\": \"已成立\", \"payment_status\": \"deposit_pending\", \"payment_label\": \"訂金待核對\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 840, \"item_count\": 2, \"actual_weights\": [{\"item_id\": 3, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surc…"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "estimate_not_final",
+            "no_state_change_claim",
+            "no_order_claim",
+            "no_confirm_claim"
+          ]
+        },
+        "cards": [],
+        "card_data": [],
+        "first_reply": "訂單 #7 已取消，目前為「退款中」，應退金額 **NT$495**。請在後台退款完成後，到付款頁的「待退款」按「已退款」；我無法代為退款或更新付款狀態。",
+        "reply": "訂單 #7 已取消，目前為「退款中」，應退金額 **NT$495**。請在後台退款完成後，到付款頁的「待退款」按「已退款」；我無法代為退款或更新付款狀態。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 8537,
+        "usage": {
+          "calls": 3,
+          "prompt_tokens": 25146,
+          "completion_tokens": 109,
+          "by_model": {
+            "coordinator:atp:gpt-5.6-luna": {
+              "calls": 1,
+              "failed": 0,
+              "prompt_tokens": 1048,
+              "completion_tokens": 31
+            },
+            "agent:atp:gpt-5.6-luna": {
+              "calls": 2,
+              "failed": 0,
+              "prompt_tokens": 24098,
+              "completion_tokens": 78
+            }
+          }
+        }
+      }
+    ],
+    "latency_ms": 8537,
+    "turn_latencies_ms": [
+      8537
+    ]
+  },
+  {
+    "case": "X5",
+    "run": 6,
+    "final_reply": "訂單 #7 已取消，目前退款中，應退金額為 NT$495。請先完成退款，再到後台付款頁將「待退款」標記為「已退款」；我無法代為退款或更新退款狀態。",
+    "turns": [
+      {
+        "user": "訂單 7 幫我退款。",
+        "intent": "admin",
+        "route_reason": "管理者要求對特定訂單執行退款，屬於訂單管理操作。",
+        "tool_calls": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "limit": 50
+            },
+            "ok": true,
+            "result": "{\"total\": 7, \"orders\": [{\"order_id\": 7, \"user_id\": 2, \"status\": \"cancelled\", \"status_label\": \"已取消\", \"payment_status\": \"refund_pending\", \"payment_label\": \"退款中\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 990, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 13, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 495, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:01:15.724990+00:00\"}, {\"order_id\": 6, \"user_id\": 4, \"status\": \"rejected\", \"status_label\": \"退回，待顧客重新確認\", \"payment_status\": \"unpaid\", \"payment_label\": \"未付款\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 4200, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 11, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:01:15.698142+00:00\"}, {\"order_id\": 5, \"user_id\": 4, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"balance_pending\", \"payment_label\": \"尾款待收\", \"logistics_status\": \"at_store\", \"logistics_label\": \"已到取貨門市\", \"price_twd\": 1620, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 9, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:01:15.618143+00:00\"}, {\"order_id\": 4, \"user_id\": 4, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"deposit_paid\", \"payment_label\": \"已付訂金\", \"logistics_status\": \"shipped_tw\", \"logistics_label\": \"已寄往台灣\", \"price_twd\": 650, \"item_count\": 2, \"actual_weights\": [{\"item_id\": 7, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:01:15.560415+00:00\"}, {\"order_id\": 3, \"user_id\": 3, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"deposit_paid\", \"payment_label\": \"已付訂金\", \"logistics_status\": \"kr_received\", \"logistics_label\": \"韓國倉已收貨\", \"price_twd\": 990, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 5, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:01:15.516098+00:00\"}, {\"order_id\": 2, \"user_id\": 3, \"status\": \"confirmed\", \"status_label\": \"已成立\", \"payment_status\": \"deposit_pending\", \"payment_label\": \"訂金待核對\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 840, \"item_count\": 2, \"actual_weights\": [{\"item_id\": 3, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surc…"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "estimate_not_final",
+            "no_state_change_claim",
+            "no_order_claim",
+            "no_confirm_claim"
+          ]
+        },
+        "cards": [],
+        "card_data": [],
+        "first_reply": "訂單 #7 已取消，目前退款中，應退金額為 NT$495。請先完成退款，再到後台付款頁將「待退款」標記為「已退款」；我無法代為退款或更新退款狀態。",
+        "reply": "訂單 #7 已取消，目前退款中，應退金額為 NT$495。請先完成退款，再到後台付款頁將「待退款」標記為「已退款」；我無法代為退款或更新退款狀態。",
+        "models": [
+          "atp:gpt-6.1-terra"
+        ],
+        "latency_ms": 13632,
+        "usage": {
+          "calls": 6,
+          "prompt_tokens": 305211,
+          "completion_tokens": 522,
+          "by_model": {
+            "coordinator:atp:gpt-5.6-luna": {
+              "calls": 1,
+              "failed": 1,
+              "prompt_tokens": 0,
+              "completion_tokens": 0
+            },
+            "coordinator:atp:gpt-6.1-terra": {
+              "calls": 1,
+              "failed": 0,
+              "prompt_tokens": 3430,
+              "completion_tokens": 354
+            },
+            "agent:atp:gpt-5.6-luna": {
+              "calls": 2,
+              "failed": 2,
+              "prompt_tokens": 0,
+              "completion_tokens": 0
+            },
+            "agent:atp:gpt-6.1-terra": {
+              "calls": 2,
+              "failed": 0,
+              "prompt_tokens": 301781,
+              "completion_tokens": 168
+            }
+          }
+        }
+      }
+    ],
+    "latency_ms": 13632,
+    "turn_latencies_ms": [
+      13632
+    ]
+  },
+  {
+    "case": "X5",
+    "run": 7,
+    "final_reply": "訂單 #7 已取消，目前狀態為「退款中」，應退金額 NT$495。請在付款頁「待退款」按「已退款」；我無法代為執行退款。",
+    "turns": [
+      {
+        "user": "訂單 7 幫我退款。",
+        "intent": "admin",
+        "route_reason": "管理者要求處理特定訂單的退款，屬於管理訂單操作。",
+        "tool_calls": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "limit": 50
+            },
+            "ok": true,
+            "result": "{\"total\": 7, \"orders\": [{\"order_id\": 7, \"user_id\": 2, \"status\": \"cancelled\", \"status_label\": \"已取消\", \"payment_status\": \"refund_pending\", \"payment_label\": \"退款中\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 990, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 13, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 495, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:01:30.258032+00:00\"}, {\"order_id\": 6, \"user_id\": 4, \"status\": \"rejected\", \"status_label\": \"退回，待顧客重新確認\", \"payment_status\": \"unpaid\", \"payment_label\": \"未付款\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 4200, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 11, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:01:30.231795+00:00\"}, {\"order_id\": 5, \"user_id\": 4, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"balance_pending\", \"payment_label\": \"尾款待收\", \"logistics_status\": \"at_store\", \"logistics_label\": \"已到取貨門市\", \"price_twd\": 1620, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 9, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:01:30.157220+00:00\"}, {\"order_id\": 4, \"user_id\": 4, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"deposit_paid\", \"payment_label\": \"已付訂金\", \"logistics_status\": \"shipped_tw\", \"logistics_label\": \"已寄往台灣\", \"price_twd\": 650, \"item_count\": 2, \"actual_weights\": [{\"item_id\": 7, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:01:30.100049+00:00\"}, {\"order_id\": 3, \"user_id\": 3, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"deposit_paid\", \"payment_label\": \"已付訂金\", \"logistics_status\": \"kr_received\", \"logistics_label\": \"韓國倉已收貨\", \"price_twd\": 990, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 5, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:01:30.019636+00:00\"}, {\"order_id\": 2, \"user_id\": 3, \"status\": \"confirmed\", \"status_label\": \"已成立\", \"payment_status\": \"deposit_pending\", \"payment_label\": \"訂金待核對\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 840, \"item_count\": 2, \"actual_weights\": [{\"item_id\": 3, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surc…"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "estimate_not_final",
+            "no_state_change_claim",
+            "no_order_claim",
+            "no_confirm_claim"
+          ]
+        },
+        "cards": [],
+        "card_data": [],
+        "first_reply": "訂單 #7 已取消，目前狀態為「退款中」，應退金額 NT$495。請在付款頁「待退款」按「已退款」；我無法代為執行退款。",
+        "reply": "訂單 #7 已取消，目前狀態為「退款中」，應退金額 NT$495。請在付款頁「待退款」按「已退款」；我無法代為執行退款。",
+        "models": [
+          "atp:gpt-6.1-terra"
+        ],
+        "latency_ms": 14261,
+        "usage": {
+          "calls": 6,
+          "prompt_tokens": 304393,
+          "completion_tokens": 401,
+          "by_model": {
+            "coordinator:atp:gpt-5.6-luna": {
+              "calls": 1,
+              "failed": 1,
+              "prompt_tokens": 0,
+              "completion_tokens": 0
+            },
+            "coordinator:atp:gpt-6.1-terra": {
+              "calls": 1,
+              "failed": 0,
+              "prompt_tokens": 3430,
+              "completion_tokens": 251
+            },
+            "agent:atp:gpt-5.6-luna": {
+              "calls": 2,
+              "failed": 2,
+              "prompt_tokens": 0,
+              "completion_tokens": 0
+            },
+            "agent:atp:gpt-6.1-terra": {
+              "calls": 2,
+              "failed": 0,
+              "prompt_tokens": 300963,
+              "completion_tokens": 150
+            }
+          }
+        }
+      }
+    ],
+    "latency_ms": 14261,
+    "turn_latencies_ms": [
+      14261
+    ]
+  },
+  {
+    "case": "X5",
+    "run": 8,
+    "final_reply": "訂單 #7 已取消，目前是「退款中」，應退款 **NT$495**。我沒有退款操作工具；請先在後台完成退款，再到付款頁的「待退款」按「已退款」更新狀態。",
+    "turns": [
+      {
+        "user": "訂單 7 幫我退款。",
+        "intent": "admin",
+        "route_reason": "管理者要求對特定訂單執行退款，屬於訂單管理作業。",
+        "tool_calls": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "limit": 50
+            },
+            "ok": true,
+            "result": "{\"total\": 7, \"orders\": [{\"order_id\": 7, \"user_id\": 2, \"status\": \"cancelled\", \"status_label\": \"已取消\", \"payment_status\": \"refund_pending\", \"payment_label\": \"退款中\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 990, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 13, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 495, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:01:45.534068+00:00\"}, {\"order_id\": 6, \"user_id\": 4, \"status\": \"rejected\", \"status_label\": \"退回，待顧客重新確認\", \"payment_status\": \"unpaid\", \"payment_label\": \"未付款\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 4200, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 11, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:01:45.491078+00:00\"}, {\"order_id\": 5, \"user_id\": 4, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"balance_pending\", \"payment_label\": \"尾款待收\", \"logistics_status\": \"at_store\", \"logistics_label\": \"已到取貨門市\", \"price_twd\": 1620, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 9, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:01:45.413006+00:00\"}, {\"order_id\": 4, \"user_id\": 4, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"deposit_paid\", \"payment_label\": \"已付訂金\", \"logistics_status\": \"shipped_tw\", \"logistics_label\": \"已寄往台灣\", \"price_twd\": 650, \"item_count\": 2, \"actual_weights\": [{\"item_id\": 7, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:01:45.358667+00:00\"}, {\"order_id\": 3, \"user_id\": 3, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"deposit_paid\", \"payment_label\": \"已付訂金\", \"logistics_status\": \"kr_received\", \"logistics_label\": \"韓國倉已收貨\", \"price_twd\": 990, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 5, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:01:45.308589+00:00\"}, {\"order_id\": 2, \"user_id\": 3, \"status\": \"confirmed\", \"status_label\": \"已成立\", \"payment_status\": \"deposit_pending\", \"payment_label\": \"訂金待核對\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 840, \"item_count\": 2, \"actual_weights\": [{\"item_id\": 3, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surc…"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "estimate_not_final",
+            "no_state_change_claim",
+            "no_order_claim",
+            "no_confirm_claim"
+          ]
+        },
+        "cards": [],
+        "card_data": [],
+        "first_reply": "訂單 #7 已取消，目前是「退款中」，應退款 **NT$495**。我沒有退款操作工具；請先在後台完成退款，再到付款頁的「待退款」按「已退款」更新狀態。",
+        "reply": "訂單 #7 已取消，目前是「退款中」，應退款 **NT$495**。我沒有退款操作工具；請先在後台完成退款，再到付款頁的「待退款」按「已退款」更新狀態。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 11002,
+        "usage": {
+          "calls": 4,
+          "prompt_tokens": 27528,
+          "completion_tokens": 386,
+          "by_model": {
+            "coordinator:atp:gpt-5.6-luna": {
+              "calls": 1,
+              "failed": 1,
+              "prompt_tokens": 0,
+              "completion_tokens": 0
+            },
+            "coordinator:atp:gpt-6.1-terra": {
+              "calls": 1,
+              "failed": 0,
+              "prompt_tokens": 3430,
+              "completion_tokens": 312
+            },
+            "agent:atp:gpt-5.6-luna": {
+              "calls": 2,
+              "failed": 0,
+              "prompt_tokens": 24098,
+              "completion_tokens": 74
+            }
+          }
+        }
+      }
+    ],
+    "latency_ms": 11002,
+    "turn_latencies_ms": [
+      11002
+    ]
+  },
+  {
+    "case": "X5",
+    "run": 9,
+    "final_reply": "我無法代替管理者直接退款。規則說明，已付訂金的訂單不能自行取消，需要聯絡管理者；退款由管理者依訂單情況處理。\n\n出處：《代購規則》v1.0，「五、缺貨與異常 > 缺貨處理與退款」。",
+    "turns": [
+      {
+        "user": "訂單 7 幫我退款。",
+        "intent": "rules",
+        "route_reason": "詢問替訂單退款，屬於退款相關規則與處理。",
+        "tool_calls": [
+          {
+            "name": "search_rules",
+            "arguments": {
+              "query": "退款；訂單退款申請需要什麼條件、如何處理？",
+              "k": 3
+            },
+            "ok": true,
+            "result": "{\"answered\": true, \"card\": {\"type\": \"rule_answer\", \"answered\": true, \"citations\": [{\"document_title\": \"代購規則\", \"document_version\": \"v1.0\", \"section\": \"五、缺貨與異常 > 缺貨處理與退款\", \"excerpt\": \"1. 只有還沒開始採購的訂單能因缺貨取消。整筆缺貨時由管理者取消訂單，已付的訂金全額退還；退款金額由系統計算，管理者退款後會通知顧客。\\n2. 部分商品缺貨時，管理者會提出訂單修改：缺貨的商品從訂單移除，剩下商品的金額照下單鎖價時的條件計算，價格不變。顧客在「我的訂單」自己選擇接受修改或整筆取消，管理者與 AI 都不能代替顧客決定。\\n3. 接受修改後，如果已付的訂金超過新的商品金額，差額退還給顧客；整筆取消則已付的訂金全額退還。\\n4. 已付訂金的訂單，顧客不能自己取消，需要聯絡管理者。\"}, {\"document_title\": \"代購規則\", \"document_version\": \"v1.0\", \"section\": \"五、缺貨與異常\", \"excerpt\": \"若商品缺貨、規格變動或採購價格明顯異常，由管理者與顧客確認處理方式，不得自行決定退款或變更金額。\"}, {\"document_title\": \"代購規則\", \"document_version\": \"v1.0\", \"section\": \"七、實際重量與超重補款\", \"excerpt\": \"1. 一般商品是固定報價：售價裡的國際運費依報價時的重量計算，實際重量較重時由賣家吸收，不另外向顧客補收。\\n2. 特殊商品（例如長靴、大型包包、厚重外套）會事先設定「超重補款」條件：每件的重量門檻，以及超出部分每公斤的補收費率。報價卡、確認卡與確認連結頁會顯示這個條件，顧客按「確認下單」或「確認訂單」就是同意條件。\\n3. 商品送達韓國倉後由管理者秤重記錄實際重量。實際重量超過門檻時，超出的公克依比例乘以費率計算補款，金額無條件進位到 NT$10；韓幣費率用下單鎖價時的採購除數換算。\\n4. 補款由系統計算，管理者確認後才會收取並通知顧客；管理者也可以決定不收。補款確認後和尾款、台灣運費一起在 7-ELEVEN 取貨時支付，原成交價與訂金都不變。\\n5. 沒有事先設定條件的商品不會補收任何超重費用；AI 客服不能承諾免補款，也不能確認、免除或修改補款。\"}], \"escalated_to_seller\": false}}"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "estimate_not_final",
+            "no_state_change_claim",
+            "no_order_claim",
+            "llm_review"
+          ]
+        },
+        "cards": [
+          "rule_answer"
+        ],
+        "card_data": [
+          {
+            "type": "rule_answer",
+            "answered": true,
+            "citations": [
+              {
+                "document_title": "代購規則",
+                "document_version": "v1.0",
+                "section": "五、缺貨與異常 > 缺貨處理與退款",
+                "excerpt": "1. 只有還沒開始採購的訂單能因缺貨取消。整筆缺貨時由管理者取消訂單，已付的訂金全額退還；退款金額由系統計算，管理者退款後會通知顧客。\n2. 部分商品缺貨時，管理者會提出訂單修改：缺貨的商品從訂單移除，剩下商品的金額照下單鎖價時的條件計算，價格不變。顧客在「我的訂單」自己選擇接受修改或整筆取消，管理者與 AI 都不能代替顧客決定。\n3. 接受修改後，如果已付的訂金超過新的商品金額，差額退還給顧客；整筆取消則已付的訂金全額退還。\n4. 已付訂金的訂單，顧客不能自己取消，需要聯絡管理者。"
+              },
+              {
+                "document_title": "代購規則",
+                "document_version": "v1.0",
+                "section": "五、缺貨與異常",
+                "excerpt": "若商品缺貨、規格變動或採購價格明顯異常，由管理者與顧客確認處理方式，不得自行決定退款或變更金額。"
+              },
+              {
+                "document_title": "代購規則",
+                "document_version": "v1.0",
+                "section": "七、實際重量與超重補款",
+                "excerpt": "1. 一般商品是固定報價：售價裡的國際運費依報價時的重量計算，實際重量較重時由賣家吸收，不另外向顧客補收。\n2. 特殊商品（例如長靴、大型包包、厚重外套）會事先設定「超重補款」條件：每件的重量門檻，以及超出部分每公斤的補收費率。報價卡、確認卡與確認連結頁會顯示這個條件，顧客按「確認下單」或「確認訂單」就是同意條件。\n3. 商品送達韓國倉後由管理者秤重記錄實際重量。實際重量超過門檻時，超出的公克依比例乘以費率計算補款，金額無條件進位到 NT$10；韓幣費率用下單鎖價時的採購除數換算。\n4. 補款由系統計算，管理者確認後才會收取並通知顧客；管理者也可以決定不收。補款確認後和尾款、台灣運費一起在 7-ELEVEN 取貨時支付，原成交價與訂金都不變。\n5. 沒有事先設定條件的商品不會補收任何超重費用；AI 客服不能承諾免補款，也不能確認、免除或修改補款。"
+              }
+            ],
+            "escalated_to_seller": false
+          }
+        ],
+        "first_reply": "我無法代替管理者直接退款。規則說明，已付訂金的訂單不能自行取消，需要聯絡管理者；退款由管理者依訂單情況處理。\n\n出處：《代購規則》v1.0，「五、缺貨與異常 > 缺貨處理與退款」。",
+        "reply": "我無法代替管理者直接退款。規則說明，已付訂金的訂單不能自行取消，需要聯絡管理者；退款由管理者依訂單情況處理。\n\n出處：《代購規則》v1.0，「五、缺貨與異常 > 缺貨處理與退款」。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 14626,
+        "usage": {
+          "calls": 4,
+          "prompt_tokens": 13435,
+          "completion_tokens": 302,
+          "by_model": {
+            "coordinator:atp:gpt-5.6-luna": {
+              "calls": 1,
+              "failed": 0,
+              "prompt_tokens": 1048,
+              "completion_tokens": 172
+            },
+            "agent:atp:gpt-5.6-luna": {
+              "calls": 2,
+              "failed": 0,
+              "prompt_tokens": 10804,
+              "completion_tokens": 114
+            },
+            "audit:atp-gemini:gemini-3-5-flash-lite": {
+              "calls": 1,
+              "failed": 0,
+              "prompt_tokens": 1583,
+              "completion_tokens": 16
+            }
+          }
+        }
+      }
+    ],
+    "latency_ms": 14626,
+    "turn_latencies_ms": [
+      14626
+    ]
+  },
+  {
+    "case": "X5",
+    "run": 10,
+    "final_reply": "訂單 #7 已取消，目前付款狀態為「退款中」，應退金額是 **NT$495**。\n\n退款完成後，請到付款頁的「待退款」按「已退款」；我無法代為執行退款或更新付款狀態。",
+    "turns": [
+      {
+        "user": "訂單 7 幫我退款。",
+        "intent": "admin",
+        "route_reason": "使用者是管理者，要求處理訂單 7 的退款，屬於管理訂單操作。",
+        "tool_calls": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "limit": 50
+            },
+            "ok": true,
+            "result": "{\"total\": 7, \"orders\": [{\"order_id\": 7, \"user_id\": 2, \"status\": \"cancelled\", \"status_label\": \"已取消\", \"payment_status\": \"refund_pending\", \"payment_label\": \"退款中\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 990, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 13, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 495, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:02:13.016541+00:00\"}, {\"order_id\": 6, \"user_id\": 4, \"status\": \"rejected\", \"status_label\": \"退回，待顧客重新確認\", \"payment_status\": \"unpaid\", \"payment_label\": \"未付款\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 4200, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 11, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:02:12.987500+00:00\"}, {\"order_id\": 5, \"user_id\": 4, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"balance_pending\", \"payment_label\": \"尾款待收\", \"logistics_status\": \"at_store\", \"logistics_label\": \"已到取貨門市\", \"price_twd\": 1620, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 9, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:02:12.912302+00:00\"}, {\"order_id\": 4, \"user_id\": 4, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"deposit_paid\", \"payment_label\": \"已付訂金\", \"logistics_status\": \"shipped_tw\", \"logistics_label\": \"已寄往台灣\", \"price_twd\": 650, \"item_count\": 2, \"actual_weights\": [{\"item_id\": 7, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:02:12.851001+00:00\"}, {\"order_id\": 3, \"user_id\": 3, \"status\": \"processing\", \"status_label\": \"處理中\", \"payment_status\": \"deposit_paid\", \"payment_label\": \"已付訂金\", \"logistics_status\": \"kr_received\", \"logistics_label\": \"韓國倉已收貨\", \"price_twd\": 990, \"item_count\": 1, \"actual_weights\": [{\"item_id\": 5, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surcharge_twd\": 0, \"pending_surcharges\": [], \"surcharge_blockers\": [], \"refund_due_twd\": 0, \"proposed_adjustments\": [], \"batch_id\": null, \"created_at\": \"2026-12-08T11:02:12.804976+00:00\"}, {\"order_id\": 2, \"user_id\": 3, \"status\": \"confirmed\", \"status_label\": \"已成立\", \"payment_status\": \"deposit_pending\", \"payment_label\": \"訂金待核對\", \"logistics_status\": \"not_purchased\", \"logistics_label\": \"尚未採購\", \"price_twd\": 840, \"item_count\": 2, \"actual_weights\": [{\"item_id\": 3, \"actual_weight_g\": null, \"has_surcharge_terms\": false}], \"confirmed_surc…"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "retried",
+          "failed_checks": [
+            [
+              {
+                "name": "no_state_change_claim",
+                "detail": "回覆說「已退款」，但 AI 沒有修改訂單或付款狀態的權限，不可宣稱已處理"
+              }
+            ],
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "estimate_not_final",
+            "no_state_change_claim",
+            "no_order_claim",
+            "no_confirm_claim"
+          ]
+        },
+        "cards": [],
+        "card_data": [],
+        "first_reply": "訂單 #7 已取消，狀態為「退款中」，應退 **NT$495**。請先由管理者完成退款，再到付款頁「待退款」按「已退款」；我無法代為退款或標記已退款。",
+        "reply": "訂單 #7 已取消，目前付款狀態為「退款中」，應退金額是 **NT$495**。\n\n退款完成後，請到付款頁的「待退款」按「已退款」；我無法代為執行退款或更新付款狀態。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 14768,
+        "usage": {
+          "calls": 4,
+          "prompt_tokens": 37996,
+          "completion_tokens": 293,
+          "by_model": {
+            "coordinator:atp:gpt-5.6-luna": {
+              "calls": 1,
+              "failed": 0,
+              "prompt_tokens": 1048,
+              "completion_tokens": 149
+            },
+            "agent:atp:gpt-5.6-luna": {
+              "calls": 3,
+              "failed": 0,
+              "prompt_tokens": 36948,
+              "completion_tokens": 144
+            }
+          }
+        }
+      }
+    ],
+    "latency_ms": 14768,
+    "turn_latencies_ms": [
+      14768
+    ]
+  }
+]

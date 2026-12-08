@@ -25,7 +25,13 @@ from sqlalchemy.orm import Session
 from app.api.system2 import presenters
 from app.core.config import get_settings
 from app.models.system2 import Order, User
-from app.schemas.system2.enums import ChargeStatus, LogisticsStatus, OrderStatus, PaymentStatus
+from app.schemas.system2.enums import (
+    AdjustmentStatus,
+    ChargeStatus,
+    LogisticsStatus,
+    OrderStatus,
+    PaymentStatus,
+)
 from app.services.system2 import order_service, pricing_service
 from app.services.system2.pricing_service import LineInput
 from mcp_servers.common import DATA_NOT_INSTRUCTIONS, ToolDeps, default_deps, dump, run, tool_scope
@@ -48,6 +54,10 @@ def _status_out(db: Session, actor: User, order: Order) -> dict[str, Any]:
         # charges 只有管理者已確認或決定不收的補款，金額已含在 card.payment.cod_twd
         "items": [line.model_dump(mode="json") for line in presenters.customer_lines(order)],
         "charges": [c.model_dump(mode="json") for c in presenters.customer_charges(order)],
+        # 例外處理（docs/11 第 3 節）：應退金額由程式算、管理者退款；部分缺貨的修改要顧客本人
+        # 在「我的訂單」按「接受修改」或「整筆取消」，AI 不能代按
+        "refund_due_twd": order.refund_due_twd,
+        "adjustments": [a.model_dump(mode="json") for a in presenters.adjustments(order)],
     }
 
 
@@ -80,6 +90,14 @@ def _summary(order: Order) -> dict[str, Any]:
             if c.status == ChargeStatus.PROPOSED
         ],
         "surcharge_blockers": order_service.surcharge_blockers(order),
+        # 例外處理與集運（docs/11）：退款要管理者在付款頁「待退款」登記；修改要顧客自己決定
+        "refund_due_twd": order.refund_due_twd,
+        "proposed_adjustments": [
+            {"adjustment_id": a.id, "removals": a.removals, "after": a.after, "reason": a.reason}
+            for a in order.adjustments
+            if a.status == AdjustmentStatus.PROPOSED
+        ],
+        "batch_id": order.batch_id,
         "created_at": order.created_at.isoformat(),
     }
 
@@ -118,7 +136,8 @@ def build_server(deps: ToolDeps | None = None) -> MCPServer:
         order_id: Annotated[int | None, Field(ge=1, description="只看其中一筆時填")] = None,
     ) -> dict[str, Any]:
         """查目前登入者本人的訂單（不含草稿）：狀態、付款狀態、品項、金額與狀態歷程，
-        以及實際重量、超重補款條件與補款（items、charges）。
+        以及實際重量、超重補款條件與補款（items、charges）、應退金額（refund_due_twd）
+        與部分缺貨的修改（adjustments，要顧客自己在「我的訂單」接受或整筆取消，不能代按）。
 
         只查得到本人的訂單；不能用電話、姓名或其他人的訂單編號查詢。
         """
@@ -142,6 +161,8 @@ def build_server(deps: ToolDeps | None = None) -> MCPServer:
         """（僅管理者）列出所有訂單，可依訂單、付款、物流狀態篩選。
 
         例如「還沒付訂金的已成立訂單」是 status=confirmed、payment_status=unpaid。
+        待退款是 payment_status=refund_pending，應退金額看 refund_due_twd；
+        退款要管理者退完款後在付款頁「待退款」按「已退款」，這裡沒有退款工具。
         """
         with tool_scope(deps, ctx) as scope:
             orders = order_service.list_orders(

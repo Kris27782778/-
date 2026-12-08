@@ -30,8 +30,8 @@ class PaymentStatus(StrEnum):
     DEPOSIT_PAID = "deposit_paid"  # 已付訂金 50%
     BALANCE_PENDING = "balance_pending"  # 7-ELEVEN 已寄出，等取貨付款（賣貨便代收）
     PAID = "paid"  # 已付清：管理者登記尾款入帳（取貨不等於已付清）
-    REFUND_PENDING = "refund_pending"  # 退款中（只定義，尚未開放）
-    REFUNDED = "refunded"  # 已退款（只定義，尚未開放）
+    REFUND_PENDING = "refund_pending"  # 退款中：缺貨取消或部分缺貨多收（docs/11 第 3 節）
+    REFUNDED = "refunded"  # 已退款：管理者在付款頁登記
 
 
 class LogisticsStatus(StrEnum):
@@ -47,6 +47,8 @@ class LogisticsStatus(StrEnum):
     SHIPPED_711 = "shipped_711"  # 7-ELEVEN 賣貨便已寄出
     AT_STORE = "at_store"  # 已到取貨門市
     PICKED_UP = "picked_up"  # 顧客已取貨
+    # 未取貨退回（docs/11 第 3.4 節）：只能從「已到取貨門市」改過去，不在一般物流順序裡
+    RETURNED_UNCLAIMED = "returned_unclaimed"
 
 
 class OrderSource(StrEnum):
@@ -65,6 +67,7 @@ class HistoryKind(StrEnum):
     LOGISTICS = "logistics"
     WEIGHT = "weight"  # 記錄或修改實際重量（docs/10 第 2 節）
     CHARGE = "charge"  # 超重補款的確認、不收、作廢（docs/10 第 3.3 節）
+    ADJUSTMENT = "adjustment"  # 部分缺貨的訂單修改：提出、接受、整筆取消、撤回（docs/11 第 3.2 節）
 
 
 class QuoteStatus(StrEnum):
@@ -76,6 +79,14 @@ class WeightType(StrEnum):
     OFFICIAL = "official"  # 官網標示
     ESTIMATED = "estimated"  # 備用重量表估算，不可說成實測
     MEASURED = "measured"  # 實際秤重
+
+
+class StockStatus(StrEnum):
+    """管理者最後一次確認的庫存狀態（docs/11 第 2 節）。不是即時庫存，畫面一律附確認時間。"""
+
+    UNKNOWN = "unknown"  # 未確認（預設）：照常報價、下單，採購時確認
+    IN_STOCK = "in_stock"  # 有貨
+    OUT_OF_STOCK = "out_of_stock"  # 缺貨：不能加入購物車、不能下單
 
 
 class ShippingClass(StrEnum):
@@ -96,12 +107,22 @@ class PaymentKind(StrEnum):
     DEPOSIT = "deposit"  # 訂金（經匯款證明核對）
     BALANCE = "balance"  # 尾款（賣貨便貨到付款）
     SURCHARGE = "surcharge"  # 超重補款（和尾款一起由賣貨便代收，docs/10 第 3.3 節）
+    REFUND = "refund"  # 退款給顧客（docs/11 第 3 節）；金額是正數，方向看種類
 
 
 class ProductRequestStatus(StrEnum):
     OPEN = "open"
     FULFILLED = "fulfilled"  # 已建檔，連到商品
     REJECTED = "rejected"  # 婉拒，必填原因
+
+
+class AdjustmentStatus(StrEnum):
+    """部分缺貨的訂單修改（docs/11 第 3.2 節）。顧客自己決定接受或整筆取消。"""
+
+    PROPOSED = "proposed"  # 管理者提出，等顧客決定
+    ACCEPTED = "accepted"  # 顧客接受，訂單照新內容繼續
+    DECLINED = "declined"  # 顧客選擇整筆取消（全額退款）
+    WITHDRAWN = "withdrawn"  # 管理者撤回
 
 
 class BatchStatus(StrEnum):

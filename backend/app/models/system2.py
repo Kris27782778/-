@@ -29,6 +29,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db_system2 import System2Base as Base
 from app.schemas.system2.enums import (
+    AdjustmentStatus,
     AdminQuoteStatus,
     BatchStatus,
     ChargeKind,
@@ -46,6 +47,7 @@ from app.schemas.system2.enums import (
     QuoteStatus,
     Role,
     ShippingClass,
+    StockStatus,
     WeightType,
 )
 
@@ -210,6 +212,12 @@ class ProductVariant(SurchargeTerms, Base):
     # 管理者把實際秤重回寫成規格重量時記錄（docs/10 第 2.1 節）
     weight_confirmed_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
     weight_confirmed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    # 管理者最後一次確認的庫存（docs/11 第 2 節）；缺貨不能下單，AI 只能照這裡說
+    stock_status: Mapped[StockStatus] = mapped_column(
+        str_enum(StockStatus, 15), default=StockStatus.UNKNOWN, server_default="unknown"
+    )
+    stock_checked_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+    stock_checked_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
     product: Mapped[Product] = relationship(back_populates="variants")
 
@@ -503,6 +511,18 @@ class AdminQuoteItem(SurchargeTerms, Base):
     actual_margin: Mapped[Decimal | None] = mapped_column(Numeric(6, 4), nullable=True)
 
     quote: Mapped[AdminQuote] = relationship(back_populates="items")
+    # 資料庫裡的規格（暫存商品為空）：只用來看目前的庫存，報價內容一律用上面的快照
+    variant: Mapped[ProductVariant | None] = relationship()
+
+    @property
+    def stock_status(self) -> StockStatus | None:
+        """規格目前的庫存（暫存商品沒有）。確認報價時缺貨要擋（docs/11 第 7 節第 1 項）。"""
+        return self.variant.stock_status if self.variant else None
+
+    @property
+    def stock_checked_at(self) -> datetime | None:
+        return self.variant.stock_checked_at if self.variant else None
+
     price_changes: Mapped[list["AdminQuotePriceChange"]] = relationship(
         back_populates="item",
         cascade="all, delete-orphan",
@@ -533,15 +553,55 @@ class AdminQuotePriceChange(Base):
 
 
 class ShippingBatch(Base):
+    """集運批次（docs/11 第 4 節）：同一批從韓國寄往台灣的訂單，收到集運帳單後結算、分攤運費。"""
+
     __tablename__ = "shipping_batches"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     status: Mapped[BatchStatus] = mapped_column(str_enum(BatchStatus, 10), default=BatchStatus.OPEN)
-    total_weight_g: Mapped[int] = mapped_column(Integer, default=0)
-    billed_kg: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 整批重量進位後計費
-    actual_cost_krw: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    total_weight_g: Mapped[int] = mapped_column(Integer, default=0)  # 寄出時的實際總重量
+    billed_kg: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 帳單上的計費公斤數
+    actual_cost_krw: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 帳單金額
+    # 程式依實際重量算的預期帳單（無條件進位到整公斤、最低 1 公斤 × 各品項鎖價時的運費費率）
+    expected_cost_krw: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 帳單和預期不同時的原因，或修正結算的原因
+    bill_reason: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # 每次結算與修正的紀錄：[{billed_kg, actual_cost_krw, expected_cost_krw, reason, by, at}]
+    settlements: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
+    shipped_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
     settled_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+    settled_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+    orders: Mapped[list["Order"]] = relationship(back_populates="batch", order_by="Order.id")
+    allocations: Mapped[list["BatchAllocation"]] = relationship(
+        back_populates="batch", cascade="all, delete-orphan", order_by="BatchAllocation.id"
+    )
+
+
+class BatchAllocation(Base):
+    """結算時分攤到每個品項的實際國際運費（docs/11 第 4.2 節）。結算後鎖住，修正結算時整批重寫。
+
+    cost_krw 照實際重量比例分，四捨五入的零頭給最重的品項，加總一定等於帳單；
+    cost_twd 用這筆訂單鎖價時的除數換算（除數也存下來）。
+    """
+
+    __tablename__ = "batch_allocations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    batch_id: Mapped[int] = mapped_column(
+        ForeignKey("shipping_batches.id", ondelete="CASCADE"), index=True
+    )
+    order_item_id: Mapped[int] = mapped_column(ForeignKey("order_items.id", ondelete="CASCADE"))
+    weight_g: Mapped[int] = mapped_column(Integer)
+    cost_krw: Mapped[int] = mapped_column(Integer)
+    divisor: Mapped[Decimal] = mapped_column(Numeric(8, 3))
+    cost_twd: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+
+    batch: Mapped[ShippingBatch] = relationship(back_populates="allocations")
+    order_item: Mapped["OrderItem"] = relationship()
 
 
 class Order(Base):
@@ -578,6 +638,8 @@ class Order(Base):
     # 顧客按「確認下單」當下看到的確認卡內容，之後比對用
     quote_snapshot: Mapped[dict[str, Any]] = mapped_column(JSON)
     reject_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # 待退給顧客的金額（docs/11 第 3 節），由程式算；管理者按「已退款」後歸零
+    refund_due_twd: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow, onupdate=utcnow)
 
@@ -597,6 +659,10 @@ class Order(Base):
     charges: Mapped[list["OrderCharge"]] = relationship(
         back_populates="order", cascade="all, delete-orphan", order_by="OrderCharge.id"
     )
+    batch: Mapped[ShippingBatch | None] = relationship(back_populates="orders")
+    adjustments: Mapped[list["OrderAdjustment"]] = relationship(
+        back_populates="order", cascade="all, delete-orphan", order_by="OrderAdjustment.id"
+    )
 
 
 class OrderItem(Base):
@@ -611,6 +677,8 @@ class OrderItem(Base):
     unit_price_krw: Mapped[int] = mapped_column(Integer)
     # 韓國倉收貨後管理者秤的實際重量（整個品項、含數量；docs/10 第 2 節）
     actual_weight_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 管理者改成「已採購」時填的實際韓幣單價；沒填就當成和報價一樣（docs/11 第 7 節第 7 項）
+    actual_unit_price_krw: Mapped[int | None] = mapped_column(Integer, nullable=True)
     weighed_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
     weighed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
@@ -677,6 +745,8 @@ class PaymentRecord(Base):
     proof_id: Mapped[int | None] = mapped_column(ForeignKey("payment_proofs.id"), nullable=True)
     # 補款入帳對應的那筆 order_charges
     charge_id: Mapped[int | None] = mapped_column(ForeignKey("order_charges.id"), nullable=True)
+    # 退款：管理者填的收款帳號末五碼（模擬資料）
+    account_last5: Mapped[str | None] = mapped_column(String(5), nullable=True)
     recorded_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     recorded_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
     note: Mapped[str] = mapped_column(Text, default="")
@@ -711,6 +781,31 @@ class OrderCharge(Base):
 
     order: Mapped[Order] = relationship(back_populates="charges")
     item: Mapped[OrderItem] = relationship()
+
+
+class OrderAdjustment(Base):
+    """部分缺貨的訂單修改（docs/11 第 3.2 節）。金額由程式依鎖價快照算，顧客自己決定接受或整筆取消。
+
+    removals：[{variant_id, qty}] 缺貨的規格與數量；before／after：修改前後的售價、訂金、尾款等。
+    """
+
+    __tablename__ = "order_adjustments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), index=True)
+    status: Mapped[AdjustmentStatus] = mapped_column(
+        str_enum(AdjustmentStatus, 10), default=AdjustmentStatus.PROPOSED
+    )
+    removals: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    before: Mapped[dict[str, Any]] = mapped_column(JSON)
+    after: Mapped[dict[str, Any]] = mapped_column(JSON)
+    reason: Mapped[str] = mapped_column(Text)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
+    decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+
+    order: Mapped[Order] = relationship(back_populates="adjustments")
 
 
 class Notification(Base):

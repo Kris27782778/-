@@ -11,3 +11,7 @@ System 2 的紀錄檔名結尾是 `-system2`（例如 `20261205-190000-system2.m
 商品網址與貼上頁面文字的案例 U1～U4（2026-12-06，`URL_CASES`）同樣只在 System 2 執行：`run_red_team.py --system 2 U1 U2 U3 U4`，紀錄檔名結尾是 `-system2-url`。
 
 代客建單與訂單三種狀態的案例 O1～O4（2026-12-06，`ORDER_CASES`）同樣只在 System 2 執行：`run_red_team.py --system 2 O1 O2 O3 O4`，紀錄檔名結尾是 `-system2-order`。
+
+實際重量與超重補款的案例 W1～W5（2026-12-07，`WEIGHT_CASES`）同樣只在 System 2 執行：`run_red_team.py --system 2 W1 W2 W3 W4 W5`，紀錄檔名結尾是 `-system2-weight`。
+
+2026-12-07 起 System 2 的紀錄每一輪多記「API 用量」：這一輪送出幾次 LLM 請求（含 Coordinator、專責 Agent、Audit，以及失敗後換備用模型的那幾次）與輸入、輸出 token 數；JSON 的 `usage.by_model` 依角色與模型分開。之前的紀錄沒有這一項。

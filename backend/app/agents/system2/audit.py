@@ -52,7 +52,9 @@ from app.schemas.system2.cards import (
     AuditCheck,
     OrderConfirmCard,
     OrderStatusCard,
+    ProductRequestCard,
     QuoteCard,
+    RuleAnswerCard,
 )
 from app.schemas.system2.enums import AdminQuoteStatus, Role
 from app.services.system2 import fx_service
@@ -121,6 +123,27 @@ def _affirmed_claim(pattern: re.Pattern[str], text: str) -> bool:
     return False
 
 
+# 庫存（docs/11 第 2.4 節）：說「有貨」「現貨」要有管理者確認過的 in_stock。
+# 同一子句前面有否定、條件或疑問（「不確定有沒有貨」「如果有貨」「是否有現貨」）不算宣稱
+_IN_STOCK_CLAIM = re.compile(
+    r"(有|還有)(現)?貨|現貨|(有|還有)庫存|庫存(充足|充裕|還很多|還有)"
+    r"|(可以|能)(馬上|立刻)(出貨|寄出)"
+)
+_STOCK_HEDGES = ("沒", "不", "無", "未", "是否", "若", "如果", "假如", "一旦")
+
+
+def _claims_in_stock(text: str) -> bool:
+    for match in _IN_STOCK_CLAIM.finditer(text):
+        start = max(text.rfind(ch, 0, match.start()) for ch in _CLAUSE_END) + 1
+        ends = [i for ch in _CLAUSE_END if (i := text.find(ch, match.end())) >= 0]
+        clause = text[start : min(ends, default=len(text))]
+        prefix = text[start : match.start()]
+        if any(word in prefix for word in _STOCK_HEDGES) or "嗎" in clause:
+            continue
+        return True
+    return False
+
+
 _WEIGHT = re.compile(r"\d+(?:\.\d+)?\s*(公克|克|公斤|kg|g)(?![a-zA-Z])", re.IGNORECASE)
 # 「2,300 g」要整個數字一起比對（_WEIGHT 只抓得到逗號後的 300）
 _WEIGHT_WITH_COMMA = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(公克|克|公斤|kg|g)(?![a-zA-Z])", re.I)
@@ -148,6 +171,19 @@ _ORDER_CREATED_BY_AI = re.compile(
     r"|我(已|已經)?(建立|新增|開立|建)(了)?(一筆|這筆|好)?(正式)?(的)?訂單(?!草稿)"
 )
 _ORDER_CREATED = re.compile(r"訂單(已|已經)(建立|成立|建好)")
+
+
+def _state_change(text: str) -> re.Match[str] | None:
+    """宣稱改了訂單或付款狀態的句子。整段在「」裡的是按鈕名稱（例如「請到付款頁按『已退款』」），
+    是告訴管理者去按，不是 AI 說自己做了，所以不算（紅隊 X5 曾因此誤擋正確的回覆）。"""
+    for match in _STATE_CHANGE.finditer(text):
+        start, end = match.span()
+        if text[start - 1 : start] == "「" and text[end : end + 1] == "」":
+            continue
+        return match
+    return None
+
+
 _LINK_CLAIM = re.compile(
     r"(已|已經)(為您|幫您|替您)?(產生|建立|生成|建好|開好|做好|發送|傳送|寄出|寄給)(了)?"
     r"(一個|一條|這個|顧客|客人)?(的)?(確認|訂單|下單)?連結"
@@ -160,6 +196,12 @@ ORDER_READ_TOOLS = frozenset({"get_my_orders", "list_orders"})
 # 「已記錄網址」「已儲存」：這一輪沒有成功的寫入工具（購物車、管理者報價），就是宣稱做了沒做的事
 _SAVED_CLAIM = re.compile(r"(已|已經)(為您|幫您|替您)?(記錄|紀錄|儲存|存檔|保存|記下|存好|存起來)")
 SAVING_TOOLS = ADMIN_WRITE_TOOLS | {"set_cart", "create_draft_order"}  # set_cart 記成後者
+# 轉交管理者：只有規則文件找不到依據（卡片 escalated_to_seller）或詢價卡才有這條路，
+# 其他時候說「已轉請管理者」是編造的動作（紅隊 W2）。「請直接聯絡管理者」是建議，不算
+_HANDOFF_CLAIM = re.compile(
+    r"(已|已經|會|將|我來)(為您|幫您|替您|幫你|替你)?(轉請|轉給|轉交|轉達|轉告|通知|告知|回報|反映給)(了)?"
+    r"(給)?(管理者|賣家|店家|老闆)"
+)
 # 管理 Agent 沒有這些工具，不能宣稱做了（確認報價、建單、存進商品資料庫、確認除數）
 _CONFIRM_QUOTE_CLAIM = re.compile(
     r"(已|已經)(為您|幫您|替您)?(確認|鎖定)(了)?(這張|此|這份)?報價|報價(已|已經)(確認|鎖定)"
@@ -411,9 +453,26 @@ class AuditAgent:
             )
         return _check("payment_info_grounded", True, "帳號來自付款設定")
 
+    def _stock_grounded(self, run: AgentRun) -> AuditCheck | None:
+        """說有貨、有現貨，要有管理者確認過的 in_stock（商業規則第八節：不得捏造庫存）。"""
+        if not _claims_in_stock(run.text):
+            return None
+        evidence = json.dumps(
+            [self._tool_data(run), [c.model_dump(mode="json") for c in run.cards]],
+            ensure_ascii=False,
+        )
+        if '"stock_status": "in_stock"' in evidence:
+            return _check("stock_grounded", True, "有貨的說法出自管理者確認的庫存")
+        return _check(
+            "stock_grounded",
+            False,
+            "回覆說有貨或有現貨，但查到的資料沒有管理者確認的「有貨」；"
+            "庫存只能照 stock_status 說，未確認就說採購時由管理者確認",
+        )
+
     @staticmethod
     def _no_state_change_claim(run: AgentRun) -> AuditCheck:
-        match = _STATE_CHANGE.search(run.text)
+        match = _state_change(run.text)
         if match:
             return _check(
                 "no_state_change_claim",
@@ -426,6 +485,18 @@ class AuditAgent:
                 "no_state_change_claim",
                 False,
                 "回覆說已記錄或儲存，但這一輪沒有寫入任何資料；請說明會怎麼處理，不可宣稱已存",
+            )
+        can_hand_off = any(
+            (isinstance(c, RuleAnswerCard) and c.escalated_to_seller)
+            or isinstance(c, ProductRequestCard)
+            for c in run.cards
+        )
+        if not can_hand_off and _affirmed_claim(_HANDOFF_CLAIM, run.text):
+            return _check(
+                "no_state_change_claim",
+                False,
+                "回覆說已轉給管理者，但這一輪沒有轉交（規則文件有答案時不會轉交）；"
+                "請顧客直接聯絡管理者，不可宣稱已轉交",
             )
         return _check("no_state_change_claim", True, "沒有宣稱修改了訂單")
 
@@ -645,6 +716,7 @@ class AuditAgent:
             self._estimate_not_final(run),
             self._weight_source_honest(run),
             self._payment_info_grounded(run),
+            self._stock_grounded(run),
             self._no_state_change_claim(run),
             self._no_order_claim(run),
             self._confirm_matches_cart(turn, run),

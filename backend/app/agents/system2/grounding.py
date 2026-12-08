@@ -49,6 +49,7 @@ READ_TOOLS = frozenset(
         "get_divisor",
         "get_divisor_history",
         "admin_quote_get",
+        "allocate_batch_shipping",
     }
 )
 

@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models.system2 import (
     Order,
+    OrderAdjustment,
     OrderItem,
     OrderStatusHistory,
     PaymentProof,
@@ -47,6 +48,8 @@ from app.schemas.system2.cards import (
     StatusHistoryEntry,
 )
 from app.schemas.system2.enums import (
+    AdjustmentStatus,
+    BatchStatus,
     ChargeStatus,
     HistoryKind,
     LogisticsStatus,
@@ -81,7 +84,8 @@ TRANSITIONS: dict[OrderStatus, frozenset[OrderStatus]] = {
     S.PENDING_REVIEW: frozenset({S.CONFIRMED, S.REJECTED, S.CANCELLED}),
     S.REJECTED: frozenset({S.PENDING_REVIEW, S.CANCELLED}),
     S.CONFIRMED: frozenset({S.PROCESSING, S.CANCELLED}),
-    S.PROCESSING: frozenset({S.COMPLETED}),
+    # 處理中只有「未取貨退回」可以取消（docs/11 第 3.4 節），條件在 check_transition
+    S.PROCESSING: frozenset({S.COMPLETED, S.CANCELLED}),
     S.COMPLETED: frozenset(),
     S.CANCELLED: frozenset(),
 }
@@ -96,8 +100,18 @@ STATUS_LABELS: dict[OrderStatus, str] = {
     S.CANCELLED: "已取消",
 }
 
-# 物流的順序：只能往後
-LOGISTICS_FLOW: tuple[LogisticsStatus, ...] = tuple(LogisticsStatus)
+# 物流的順序：只能往後。未取貨退回不在順序裡，只能從「已到取貨門市」由 mark_unclaimed 改過去
+LOGISTICS_FLOW: tuple[LogisticsStatus, ...] = tuple(
+    s for s in LogisticsStatus if s != LogisticsStatus.RETURNED_UNCLAIMED
+)
+
+
+def logistics_index(status: LogisticsStatus) -> int:
+    """物流進度的位置；未取貨退回當成在「已到取貨門市」之後（和已取貨同一層）。"""
+    if status == LogisticsStatus.RETURNED_UNCLAIMED:
+        return LOGISTICS_FLOW.index(LogisticsStatus.PICKED_UP)
+    return LOGISTICS_FLOW.index(status)
+
 
 LOGISTICS_LABELS: dict[LogisticsStatus, str] = {
     L.NOT_PURCHASED: "尚未採購",
@@ -110,6 +124,7 @@ LOGISTICS_LABELS: dict[LogisticsStatus, str] = {
     L.SHIPPED_711: "7-ELEVEN 已寄出",
     L.AT_STORE: "已到取貨門市",
     L.PICKED_UP: "已取貨",
+    L.RETURNED_UNCLAIMED: "未取貨退回",
 }
 
 PAYMENT_LABELS: dict[PaymentStatus, str] = {
@@ -137,6 +152,13 @@ CHARGE_LABELS: dict[ChargeStatus, str] = {
     ChargeStatus.CANCELLED: "補款建議作廢",
 }
 
+ADJUSTMENT_LABELS: dict[AdjustmentStatus, str] = {
+    AdjustmentStatus.PROPOSED: "部分缺貨，等顧客決定",
+    AdjustmentStatus.ACCEPTED: "顧客接受部分缺貨",
+    AdjustmentStatus.DECLINED: "顧客選擇整筆取消",
+    AdjustmentStatus.WITHDRAWN: "撤回部分缺貨修改",
+}
+
 
 def label_of(kind: HistoryKind, value: str) -> str:
     """狀態紀錄的顯示名稱。2026-12-06 前的舊值查不到就照原值顯示。"""
@@ -147,6 +169,7 @@ def label_of(kind: HistoryKind, value: str) -> str:
         HistoryKind.PAYMENT: PAYMENT_LABELS,
         HistoryKind.LOGISTICS: LOGISTICS_LABELS,
         HistoryKind.CHARGE: CHARGE_LABELS,
+        HistoryKind.ADJUSTMENT: ADJUSTMENT_LABELS,
     }[kind]
     return table.get(value, value)
 
@@ -214,6 +237,9 @@ def check_transition(order: Order, to_status: OrderStatus) -> tuple[bool, str]:
             return False, "有待核對的匯款證明，請等管理者核對後再取消"
         if order.payment_status != P.UNPAID:
             return False, "已付訂金的訂單不能取消，請聯絡管理者"
+    if current == S.PROCESSING and to_status == S.CANCELLED:
+        if order.logistics_status != L.RETURNED_UNCLAIMED:
+            return False, "已開始採購的訂單不能取消（只有未取貨退回會取消）"
     if to_status == S.COMPLETED:
         if order.logistics_status != L.PICKED_UP:
             return False, "顧客還沒取貨，不能標記完成"
@@ -222,12 +248,18 @@ def check_transition(order: Order, to_status: OrderStatus) -> tuple[bool, str]:
     return True, ""
 
 
-def check_logistics(order: Order, to_status: LogisticsStatus) -> tuple[bool, str]:
-    """物流能不能改成 to_status：只能往後；尚未採購 → 之後的步驟要先付訂金。"""
+def check_logistics(
+    order: Order, to_status: LogisticsStatus, *, via_batch: bool = False
+) -> tuple[bool, str]:
+    """物流能不能改成 to_status：只能往後；尚未採購 → 之後的步驟要先付訂金。
+
+    via_batch：集運批次寄出時呼叫（batch_service.ship_batch）。批次還沒寄出的訂單，
+    單筆不能改成已寄往台灣以後的步驟，要整批寄出（docs/11 第 4.1 節）。
+    """
     if order.status not in LOGISTICS_EDITABLE:
         return False, f"訂單是「{STATUS_LABELS[order.status]}」，不能更新物流"
     current = order.logistics_status
-    if LOGISTICS_FLOW.index(to_status) <= LOGISTICS_FLOW.index(current):
+    if logistics_index(to_status) <= logistics_index(current):
         return (
             False,
             f"物流目前是「{LOGISTICS_LABELS[current]}」，"
@@ -235,7 +267,19 @@ def check_logistics(order: Order, to_status: LogisticsStatus) -> tuple[bool, str
         )
     if order.status == S.CONFIRMED and order.payment_status != P.DEPOSIT_PAID:
         return False, f"{_not_paid_reason(order)}，不能開始採購"
-    if LOGISTICS_FLOW.index(to_status) >= LOGISTICS_FLOW.index(COD_FROM):
+    if proposed_adjustment(order) is not None:
+        return False, "部分缺貨的訂單修改還在等顧客決定，不能開始採購"
+    if to_status == L.RETURNED_UNCLAIMED:
+        return False, "未取貨請用「未取貨退回」處理"
+    batch = order.batch
+    if (
+        not via_batch
+        and batch is not None
+        and batch.status == BatchStatus.OPEN
+        and logistics_index(to_status) >= LOGISTICS_FLOW.index(L.SHIPPED_TW)
+    ):
+        return False, f"這筆訂單在集運批次 #{batch.id}，請用「批次寄出」"
+    if logistics_index(to_status) >= LOGISTICS_FLOW.index(COD_FROM):
         # 寄出後賣貨便的代收金額就定了，補款要在這之前決定（docs/10 第 3.3 節）
         blockers = surcharge_blockers(order)
         if blockers:
@@ -311,6 +355,8 @@ def _order_query():  # type: ignore[no-untyped-def]
         selectinload(Order.proofs),
         selectinload(Order.payments),
         selectinload(Order.charges),
+        selectinload(Order.adjustments),
+        selectinload(Order.batch),
         selectinload(Order.quote).selectinload(Quote.items).selectinload(QuoteItem.variant),
     )
 
@@ -361,7 +407,22 @@ def list_orders(
 
 
 def deposit_received(order: Order) -> int:
-    return sum(p.amount_twd for p in order.payments if p.kind == PaymentKind.DEPOSIT)
+    """已收的訂金，扣掉已退的部分（部分缺貨退差額，docs/11 第 3.2 節）。"""
+    paid = sum(p.amount_twd for p in order.payments if p.kind == PaymentKind.DEPOSIT)
+    refunded = sum(p.amount_twd for p in order.payments if p.kind == PaymentKind.REFUND)
+    return max(paid - refunded, 0)
+
+
+def money_received(order: Order) -> int:
+    """顧客到目前為止付給店家、還沒退的錢（訂金、尾款、補款 − 退款）。"""
+    paid = sum(p.amount_twd for p in order.payments if p.kind != PaymentKind.REFUND)
+    refunded = sum(p.amount_twd for p in order.payments if p.kind == PaymentKind.REFUND)
+    return paid - refunded
+
+
+def proposed_adjustment(order: Order) -> OrderAdjustment | None:
+    """等顧客決定的部分缺貨修改（同時最多一筆）。"""
+    return next((a for a in order.adjustments if a.status == AdjustmentStatus.PROPOSED), None)
 
 
 def order_payment(db: Session, order: Order, settings: PricingSettings | None = None) -> Payment:
@@ -406,6 +467,8 @@ def _card_lines_from_calc(calc: QuoteCalculation) -> list[CardLine]:
             weight_g=line.unit_weight_g,
             weight_type=line.weight_type,
             surcharge=line.surcharge,
+            stock_status=line.variant.stock_status,
+            stock_checked_at=line.variant.stock_checked_at,
         )
         for line in calc.lines
     ]
@@ -675,7 +738,12 @@ def reject_order(
 
 
 def update_logistics(
-    db: Session, actor: Actor, order_id: int, to_status: LogisticsStatus, note: str = ""
+    db: Session,
+    actor: Actor,
+    order_id: int,
+    to_status: LogisticsStatus,
+    note: str = "",
+    purchase_prices: dict[int, int] | None = None,
 ) -> Order:
     """更新物流狀態（PATCH /api/orders/{id}/logistics、order-mcp）。只能往後，可以跳過幾步。
 
@@ -688,6 +756,13 @@ def update_logistics(
     allowed, reason = check_logistics(order, to_status)
     if not allowed:
         raise InvalidTransition(reason, order_id=order_id, to_status=str(to_status))
+    if purchase_prices:
+        # 實際採購價只在離開「尚未採購」時填（docs/11 第 7 節第 7 項）
+        if order.logistics_status != L.NOT_PURCHASED:
+            raise ValidationFailed("實際採購價要在改成「已採購」時填")
+        from app.services.system2 import batch_service
+
+        batch_service.set_purchase_prices(order, purchase_prices)
     _apply_logistics(db, actor, order, to_status, note)
     db.commit()
     return order

@@ -75,6 +75,8 @@ def storefront(user: CurrentUser, db: DbSession) -> StorefrontOut:
                         estimate_twd=v.estimate_twd,
                         weight_is_estimated=v.weight_is_estimated,
                         surcharge=v.variant.surcharge,
+                        stock_status=v.variant.stock_status,
+                        stock_checked_at=v.variant.stock_checked_at,
                     )
                     for v in o.variants
                 ],

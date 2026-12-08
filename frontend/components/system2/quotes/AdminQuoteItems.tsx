@@ -3,6 +3,7 @@
 import { ExternalLink, Pencil, Store, Tag, Trash2 } from "pulsoicon-react";
 import { useId, useState } from "react";
 
+import StockBadge from "@/components/system2/products/StockBadge";
 import SurchargeTerms from "@/components/system2/cards/SurchargeTerms";
 import { WEIGHT_TYPE_LABEL } from "@/components/system2/products/ProductForm";
 import SurchargeTermsFields, {
@@ -211,6 +212,9 @@ function ItemSummary({ item }: { item: AdminQuoteItem }) {
         </Field>
       </dl>
 
+      {item.stock_status && (
+        <StockBadge status={item.stock_status} checkedAt={item.stock_checked_at} />
+      )}
       {item.surcharge && <SurchargeTerms terms={item.surcharge} compact />}
 
       {complete && (

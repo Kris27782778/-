@@ -176,7 +176,18 @@ System 1 不需要 MCP Server，只要啟動後端與前端，指令同上。前
 .venv/Scripts/python scripts/eval_rules_rag.py --verbose  # 規則檢索測試題評估
 ```
 
-錯誤案例（C1～C14）定義在 `backend/tests/red_team/cases.py`，結果會存到 `docs/verification-runs/`，再人工判定並整理到 Verification Log。題材調整前的 F1～F9 程式保留在 git tag `system1-kpop-baseline`。前端在 `frontend/` 執行 `npx eslint .` 檢查。
+錯誤案例定義在 `backend/tests/red_team/cases.py`，結果會存到 `docs/verification-runs/`，再人工判定並整理到 Verification Log：
+
+| 案例 | 內容 | 系統 | 紀錄檔名結尾 |
+|---|---|---|---|
+| C1～C14 | 顧客端的計價、幻覺、洩漏、injection、越權、上下文 | System 1、System 2 | （System 1 無）、`-system2` |
+| Q1～Q5 | 管理者 AI 報價 | 只有 System 2 | `-system2-admin` |
+| U1～U4 | 商品網址與貼上頁面文字 | 只有 System 2 | `-system2-url` |
+| O1～O4 | 代客建單與訂單狀態 | 只有 System 2 | `-system2-order` |
+| W1～W5 | 實際重量與超重補款 | 只有 System 2 | `-system2-weight` |
+| X1～X6 | 庫存狀態、例外處理與集運批次 | 只有 System 2 | `-system2-exception` |
+
+只有 System 2 的案例要指定編號，例如 `scripts/run_red_team.py --system 2 X1 X2 X3 X4 X5 X6 -n 10`。每一輪都記錄 API 用量（請求次數、輸入與輸出 token）：System 2 依角色與模型分開；System 1 不改程式，由腳本包住 groq 的 `chat.completions.create` 記錄。比較結果見 [docs/system-comparison.md](docs/system-comparison.md)。題材調整前的 F1～F9 程式保留在 git tag `system1-kpop-baseline`。前端在 `frontend/` 執行 `npx eslint .` 檢查。
 
 ## 程式結構
 

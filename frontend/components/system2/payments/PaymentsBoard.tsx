@@ -10,6 +10,7 @@ import {
   ProofReviewDialog,
   ReasonDialog,
 } from "@/components/system2/seller/SellerDialogs";
+import { RefundDialog } from "@/components/system2/seller/ExceptionDialogs";
 import SellerOrderCard, {
   type SellerAction,
 } from "@/components/system2/seller/SellerOrderCard";
@@ -32,12 +33,13 @@ import { useLoad } from "@/lib/use-load";
 
 // 付款頁（docs/10 第 4.1 節）：把訂金、尾款、補款集中在一頁。
 // 不新增商業規則：按鈕走同一批 API，金額、能不能按都由後端決定。
-type Tab = "deposit" | "balance" | "charges" | "records";
+type Tab = "deposit" | "balance" | "charges" | "refunds" | "records";
 
 const TABS: { key: Tab; label: string; empty: string }[] = [
   { key: "deposit", label: "待核對訂金", empty: "沒有待核對的匯款證明。" },
   { key: "balance", label: "待收尾款", empty: "沒有等待尾款入帳的訂單。" },
   { key: "charges", label: "待確認補款", empty: "沒有待確認的超重補款。" },
+  { key: "refunds", label: "待退款", empty: "沒有待退款的訂單。" },
   { key: "records", label: "付款紀錄", empty: "這個條件下沒有付款紀錄。" },
 ];
 
@@ -48,11 +50,14 @@ const KIND_LABELS: Record<PaymentKind, string> = {
   deposit: "訂金",
   balance: "尾款",
   surcharge: "超重補款",
+  refund: "退款",
 };
 
 const isDeposit = (o: SellerOrder) => o.has_pending_proof;
 const isBalance = (o: SellerOrder) =>
   o.payment_status === "balance_pending" || o.can_complete;
+// 缺貨取消、部分缺貨退差額（docs/11 第 3 節）：金額由後端算好放在 refund_due_twd
+const isRefund = (o: SellerOrder) => o.can_record_refund;
 
 const loadOrders = () => client.sellerOrders();
 const loadCharges = () => client.orderCharges("proposed");
@@ -73,6 +78,7 @@ export default function PaymentsBoard() {
     kind: "confirm" | "waive";
     charge: SellerCharge;
   } | null>(null);
+  const [refundOrder, setRefundOrder] = useState<SellerOrder | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const all = orders.data ?? [];
@@ -81,6 +87,7 @@ export default function PaymentsBoard() {
     deposit: all.filter(isDeposit).length,
     balance: all.filter(isBalance).length,
     charges: charges.data?.length ?? 0,
+    refunds: all.filter(isRefund).length,
     records: 0,
   };
 
@@ -109,6 +116,7 @@ export default function PaymentsBoard() {
   function onAction(order: SellerOrder, action: SellerAction) {
     setNotice(null);
     if (action.kind === "review_proof") setProofOrder(order);
+    else if (action.kind === "record_refund") setRefundOrder(order);
     else if (action.kind === "record_balance" || action.kind === "complete")
       setProgress({ kind: action.kind, order });
   }
@@ -125,7 +133,7 @@ export default function PaymentsBoard() {
     <div className="flex flex-col gap-4 pb-10">
       <PageHeader
         title="付款"
-        description="訂金核對、尾款入帳、超重補款與付款紀錄。這是模擬收款，不會動到真實金流。"
+        description="訂金核對、尾款入帳、超重補款、退款與付款紀錄。這是模擬收款，不會動到真實金流。"
         uses={[
           "sellerOrders",
           "approveProof",
@@ -136,6 +144,7 @@ export default function PaymentsBoard() {
           "confirmCharge",
           "waiveCharge",
           "paymentRecords",
+          "recordRefund",
         ]}
       />
 
@@ -198,7 +207,7 @@ export default function PaymentsBoard() {
         aria-label={current.label}
         className="flex flex-col gap-3"
       >
-        {(tab === "deposit" || tab === "balance") && (
+        {(tab === "deposit" || tab === "balance" || tab === "refunds") && (
           <>
             {orders.error && (
               <ErrorBox message={orders.error} onRetry={orders.reload} />
@@ -207,7 +216,11 @@ export default function PaymentsBoard() {
             {orders.data &&
               (() => {
                 const list = all.filter(
-                  tab === "deposit" ? isDeposit : isBalance,
+                  tab === "deposit"
+                    ? isDeposit
+                    : tab === "refunds"
+                      ? isRefund
+                      : isBalance,
                 );
                 if (list.length === 0) return empty(current.empty);
                 return list.map((order) => (
@@ -220,7 +233,9 @@ export default function PaymentsBoard() {
                     actionKinds={
                       tab === "deposit"
                         ? ["review_proof"]
-                        : ["record_balance", "complete"]
+                        : tab === "refunds"
+                          ? ["record_refund"]
+                          : ["record_balance", "complete"]
                     }
                     onAction={(action) => onAction(order, action)}
                   >
@@ -265,6 +280,14 @@ export default function PaymentsBoard() {
           setProofOrder(null);
           setNotice("已處理匯款證明，已通知顧客。");
           orders.reload();
+        }}
+      />
+      <RefundDialog
+        order={refundOrder}
+        onClose={() => setRefundOrder(null)}
+        onDone={(o) => {
+          setRefundOrder(null);
+          replaceOrder(o, `已登記 #${o.id} 的退款，已通知顧客。`);
         }}
       />
       <ProgressDialog
@@ -555,6 +578,7 @@ function PaymentRecords({ emptyText }: { emptyText: string }) {
                       {formatTwd(r.amount_twd)}
                     </td>
                     <td className="px-3 py-2 text-muted-foreground">
+                      {r.account_last5 && `退至帳號末五碼 ${r.account_last5}　`}
                       {r.note}
                     </td>
                   </tr>

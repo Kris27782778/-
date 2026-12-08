@@ -54,6 +54,7 @@ TOOL_SERVER: dict[str, str] = {
     "calculate_quote": "pricing",
     "calculate_payment": "pricing",
     "calculate_overweight_surcharge": "pricing",
+    "allocate_batch_shipping": "pricing",
     "get_payment_info": "pricing",
     "get_divisor": "fx",
     "get_divisor_history": "fx",
@@ -94,6 +95,7 @@ AGENT_TOOLS: dict[AgentName, frozenset[str]] = {
         "get_divisor_history",
         "calculate_quote",
         "calculate_overweight_surcharge",
+        "allocate_batch_shipping",  # 只算不寫（docs/11 第 4.4 節）
         "admin_quote_create",
         "admin_quote_update",
         "admin_quote_get",

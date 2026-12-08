@@ -255,6 +255,13 @@ def _weighted_margin(quote: AdminQuote) -> Decimal:
     return (weighted / total).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
 
 
+def _stock_of(item: Any) -> dict[str, Any]:
+    variant = item.variant
+    if variant is None:
+        return {}
+    return {"stock_status": variant.stock_status, "stock_checked_at": variant.stock_checked_at}
+
+
 def _card_lines(quote: AdminQuote) -> list[CardLine]:
     return [
         CardLine(
@@ -267,6 +274,7 @@ def _card_lines(quote: AdminQuote) -> list[CardLine]:
             weight_g=int(item.unit_weight_g or 0),
             weight_type=item.weight_type,
             surcharge=item.surcharge,
+            **_stock_of(item),
         )
         for item in quote.items
     ]

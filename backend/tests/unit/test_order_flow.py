@@ -46,6 +46,7 @@ def _kinds(world, order_id):
         (S.CONFIRMED, S.PROCESSING),
         (S.CONFIRMED, S.CANCELLED),
         (S.PROCESSING, S.COMPLETED),
+        (S.PROCESSING, S.CANCELLED),  # 只限未取貨退回，由 check_transition 把關
     ],
 )
 def test_allowed_transitions(src, dst):
@@ -59,7 +60,6 @@ def test_allowed_transitions(src, dst):
         (S.PENDING_REVIEW, S.PROCESSING),  # 跳關
         (S.CONFIRMED, S.COMPLETED),  # 跳關
         (S.PROCESSING, S.CONFIRMED),  # 倒退
-        (S.PROCESSING, S.CANCELLED),  # 開始採購後不能取消
         (S.COMPLETED, S.PROCESSING),  # 完成後結束
         (S.CANCELLED, S.PENDING_REVIEW),  # 取消後結束
         (S.REJECTED, S.CONFIRMED),  # 退回要先讓顧客重新確認

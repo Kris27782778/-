@@ -57,6 +57,22 @@ TEMPLATES: dict[str, str] = {
         "依下單時同意的條件補收運費 NT${amount_twd}，取貨時和尾款一起付。"
     ),
     "surcharge_waived": "訂單 #{order_id} 的「{item_name}」超重補款不收了，取貨付款金額已更新。",
+    # 例外處理（docs/11 第 3 節）：金額由程式算，管理者按按鈕後才通知
+    "order_cancelled_refund": (
+        "訂單 #{order_id} 已取消：{reason}。已付的 NT${refund_twd} 會全額退還，退款完成後再通知您。"
+    ),
+    "refund_completed": "訂單 #{order_id} 的退款 NT${amount_twd} 已完成，請留意帳戶入帳。",
+    "adjustment_proposed": (
+        "訂單 #{order_id} 有商品缺貨：{reason}。修改後售價 NT${new_price_twd}，"
+        "請到「我的訂單」選擇接受修改或整筆取消。"
+    ),
+    "adjustment_accepted": (
+        "訂單 #{order_id} 已照修改後的內容繼續，售價 NT${new_price_twd}。{refund_note}"
+    ),
+    "adjustment_withdrawn": "訂單 #{order_id} 的缺貨修改已撤回，訂單照原本的內容進行。",
+    "logistics_returned_unclaimed": (
+        "訂單 #{order_id} 超過取貨期限未取貨，包裹已退回，訂單取消；依規則訂金不退。{reason}"
+    ),
     # 新商品詢價
     "request_fulfilled": "您詢問的「{query_text}」已建檔，可以報價了：{product_name}。",
     "request_rejected": "很抱歉，「{query_text}」目前無法代購：{reason}。",

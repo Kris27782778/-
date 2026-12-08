@@ -10,9 +10,11 @@ from app.agents.system2.pipeline import ChatPipeline, NotReadyPipeline
 from app.api.system2 import (
     admin_quotes,
     auth,
+    batches,
     charges,
     chat,
     dashboard,
+    exceptions,
     fx,
     middleware,
     notifications,
@@ -33,6 +35,7 @@ def register(app: FastAPI, settings: Settings) -> None:
     for module in (
         auth,
         chat,
+        exceptions,
         orders,
         charges,
         payment_proofs,
@@ -44,6 +47,7 @@ def register(app: FastAPI, settings: Settings) -> None:
         admin_quotes,
         quote_links,
         dashboard,
+        batches,
     ):
         app.include_router(module.router)
 

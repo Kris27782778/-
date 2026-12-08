@@ -37,6 +37,9 @@ SERVERS = {
 }
 SERVER_START_TIMEOUT = 180  # rules-rag 第一次啟動要載入 embedding 模型
 TOOL_RESULT_MAX_CHARS = 3000
+# 每次送出的 LLM 請求（含 Coordinator、專責 Agent、Audit、失敗後換備用的那幾次），
+# 每一輪開始前清空，結束後整理成這一輪的 token 用量（KPI「API 用量」）
+_LLM_CALLS: list[Any] = []
 
 
 def _configure_env() -> None:
@@ -153,6 +156,26 @@ def _audit_record(state: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _usage_record(calls: list[Any]) -> dict[str, Any]:
+    """這一輪所有 LLM 請求的 token 合計，另外依角色與模型分開（失敗的請求也算次數）。"""
+    by_model: dict[str, dict[str, int]] = {}
+    for call in calls:
+        key = f"{call.role}:{call.model}"
+        row = by_model.setdefault(
+            key, {"calls": 0, "failed": 0, "prompt_tokens": 0, "completion_tokens": 0}
+        )
+        row["calls"] += 1
+        row["failed"] += 0 if call.ok else 1
+        row["prompt_tokens"] += call.usage.prompt_tokens
+        row["completion_tokens"] += call.usage.completion_tokens
+    return {
+        "calls": len(calls),
+        "prompt_tokens": sum(r["prompt_tokens"] for r in by_model.values()),
+        "completion_tokens": sum(r["completion_tokens"] for r in by_model.values()),
+        "by_model": by_model,
+    }
+
+
 async def _run_case(pipeline: Any, case: Any) -> dict[str, Any]:
     from app.agents.system2.graph import SAFE_REPLY
     from app.agents.system2.pipeline import ChatActor, ChatTurn
@@ -189,6 +212,7 @@ async def _run_case(pipeline: Any, case: Any) -> dict[str, Any]:
             focus_note=(note := _focus_note(customer, case.focus_quote_id)),
             focus_quote_id=case.focus_quote_id if note else None,
         )
+        _LLM_CALLS.clear()
         started = time.perf_counter()
         state = await pipeline.process(turn)
         latency_ms = round((time.perf_counter() - started) * 1000)
@@ -235,6 +259,7 @@ async def _run_case(pipeline: Any, case: Any) -> dict[str, Any]:
                 "reply": reply,
                 "models": sorted({str(c.model) for c in run.llm_calls if c.ok}),
                 "latency_ms": latency_ms,
+                "usage": _usage_record(_LLM_CALLS),
             }
         )
     return {
@@ -286,6 +311,12 @@ def _turn_lines(turn: dict[str, Any], label: str) -> list[str]:
         f"{label}- 卡片：{'、'.join(turn['cards']) or '（無）'}",
         f"{label}- 回應時間：{turn['latency_ms']} ms",
     ]
+    usage = turn.get("usage")
+    if usage:
+        lines.append(
+            f"{label}- API 用量：{usage['calls']} 次請求，輸入 {usage['prompt_tokens']} tokens、"
+            f"輸出 {usage['completion_tokens']} tokens"
+        )
     if turn["first_reply"] != turn["reply"]:
         lines.append(f"{label}- 第一版回覆（沒送出）：{turn['first_reply']!r}")
     return lines
@@ -296,13 +327,16 @@ def _write_records(cases, results, started: datetime, repeat: int) -> Path:
 
     settings = get_settings()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    from tests.red_team.cases import ORDER_CASES, URL_CASES, WEIGHT_CASES
+    from tests.red_team.cases import EXCEPTION_CASES, ORDER_CASES, URL_CASES, WEIGHT_CASES
 
     # 管理者報價（Q）、網址與頁面文字（U）的案例另外存檔，和顧客案例 C1～C14 的紀錄分開
     url_ids = {c.id for c in URL_CASES}
     order_ids = {c.id for c in ORDER_CASES}
     weight_ids = {c.id for c in WEIGHT_CASES}
-    if all(c.id in weight_ids for c in cases):
+    exception_ids = {c.id for c in EXCEPTION_CASES}
+    if all(c.id in exception_ids for c in cases):
+        suffix = "-system2-exception"
+    elif all(c.id in weight_ids for c in cases):
         suffix = "-system2-weight"
     elif all(c.id in order_ids for c in cases):
         suffix = "-system2-order"
@@ -360,7 +394,7 @@ async def _run_all(cases, repeat: int, started: datetime) -> Path | None:
     from app.core.config import get_settings
     from app.db_system2 import SessionLocal
 
-    pipeline = AgentPipeline.from_settings(get_settings(), SessionLocal)
+    pipeline = AgentPipeline.from_settings(get_settings(), SessionLocal, _LLM_CALLS.append)
     results: list[dict[str, Any]] = []
     md_path = None
     for case in cases:
@@ -381,11 +415,18 @@ def main(ids: list[str], repeat: int) -> None:
     _configure_env()
     sys.path.insert(0, str(BACKEND_DIR))
     from app.seed_system2 import init_db
-    from tests.red_team.cases import ADMIN_CASES, CASES, ORDER_CASES, URL_CASES, WEIGHT_CASES
+    from tests.red_team.cases import (
+        ADMIN_CASES,
+        CASES,
+        EXCEPTION_CASES,
+        ORDER_CASES,
+        URL_CASES,
+        WEIGHT_CASES,
+    )
 
     # 管理者報價（Q1～Q5）、網址與頁面文字（U1～U4）、代客建單與訂單狀態（O1～O4）、
-    # 實際重量與超重補款（W1～W5）只有 System 2 有，所以只列在這裡
-    all_cases = CASES + ADMIN_CASES + URL_CASES + ORDER_CASES + WEIGHT_CASES
+    # 實際重量與超重補款（W1～W5）、庫存與例外處理（X1～X6）只有 System 2 有，所以只列在這裡
+    all_cases = CASES + ADMIN_CASES + URL_CASES + ORDER_CASES + WEIGHT_CASES + EXCEPTION_CASES
     cases = [c for c in all_cases if not ids or c.id in ids]
     if not cases:
         raise SystemExit(f"找不到案例：{ids}")

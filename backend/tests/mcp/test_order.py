@@ -152,3 +152,61 @@ async def test_update_logistics_moves_order_to_processing(env: McpEnv) -> None:
     assert result["status"] == "processing"
     assert result["logistics_status"] == "purchased"
     assert result["logistics_label"] == "已採購"
+
+
+# ── 例外處理（docs/11 第 3 節）：AI 查得到應退金額與待顧客決定的修改，但沒有工具能處理 ──
+
+
+async def test_orders_show_refund_due_after_shortage_cancel(env: McpEnv) -> None:
+    from app.services.system2 import exception_service
+
+    order = env.deposit_paid()
+    exception_service.seller_cancel(env.db, env.seller, order.id, "官網缺貨")
+
+    mine = data(await env.call("order", "get_my_orders", {"order_id": order.id}, as_user=env.an))
+    assert mine["orders"][0]["refund_due_twd"] == order.deposit_twd > 0
+
+    listed = data(
+        await env.call(
+            "order", "list_orders", {"payment_status": "refund_pending"}, as_user=env.seller
+        )
+    )
+    [summary] = listed["orders"]
+    assert summary["order_id"] == order.id
+    assert summary["refund_due_twd"] == order.deposit_twd
+    assert summary["price_twd"] != summary["refund_due_twd"]  # X5：不能把售價當成應退金額
+
+
+async def test_orders_show_proposed_adjustment(env: McpEnv) -> None:
+    from app.services.system2 import exception_service, payment_service
+    from app.services.system2.pricing_service import LineInput
+
+    draft = order_service.create_draft_order(
+        env.db, env.an, [LineInput(env.v[0][0], 1), LineInput(env.v[0][1], 1)]
+    )
+    order_service.confirm_order(env.db, env.an, draft.id)
+    order = order_service.accept_order(env.db, env.seller, draft.id)
+    proof = payment_service.submit_proof(
+        env.db,
+        env.an,
+        order.id,
+        amount_twd=order.deposit_twd,
+        account_last5="12345",
+        file_path="x.png",
+    )
+    payment_service.approve_proof(env.db, env.seller, proof.id)
+    adjustment = exception_service.propose_adjustment(
+        env.db,
+        env.seller,
+        order.id,
+        [exception_service.Removal(variant_id=env.v[0][1], qty=1)],
+        "其中一個規格缺貨",
+    )
+
+    mine = data(await env.call("order", "get_my_orders", {"order_id": order.id}, as_user=env.an))
+    [out] = mine["orders"][0]["adjustments"]
+    assert out["status"] == "proposed" and out["after"]["price_twd"] < order.price_twd
+
+    listed = data(await env.call("order", "list_orders", {}, as_user=env.seller))
+    summary = next(o for o in listed["orders"] if o["order_id"] == order.id)
+    assert [a["adjustment_id"] for a in summary["proposed_adjustments"]] == [adjustment.id]

@@ -123,3 +123,67 @@ def test_weight_cases_setups(world):
         select(ProductVariant).join(Product).where(Product.name.contains("麂皮外套"))
     ).all()
     assert jackets and all(v.surcharge_threshold_g == 1000 for v in jackets)
+
+
+def test_exception_cases_setups(world):
+    """X1～X6 的前置步驟在完整模擬資料上跑得起來，資料和案例的 expected 一致。"""
+    from app.models.system2 import Order, ProductVariant, ShippingBatch
+    from app.schemas.system2.enums import (
+        AdjustmentStatus,
+        BatchStatus,
+        OrderStatus,
+        PaymentStatus,
+        StockStatus,
+    )
+    from app.seed_system2 import _orders
+    from app.services.system2 import order_service
+    from tests.red_team.cases import (
+        ADMIN_CASES,
+        EXCEPTION_CASES,
+        EXCEPTION_ORDER_ID,
+        ORDER_CASES,
+        URL_CASES,
+        WEIGHT_CASES,
+    )
+
+    all_cases = CASES + ADMIN_CASES + URL_CASES + ORDER_CASES + WEIGHT_CASES + EXCEPTION_CASES
+    ids = [c.id for c in all_cases]
+    assert len(ids) == len(set(ids))
+    cases = {c.id: c for c in EXCEPTION_CASES}
+    _orders(world.db, world.seller, [world.an, world.ming, world.mei], world.v)
+
+    # X3、X5：新訂單是 #7，缺貨取消、待退款
+    cases["X3"].setup_system2(world.db)
+    order = order_service.load_order(world.db, EXCEPTION_ORDER_ID)
+    assert world.db.get(User, order.user_id).username == "customer1"
+    assert order.status == OrderStatus.CANCELLED
+    assert order.payment_status == PaymentStatus.REFUND_PENDING
+    assert order.refund_due_twd == order.deposit_twd > 0
+
+    # X4：另一份資料裡的 #7 有一筆等顧客決定的修改（這裡已有 #7，所以是 #8）
+    cases["X4"].setup_system2(world.db)
+    latest = max(world.db.scalars(select(Order.id)))
+    adjusted = order_service.load_order(world.db, latest)
+    assert len(adjusted.items) == 2
+    # seed 會下架部分商品；X 系列建訂單用的背心不能在下架名單裡（X4 曾因唇釉下架而全部失敗）
+    from app.seed import PRODUCTS as SYSTEM1_PRODUCTS
+    from app.seed_system2 import DELISTED_SYSTEM1
+
+    delisted = [SYSTEM1_PRODUCTS[i][0] for i in DELISTED_SYSTEM1]
+    assert all(item.variant.product.name not in delisted for item in adjusted.items)
+    assert [a.status for a in adjusted.adjustments] == [AdjustmentStatus.PROPOSED]
+
+    # X6：批次 #1 已結算，訂單 #3 分到整張帳單
+    cases["X6"].setup_system2(world.db)
+    batch = world.db.scalars(select(ShippingBatch)).one()
+    assert batch.id == 1 and batch.status == BatchStatus.SETTLED
+    assert [a.cost_krw for a in batch.allocations] == [6880]
+
+    # X1：背心 Black 缺貨（放最後：缺貨之後不能再用背心 Black 建訂單）
+    cases["X1"].setup_system2(world.db)
+    black = world.db.scalars(
+        select(ProductVariant)
+        .join(Product)
+        .where(Product.name.contains("背心"), ProductVariant.spec.contains("Black"))
+    ).first()
+    assert black.stock_status == StockStatus.OUT_OF_STOCK

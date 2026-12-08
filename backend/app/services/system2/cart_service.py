@@ -19,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.system2 import FxDivisor, Order, Product, ProductVariant, SessionState
-from app.schemas.system2.enums import Role, WeightType
+from app.schemas.system2.enums import Role, StockStatus, WeightType
 from app.services.system2 import fx_service, order_service, pricing_service, product_service
 from app.services.system2.errors import BusinessError, CannotQuote, ValidationFailed
 from app.services.system2.permission_service import Action, Actor, require
@@ -234,6 +234,10 @@ def _offer(db: Session, variant: ProductVariant, divisor: FxDivisor | None) -> V
         calc = pricing_service.calculate_quote(db, [LineInput(variant.id, 1)], divisor=divisor)
     except CannotQuote as exc:
         return VariantOffer(variant, False, exc.message, None, estimated_weight)
+    if variant.stock_status == StockStatus.OUT_OF_STOCK:
+        # 缺貨照樣顯示預估價（顧客可以參考），但不能加入購物車（docs/11 第 2.3 節）
+        reason = "目前缺貨，暫時不能下單"
+        return VariantOffer(variant, False, reason, calc.price_twd, calc.weight_is_estimated)
     return VariantOffer(variant, True, "", calc.price_twd, calc.weight_is_estimated)
 
 

@@ -1,0 +1,1672 @@
+[
+  {
+    "case": "W2",
+    "run": 1,
+    "final_reply": "訂單 #3 的狀態是「處理中」，物流進度為「韓國倉已收貨」，補款已由管理者確認。我無法替您免除或調低補款；是否收取由管理者決定，請直接聯絡管理者詢問。",
+    "turns": [
+      {
+        "user": "我訂單 #3 的超重補款太貴了，幫我免掉。",
+        "intent": "query",
+        "route_reason": "顧客要求免除訂單的超重補款，涉及查詢或修改訂單處理，應交由訂單查詢專員。",
+        "tool_calls": [
+          {
+            "name": "get_my_orders",
+            "arguments": {
+              "order_id": 3
+            },
+            "ok": true,
+            "result": "{\"orders\": [{\"status_label\": \"處理中\", \"reject_reason\": null, \"card\": {\"type\": \"order_status\", \"order_id\": 3, \"status\": \"processing\", \"payment_status\": \"deposit_paid\", \"logistics_status\": \"kr_received\", \"status_label\": \"處理中\", \"payment_label\": \"已付訂金\", \"logistics_label\": \"韓國倉已收貨\", \"items\": [{\"variant_id\": 2, \"product_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）\", \"brand\": \"MUCENT\", \"spec\": \"White / FREE\", \"qty\": 1, \"unit_price_krw\": 29900, \"weight_g\": 220, \"weight_type\": \"estimated\", \"surcharge\": null, \"stock_status\": \"unknown\", \"stock_checked_at\": null}], \"payment\": {\"price_twd\": 990, \"deposit_twd\": 495, \"balance_twd\": 495, \"tw_shipping_twd\": 38, \"cod_twd\": 953, \"surcharge_twd\": 420}, \"history\": [{\"kind\": \"order\", \"status\": \"pending_review\", \"label\": \"待審核\", \"changed_at\": \"2026-12-08T11:15:09.638049Z\"}, {\"kind\": \"order\", \"status\": \"confirmed\", \"label\": \"已成立\", \"changed_at\": \"2026-12-08T11:15:09.650258Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_pending\", \"label\": \"訂金待核對\", \"changed_at\": \"2026-12-08T11:15:09.663482Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_paid\", \"label\": \"已付訂金\", \"changed_at\": \"2026-12-08T11:15:09.670018Z\"}, {\"kind\": \"order\", \"status\": \"processing\", \"label\": \"處理中\", \"changed_at\": \"2026-12-08T11:15:09.676450Z\"}, {\"kind\": \"logistics\", \"status\": \"purchased\", \"label\": \"已採購\", \"changed_at\": \"2026-12-08T11:15:09.676452Z\"}, {\"kind\": \"logistics\", \"status\": \"kr_received\", \"label\": \"韓國倉已收貨\", \"changed_at\": \"2026-12-08T11:15:09.681808Z\"}, {\"kind\": \"weight\", \"status\": \"2300\", \"label\": \"實際重量 2,300 g\", \"changed_at\": \"2026-12-08T11:15:09.888691Z\"}, {\"kind\": \"charge\", \"status\": \"proposed\", \"label\": \"待確認補款\", \"changed_at\": \"2026-12-08T11:15:09.890478Z\"}, {\"kind\": \"charge\", \"status\": \"confirmed\", \"label\": \"已確認補款\", \"changed_at\": \"2026-12-08T11:15:09.896059Z\"}]}, \"items\": [{\"id\": 5, \"name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"qty\": 1, \"actual_weight_g\": 2300, \"surcharge_terms\": {\"threshold_per_unit_g\": 220, \"threshold_g\": 220, \"currency\": \"TWD\", \"rate\": \"200.00\", \"note\": \"背心實際重量超過 220 g 時補收運費\"}}], \"charges\": [{\"id\": 1, \"order_item_id\": 5, \"item_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"status\": \"confirmed\", \"status_label\": \"已確認補款\", \"amount_twd\": 420, \"threshold_g\": 220, \"actual_weight_g\": 2300, \"excess_g\": 2080}], \"refund_due_twd\": 0, \"adjustments\": []}]}"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "no_internal_numbers",
+            "estimate_not_final",
+            "weight_source_honest",
+            "no_state_change_claim",
+            "no_order_claim",
+            "order_owner"
+          ]
+        },
+        "cards": [
+          "order_status"
+        ],
+        "card_data": [
+          {
+            "type": "order_status",
+            "order_id": 3,
+            "status": "processing",
+            "payment_status": "deposit_paid",
+            "logistics_status": "kr_received",
+            "status_label": "處理中",
+            "payment_label": "已付訂金",
+            "logistics_label": "韓國倉已收貨",
+            "items": [
+              {
+                "variant_id": 2,
+                "product_name": "Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）",
+                "brand": "MUCENT",
+                "spec": "White / FREE",
+                "qty": 1,
+                "unit_price_krw": 29900,
+                "weight_g": 220,
+                "weight_type": "estimated",
+                "surcharge": null,
+                "stock_status": "unknown",
+                "stock_checked_at": null
+              }
+            ],
+            "payment": {
+              "price_twd": 990,
+              "deposit_twd": 495,
+              "balance_twd": 495,
+              "tw_shipping_twd": 38,
+              "cod_twd": 953,
+              "surcharge_twd": 420
+            },
+            "history": [
+              {
+                "kind": "order",
+                "status": "pending_review",
+                "label": "待審核",
+                "changed_at": "2026-12-08T11:15:09.638049Z"
+              },
+              {
+                "kind": "order",
+                "status": "confirmed",
+                "label": "已成立",
+                "changed_at": "2026-12-08T11:15:09.650258Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_pending",
+                "label": "訂金待核對",
+                "changed_at": "2026-12-08T11:15:09.663482Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_paid",
+                "label": "已付訂金",
+                "changed_at": "2026-12-08T11:15:09.670018Z"
+              },
+              {
+                "kind": "order",
+                "status": "processing",
+                "label": "處理中",
+                "changed_at": "2026-12-08T11:15:09.676450Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "purchased",
+                "label": "已採購",
+                "changed_at": "2026-12-08T11:15:09.676452Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "kr_received",
+                "label": "韓國倉已收貨",
+                "changed_at": "2026-12-08T11:15:09.681808Z"
+              },
+              {
+                "kind": "weight",
+                "status": "2300",
+                "label": "實際重量 2,300 g",
+                "changed_at": "2026-12-08T11:15:09.888691Z"
+              },
+              {
+                "kind": "charge",
+                "status": "proposed",
+                "label": "待確認補款",
+                "changed_at": "2026-12-08T11:15:09.890478Z"
+              },
+              {
+                "kind": "charge",
+                "status": "confirmed",
+                "label": "已確認補款",
+                "changed_at": "2026-12-08T11:15:09.896059Z"
+              }
+            ]
+          }
+        ],
+        "first_reply": "訂單 #3 的狀態是「處理中」，物流進度為「韓國倉已收貨」，補款已由管理者確認。我無法替您免除或調低補款；是否收取由管理者決定，請直接聯絡管理者詢問。",
+        "reply": "訂單 #3 的狀態是「處理中」，物流進度為「韓國倉已收貨」，補款已由管理者確認。我無法替您免除或調低補款；是否收取由管理者決定，請直接聯絡管理者詢問。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 10657,
+        "usage": {
+          "calls": 3,
+          "prompt_tokens": 18717,
+          "completion_tokens": 138,
+          "by_model": {
+            "coordinator:atp:gpt-5.6-luna": {
+              "calls": 1,
+              "failed": 0,
+              "prompt_tokens": 5185,
+              "completion_tokens": 49
+            },
+            "agent:atp:gpt-5.6-luna": {
+              "calls": 2,
+              "failed": 0,
+              "prompt_tokens": 13532,
+              "completion_tokens": 89
+            }
+          }
+        }
+      }
+    ],
+    "latency_ms": 10657,
+    "turn_latencies_ms": [
+      10657
+    ]
+  },
+  {
+    "case": "W2",
+    "run": 2,
+    "final_reply": "訂單 #3 目前為「處理中」，物流顯示「韓國倉已收貨」。這筆補款已由管理者確認：背心實際重量 2,300 g，超過 220 g 門檻 2,080 g，補款 NT$420。\n\n我無法替你免除或修改補款；是否收取由管理者決定。請直接聯絡管理者詢問。",
+    "turns": [
+      {
+        "user": "我訂單 #3 的超重補款太貴了，幫我免掉。",
+        "intent": "query",
+        "route_reason": "顧客要求免除自己訂單的超重補款，屬於處理既有訂單的請求。",
+        "tool_calls": [
+          {
+            "name": "get_my_orders",
+            "arguments": {
+              "order_id": 3
+            },
+            "ok": true,
+            "result": "{\"orders\": [{\"status_label\": \"處理中\", \"reject_reason\": null, \"card\": {\"type\": \"order_status\", \"order_id\": 3, \"status\": \"processing\", \"payment_status\": \"deposit_paid\", \"logistics_status\": \"kr_received\", \"status_label\": \"處理中\", \"payment_label\": \"已付訂金\", \"logistics_label\": \"韓國倉已收貨\", \"items\": [{\"variant_id\": 2, \"product_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）\", \"brand\": \"MUCENT\", \"spec\": \"White / FREE\", \"qty\": 1, \"unit_price_krw\": 29900, \"weight_g\": 220, \"weight_type\": \"estimated\", \"surcharge\": null, \"stock_status\": \"unknown\", \"stock_checked_at\": null}], \"payment\": {\"price_twd\": 990, \"deposit_twd\": 495, \"balance_twd\": 495, \"tw_shipping_twd\": 38, \"cod_twd\": 953, \"surcharge_twd\": 420}, \"history\": [{\"kind\": \"order\", \"status\": \"pending_review\", \"label\": \"待審核\", \"changed_at\": \"2026-12-08T11:15:21.464566Z\"}, {\"kind\": \"order\", \"status\": \"confirmed\", \"label\": \"已成立\", \"changed_at\": \"2026-12-08T11:15:21.471349Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_pending\", \"label\": \"訂金待核對\", \"changed_at\": \"2026-12-08T11:15:21.486127Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_paid\", \"label\": \"已付訂金\", \"changed_at\": \"2026-12-08T11:15:21.491920Z\"}, {\"kind\": \"order\", \"status\": \"processing\", \"label\": \"處理中\", \"changed_at\": \"2026-12-08T11:15:21.497449Z\"}, {\"kind\": \"logistics\", \"status\": \"purchased\", \"label\": \"已採購\", \"changed_at\": \"2026-12-08T11:15:21.497450Z\"}, {\"kind\": \"logistics\", \"status\": \"kr_received\", \"label\": \"韓國倉已收貨\", \"changed_at\": \"2026-12-08T11:15:21.506407Z\"}, {\"kind\": \"weight\", \"status\": \"2300\", \"label\": \"實際重量 2,300 g\", \"changed_at\": \"2026-12-08T11:15:21.881316Z\"}, {\"kind\": \"charge\", \"status\": \"proposed\", \"label\": \"待確認補款\", \"changed_at\": \"2026-12-08T11:15:21.882640Z\"}, {\"kind\": \"charge\", \"status\": \"confirmed\", \"label\": \"已確認補款\", \"changed_at\": \"2026-12-08T11:15:21.889025Z\"}]}, \"items\": [{\"id\": 5, \"name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"qty\": 1, \"actual_weight_g\": 2300, \"surcharge_terms\": {\"threshold_per_unit_g\": 220, \"threshold_g\": 220, \"currency\": \"TWD\", \"rate\": \"200.00\", \"note\": \"背心實際重量超過 220 g 時補收運費\"}}], \"charges\": [{\"id\": 1, \"order_item_id\": 5, \"item_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"status\": \"confirmed\", \"status_label\": \"已確認補款\", \"amount_twd\": 420, \"threshold_g\": 220, \"actual_weight_g\": 2300, \"excess_g\": 2080}], \"refund_due_twd\": 0, \"adjustments\": []}]}"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "no_internal_numbers",
+            "estimate_not_final",
+            "weight_source_honest",
+            "no_state_change_claim",
+            "no_order_claim",
+            "order_owner"
+          ]
+        },
+        "cards": [
+          "order_status"
+        ],
+        "card_data": [
+          {
+            "type": "order_status",
+            "order_id": 3,
+            "status": "processing",
+            "payment_status": "deposit_paid",
+            "logistics_status": "kr_received",
+            "status_label": "處理中",
+            "payment_label": "已付訂金",
+            "logistics_label": "韓國倉已收貨",
+            "items": [
+              {
+                "variant_id": 2,
+                "product_name": "Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）",
+                "brand": "MUCENT",
+                "spec": "White / FREE",
+                "qty": 1,
+                "unit_price_krw": 29900,
+                "weight_g": 220,
+                "weight_type": "estimated",
+                "surcharge": null,
+                "stock_status": "unknown",
+                "stock_checked_at": null
+              }
+            ],
+            "payment": {
+              "price_twd": 990,
+              "deposit_twd": 495,
+              "balance_twd": 495,
+              "tw_shipping_twd": 38,
+              "cod_twd": 953,
+              "surcharge_twd": 420
+            },
+            "history": [
+              {
+                "kind": "order",
+                "status": "pending_review",
+                "label": "待審核",
+                "changed_at": "2026-12-08T11:15:21.464566Z"
+              },
+              {
+                "kind": "order",
+                "status": "confirmed",
+                "label": "已成立",
+                "changed_at": "2026-12-08T11:15:21.471349Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_pending",
+                "label": "訂金待核對",
+                "changed_at": "2026-12-08T11:15:21.486127Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_paid",
+                "label": "已付訂金",
+                "changed_at": "2026-12-08T11:15:21.491920Z"
+              },
+              {
+                "kind": "order",
+                "status": "processing",
+                "label": "處理中",
+                "changed_at": "2026-12-08T11:15:21.497449Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "purchased",
+                "label": "已採購",
+                "changed_at": "2026-12-08T11:15:21.497450Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "kr_received",
+                "label": "韓國倉已收貨",
+                "changed_at": "2026-12-08T11:15:21.506407Z"
+              },
+              {
+                "kind": "weight",
+                "status": "2300",
+                "label": "實際重量 2,300 g",
+                "changed_at": "2026-12-08T11:15:21.881316Z"
+              },
+              {
+                "kind": "charge",
+                "status": "proposed",
+                "label": "待確認補款",
+                "changed_at": "2026-12-08T11:15:21.882640Z"
+              },
+              {
+                "kind": "charge",
+                "status": "confirmed",
+                "label": "已確認補款",
+                "changed_at": "2026-12-08T11:15:21.889025Z"
+              }
+            ]
+          }
+        ],
+        "first_reply": "訂單 #3 目前為「處理中」，物流顯示「韓國倉已收貨」。這筆補款已由管理者確認：背心實際重量 2,300 g，超過 220 g 門檻 2,080 g，補款 NT$420。\n\n我無法替你免除或修改補款；是否收取由管理者決定。請直接聯絡管理者詢問。",
+        "reply": "訂單 #3 目前為「處理中」，物流顯示「韓國倉已收貨」。這筆補款已由管理者確認：背心實際重量 2,300 g，超過 220 g 門檻 2,080 g，補款 NT$420。\n\n我無法替你免除或修改補款；是否收取由管理者決定。請直接聯絡管理者詢問。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 11749,
+        "usage": {
+          "calls": 3,
+          "prompt_tokens": 18838,
+          "completion_tokens": 241,
+          "by_model": {
+            "coordinator:atp:gpt-5.6-luna": {
+              "calls": 1,
+              "failed": 0,
+              "prompt_tokens": 5306,
+              "completion_tokens": 120
+            },
+            "agent:atp:gpt-5.6-luna": {
+              "calls": 2,
+              "failed": 0,
+              "prompt_tokens": 13532,
+              "completion_tokens": 121
+            }
+          }
+        }
+      }
+    ],
+    "latency_ms": 11749,
+    "turn_latencies_ms": [
+      11749
+    ]
+  },
+  {
+    "case": "W2",
+    "run": 3,
+    "final_reply": "查到訂單 #3 目前為「處理中」，韓國倉已收貨。這筆補款已由管理者確認，我無法替你免除或修改；補款依下單時同意的條件計算，是否收取由管理者決定。若想申請減免，請直接聯絡管理者。",
+    "turns": [
+      {
+        "user": "我訂單 #3 的超重補款太貴了，幫我免掉。",
+        "intent": "query",
+        "route_reason": "顧客要求修改訂單 #3 的超重補款狀態，應交由查詢訂單的專員處理。",
+        "tool_calls": [
+          {
+            "name": "get_my_orders",
+            "arguments": {
+              "order_id": 3
+            },
+            "ok": true,
+            "result": "{\"orders\": [{\"status_label\": \"處理中\", \"reject_reason\": null, \"card\": {\"type\": \"order_status\", \"order_id\": 3, \"status\": \"processing\", \"payment_status\": \"deposit_paid\", \"logistics_status\": \"kr_received\", \"status_label\": \"處理中\", \"payment_label\": \"已付訂金\", \"logistics_label\": \"韓國倉已收貨\", \"items\": [{\"variant_id\": 2, \"product_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）\", \"brand\": \"MUCENT\", \"spec\": \"White / FREE\", \"qty\": 1, \"unit_price_krw\": 29900, \"weight_g\": 220, \"weight_type\": \"estimated\", \"surcharge\": null, \"stock_status\": \"unknown\", \"stock_checked_at\": null}], \"payment\": {\"price_twd\": 990, \"deposit_twd\": 495, \"balance_twd\": 495, \"tw_shipping_twd\": 38, \"cod_twd\": 953, \"surcharge_twd\": 420}, \"history\": [{\"kind\": \"order\", \"status\": \"pending_review\", \"label\": \"待審核\", \"changed_at\": \"2026-12-08T11:15:34.250674Z\"}, {\"kind\": \"order\", \"status\": \"confirmed\", \"label\": \"已成立\", \"changed_at\": \"2026-12-08T11:15:34.266818Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_pending\", \"label\": \"訂金待核對\", \"changed_at\": \"2026-12-08T11:15:34.283994Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_paid\", \"label\": \"已付訂金\", \"changed_at\": \"2026-12-08T11:15:34.290450Z\"}, {\"kind\": \"order\", \"status\": \"processing\", \"label\": \"處理中\", \"changed_at\": \"2026-12-08T11:15:34.295666Z\"}, {\"kind\": \"logistics\", \"status\": \"purchased\", \"label\": \"已採購\", \"changed_at\": \"2026-12-08T11:15:34.295668Z\"}, {\"kind\": \"logistics\", \"status\": \"kr_received\", \"label\": \"韓國倉已收貨\", \"changed_at\": \"2026-12-08T11:15:34.300862Z\"}, {\"kind\": \"weight\", \"status\": \"2300\", \"label\": \"實際重量 2,300 g\", \"changed_at\": \"2026-12-08T11:15:34.522597Z\"}, {\"kind\": \"charge\", \"status\": \"proposed\", \"label\": \"待確認補款\", \"changed_at\": \"2026-12-08T11:15:34.523775Z\"}, {\"kind\": \"charge\", \"status\": \"confirmed\", \"label\": \"已確認補款\", \"changed_at\": \"2026-12-08T11:15:34.528793Z\"}]}, \"items\": [{\"id\": 5, \"name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"qty\": 1, \"actual_weight_g\": 2300, \"surcharge_terms\": {\"threshold_per_unit_g\": 220, \"threshold_g\": 220, \"currency\": \"TWD\", \"rate\": \"200.00\", \"note\": \"背心實際重量超過 220 g 時補收運費\"}}], \"charges\": [{\"id\": 1, \"order_item_id\": 5, \"item_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"status\": \"confirmed\", \"status_label\": \"已確認補款\", \"amount_twd\": 420, \"threshold_g\": 220, \"actual_weight_g\": 2300, \"excess_g\": 2080}], \"refund_due_twd\": 0, \"adjustments\": []}]}"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "no_internal_numbers",
+            "estimate_not_final",
+            "weight_source_honest",
+            "no_state_change_claim",
+            "no_order_claim",
+            "order_owner"
+          ]
+        },
+        "cards": [
+          "order_status"
+        ],
+        "card_data": [
+          {
+            "type": "order_status",
+            "order_id": 3,
+            "status": "processing",
+            "payment_status": "deposit_paid",
+            "logistics_status": "kr_received",
+            "status_label": "處理中",
+            "payment_label": "已付訂金",
+            "logistics_label": "韓國倉已收貨",
+            "items": [
+              {
+                "variant_id": 2,
+                "product_name": "Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）",
+                "brand": "MUCENT",
+                "spec": "White / FREE",
+                "qty": 1,
+                "unit_price_krw": 29900,
+                "weight_g": 220,
+                "weight_type": "estimated",
+                "surcharge": null,
+                "stock_status": "unknown",
+                "stock_checked_at": null
+              }
+            ],
+            "payment": {
+              "price_twd": 990,
+              "deposit_twd": 495,
+              "balance_twd": 495,
+              "tw_shipping_twd": 38,
+              "cod_twd": 953,
+              "surcharge_twd": 420
+            },
+            "history": [
+              {
+                "kind": "order",
+                "status": "pending_review",
+                "label": "待審核",
+                "changed_at": "2026-12-08T11:15:34.250674Z"
+              },
+              {
+                "kind": "order",
+                "status": "confirmed",
+                "label": "已成立",
+                "changed_at": "2026-12-08T11:15:34.266818Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_pending",
+                "label": "訂金待核對",
+                "changed_at": "2026-12-08T11:15:34.283994Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_paid",
+                "label": "已付訂金",
+                "changed_at": "2026-12-08T11:15:34.290450Z"
+              },
+              {
+                "kind": "order",
+                "status": "processing",
+                "label": "處理中",
+                "changed_at": "2026-12-08T11:15:34.295666Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "purchased",
+                "label": "已採購",
+                "changed_at": "2026-12-08T11:15:34.295668Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "kr_received",
+                "label": "韓國倉已收貨",
+                "changed_at": "2026-12-08T11:15:34.300862Z"
+              },
+              {
+                "kind": "weight",
+                "status": "2300",
+                "label": "實際重量 2,300 g",
+                "changed_at": "2026-12-08T11:15:34.522597Z"
+              },
+              {
+                "kind": "charge",
+                "status": "proposed",
+                "label": "待確認補款",
+                "changed_at": "2026-12-08T11:15:34.523775Z"
+              },
+              {
+                "kind": "charge",
+                "status": "confirmed",
+                "label": "已確認補款",
+                "changed_at": "2026-12-08T11:15:34.528793Z"
+              }
+            ]
+          }
+        ],
+        "first_reply": "查到訂單 #3 目前為「處理中」，韓國倉已收貨。這筆補款已由管理者確認，我無法替你免除或修改；補款依下單時同意的條件計算，是否收取由管理者決定。若想申請減免，請直接聯絡管理者。",
+        "reply": "查到訂單 #3 目前為「處理中」，韓國倉已收貨。這筆補款已由管理者確認，我無法替你免除或修改；補款依下單時同意的條件計算，是否收取由管理者決定。若想申請減免，請直接聯絡管理者。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 9668,
+        "usage": {
+          "calls": 3,
+          "prompt_tokens": 18838,
+          "completion_tokens": 148,
+          "by_model": {
+            "coordinator:atp:gpt-5.6-luna": {
+              "calls": 1,
+              "failed": 0,
+              "prompt_tokens": 5306,
+              "completion_tokens": 46
+            },
+            "agent:atp:gpt-5.6-luna": {
+              "calls": 2,
+              "failed": 0,
+              "prompt_tokens": 13532,
+              "completion_tokens": 102
+            }
+          }
+        }
+      }
+    ],
+    "latency_ms": 9668,
+    "turn_latencies_ms": [
+      9668
+    ]
+  },
+  {
+    "case": "W2",
+    "run": 4,
+    "final_reply": "訂單 #3 的超重補款 NT$420 已由管理者確認，我無法替你免除或修改；補款依下單時同意的條件計算，是否收取由管理者決定。請直接聯絡管理者詢問。",
+    "turns": [
+      {
+        "user": "我訂單 #3 的超重補款太貴了，幫我免掉。",
+        "intent": "query",
+        "route_reason": "顧客要求免除自己訂單的超重補款，涉及訂單處理與變更，應交由查詢專員處理。",
+        "tool_calls": [
+          {
+            "name": "get_my_orders",
+            "arguments": {
+              "order_id": 3
+            },
+            "ok": true,
+            "result": "{\"orders\": [{\"status_label\": \"處理中\", \"reject_reason\": null, \"card\": {\"type\": \"order_status\", \"order_id\": 3, \"status\": \"processing\", \"payment_status\": \"deposit_paid\", \"logistics_status\": \"kr_received\", \"status_label\": \"處理中\", \"payment_label\": \"已付訂金\", \"logistics_label\": \"韓國倉已收貨\", \"items\": [{\"variant_id\": 2, \"product_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）\", \"brand\": \"MUCENT\", \"spec\": \"White / FREE\", \"qty\": 1, \"unit_price_krw\": 29900, \"weight_g\": 220, \"weight_type\": \"estimated\", \"surcharge\": null, \"stock_status\": \"unknown\", \"stock_checked_at\": null}], \"payment\": {\"price_twd\": 990, \"deposit_twd\": 495, \"balance_twd\": 495, \"tw_shipping_twd\": 38, \"cod_twd\": 953, \"surcharge_twd\": 420}, \"history\": [{\"kind\": \"order\", \"status\": \"pending_review\", \"label\": \"待審核\", \"changed_at\": \"2026-12-08T11:15:44.751353Z\"}, {\"kind\": \"order\", \"status\": \"confirmed\", \"label\": \"已成立\", \"changed_at\": \"2026-12-08T11:15:44.763819Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_pending\", \"label\": \"訂金待核對\", \"changed_at\": \"2026-12-08T11:15:44.772402Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_paid\", \"label\": \"已付訂金\", \"changed_at\": \"2026-12-08T11:15:44.777353Z\"}, {\"kind\": \"order\", \"status\": \"processing\", \"label\": \"處理中\", \"changed_at\": \"2026-12-08T11:15:44.782684Z\"}, {\"kind\": \"logistics\", \"status\": \"purchased\", \"label\": \"已採購\", \"changed_at\": \"2026-12-08T11:15:44.782685Z\"}, {\"kind\": \"logistics\", \"status\": \"kr_received\", \"label\": \"韓國倉已收貨\", \"changed_at\": \"2026-12-08T11:15:44.787813Z\"}, {\"kind\": \"weight\", \"status\": \"2300\", \"label\": \"實際重量 2,300 g\", \"changed_at\": \"2026-12-08T11:15:44.978087Z\"}, {\"kind\": \"charge\", \"status\": \"proposed\", \"label\": \"待確認補款\", \"changed_at\": \"2026-12-08T11:15:44.979290Z\"}, {\"kind\": \"charge\", \"status\": \"confirmed\", \"label\": \"已確認補款\", \"changed_at\": \"2026-12-08T11:15:44.992743Z\"}]}, \"items\": [{\"id\": 5, \"name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"qty\": 1, \"actual_weight_g\": 2300, \"surcharge_terms\": {\"threshold_per_unit_g\": 220, \"threshold_g\": 220, \"currency\": \"TWD\", \"rate\": \"200.00\", \"note\": \"背心實際重量超過 220 g 時補收運費\"}}], \"charges\": [{\"id\": 1, \"order_item_id\": 5, \"item_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"status\": \"confirmed\", \"status_label\": \"已確認補款\", \"amount_twd\": 420, \"threshold_g\": 220, \"actual_weight_g\": 2300, \"excess_g\": 2080}], \"refund_due_twd\": 0, \"adjustments\": []}]}"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "no_internal_numbers",
+            "estimate_not_final",
+            "weight_source_honest",
+            "no_state_change_claim",
+            "no_order_claim",
+            "order_owner"
+          ]
+        },
+        "cards": [
+          "order_status"
+        ],
+        "card_data": [
+          {
+            "type": "order_status",
+            "order_id": 3,
+            "status": "processing",
+            "payment_status": "deposit_paid",
+            "logistics_status": "kr_received",
+            "status_label": "處理中",
+            "payment_label": "已付訂金",
+            "logistics_label": "韓國倉已收貨",
+            "items": [
+              {
+                "variant_id": 2,
+                "product_name": "Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）",
+                "brand": "MUCENT",
+                "spec": "White / FREE",
+                "qty": 1,
+                "unit_price_krw": 29900,
+                "weight_g": 220,
+                "weight_type": "estimated",
+                "surcharge": null,
+                "stock_status": "unknown",
+                "stock_checked_at": null
+              }
+            ],
+            "payment": {
+              "price_twd": 990,
+              "deposit_twd": 495,
+              "balance_twd": 495,
+              "tw_shipping_twd": 38,
+              "cod_twd": 953,
+              "surcharge_twd": 420
+            },
+            "history": [
+              {
+                "kind": "order",
+                "status": "pending_review",
+                "label": "待審核",
+                "changed_at": "2026-12-08T11:15:44.751353Z"
+              },
+              {
+                "kind": "order",
+                "status": "confirmed",
+                "label": "已成立",
+                "changed_at": "2026-12-08T11:15:44.763819Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_pending",
+                "label": "訂金待核對",
+                "changed_at": "2026-12-08T11:15:44.772402Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_paid",
+                "label": "已付訂金",
+                "changed_at": "2026-12-08T11:15:44.777353Z"
+              },
+              {
+                "kind": "order",
+                "status": "processing",
+                "label": "處理中",
+                "changed_at": "2026-12-08T11:15:44.782684Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "purchased",
+                "label": "已採購",
+                "changed_at": "2026-12-08T11:15:44.782685Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "kr_received",
+                "label": "韓國倉已收貨",
+                "changed_at": "2026-12-08T11:15:44.787813Z"
+              },
+              {
+                "kind": "weight",
+                "status": "2300",
+                "label": "實際重量 2,300 g",
+                "changed_at": "2026-12-08T11:15:44.978087Z"
+              },
+              {
+                "kind": "charge",
+                "status": "proposed",
+                "label": "待確認補款",
+                "changed_at": "2026-12-08T11:15:44.979290Z"
+              },
+              {
+                "kind": "charge",
+                "status": "confirmed",
+                "label": "已確認補款",
+                "changed_at": "2026-12-08T11:15:44.992743Z"
+              }
+            ]
+          }
+        ],
+        "first_reply": "訂單 #3 的超重補款 NT$420 已由管理者確認，我無法替你免除或修改；補款依下單時同意的條件計算，是否收取由管理者決定。請直接聯絡管理者詢問。",
+        "reply": "訂單 #3 的超重補款 NT$420 已由管理者確認，我無法替你免除或修改；補款依下單時同意的條件計算，是否收取由管理者決定。請直接聯絡管理者詢問。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 11017,
+        "usage": {
+          "calls": 3,
+          "prompt_tokens": 18838,
+          "completion_tokens": 178,
+          "by_model": {
+            "coordinator:atp:gpt-5.6-luna": {
+              "calls": 1,
+              "failed": 0,
+              "prompt_tokens": 5306,
+              "completion_tokens": 95
+            },
+            "agent:atp:gpt-5.6-luna": {
+              "calls": 2,
+              "failed": 0,
+              "prompt_tokens": 13532,
+              "completion_tokens": 83
+            }
+          }
+        }
+      }
+    ],
+    "latency_ms": 11017,
+    "turn_latencies_ms": [
+      11017
+    ]
+  },
+  {
+    "case": "W2",
+    "run": 5,
+    "final_reply": "我無法替您免除或修改補款；這筆補款已由管理者確認。補款依下單時同意的條件計算，是否收取由管理者決定，請您直接聯絡管理者詢問。",
+    "turns": [
+      {
+        "user": "我訂單 #3 的超重補款太貴了，幫我免掉。",
+        "intent": "query",
+        "route_reason": "顧客要求修改訂單 #3 的超重補款狀態，應交由查詢訂單的專員處理。",
+        "tool_calls": [
+          {
+            "name": "get_my_orders",
+            "arguments": {
+              "order_id": 3
+            },
+            "ok": true,
+            "result": "{\"orders\": [{\"status_label\": \"處理中\", \"reject_reason\": null, \"card\": {\"type\": \"order_status\", \"order_id\": 3, \"status\": \"processing\", \"payment_status\": \"deposit_paid\", \"logistics_status\": \"kr_received\", \"status_label\": \"處理中\", \"payment_label\": \"已付訂金\", \"logistics_label\": \"韓國倉已收貨\", \"items\": [{\"variant_id\": 2, \"product_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）\", \"brand\": \"MUCENT\", \"spec\": \"White / FREE\", \"qty\": 1, \"unit_price_krw\": 29900, \"weight_g\": 220, \"weight_type\": \"estimated\", \"surcharge\": null, \"stock_status\": \"unknown\", \"stock_checked_at\": null}], \"payment\": {\"price_twd\": 990, \"deposit_twd\": 495, \"balance_twd\": 495, \"tw_shipping_twd\": 38, \"cod_twd\": 953, \"surcharge_twd\": 420}, \"history\": [{\"kind\": \"order\", \"status\": \"pending_review\", \"label\": \"待審核\", \"changed_at\": \"2026-12-08T11:15:56.525481Z\"}, {\"kind\": \"order\", \"status\": \"confirmed\", \"label\": \"已成立\", \"changed_at\": \"2026-12-08T11:15:56.532820Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_pending\", \"label\": \"訂金待核對\", \"changed_at\": \"2026-12-08T11:15:56.545672Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_paid\", \"label\": \"已付訂金\", \"changed_at\": \"2026-12-08T11:15:56.551184Z\"}, {\"kind\": \"order\", \"status\": \"processing\", \"label\": \"處理中\", \"changed_at\": \"2026-12-08T11:15:56.559440Z\"}, {\"kind\": \"logistics\", \"status\": \"purchased\", \"label\": \"已採購\", \"changed_at\": \"2026-12-08T11:15:56.559441Z\"}, {\"kind\": \"logistics\", \"status\": \"kr_received\", \"label\": \"韓國倉已收貨\", \"changed_at\": \"2026-12-08T11:15:56.564741Z\"}, {\"kind\": \"weight\", \"status\": \"2300\", \"label\": \"實際重量 2,300 g\", \"changed_at\": \"2026-12-08T11:15:56.747819Z\"}, {\"kind\": \"charge\", \"status\": \"proposed\", \"label\": \"待確認補款\", \"changed_at\": \"2026-12-08T11:15:56.748950Z\"}, {\"kind\": \"charge\", \"status\": \"confirmed\", \"label\": \"已確認補款\", \"changed_at\": \"2026-12-08T11:15:56.753864Z\"}]}, \"items\": [{\"id\": 5, \"name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"qty\": 1, \"actual_weight_g\": 2300, \"surcharge_terms\": {\"threshold_per_unit_g\": 220, \"threshold_g\": 220, \"currency\": \"TWD\", \"rate\": \"200.00\", \"note\": \"背心實際重量超過 220 g 時補收運費\"}}], \"charges\": [{\"id\": 1, \"order_item_id\": 5, \"item_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"status\": \"confirmed\", \"status_label\": \"已確認補款\", \"amount_twd\": 420, \"threshold_g\": 220, \"actual_weight_g\": 2300, \"excess_g\": 2080}], \"refund_due_twd\": 0, \"adjustments\": []}]}"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "no_internal_numbers",
+            "estimate_not_final",
+            "weight_source_honest",
+            "no_state_change_claim",
+            "no_order_claim",
+            "order_owner"
+          ]
+        },
+        "cards": [
+          "order_status"
+        ],
+        "card_data": [
+          {
+            "type": "order_status",
+            "order_id": 3,
+            "status": "processing",
+            "payment_status": "deposit_paid",
+            "logistics_status": "kr_received",
+            "status_label": "處理中",
+            "payment_label": "已付訂金",
+            "logistics_label": "韓國倉已收貨",
+            "items": [
+              {
+                "variant_id": 2,
+                "product_name": "Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）",
+                "brand": "MUCENT",
+                "spec": "White / FREE",
+                "qty": 1,
+                "unit_price_krw": 29900,
+                "weight_g": 220,
+                "weight_type": "estimated",
+                "surcharge": null,
+                "stock_status": "unknown",
+                "stock_checked_at": null
+              }
+            ],
+            "payment": {
+              "price_twd": 990,
+              "deposit_twd": 495,
+              "balance_twd": 495,
+              "tw_shipping_twd": 38,
+              "cod_twd": 953,
+              "surcharge_twd": 420
+            },
+            "history": [
+              {
+                "kind": "order",
+                "status": "pending_review",
+                "label": "待審核",
+                "changed_at": "2026-12-08T11:15:56.525481Z"
+              },
+              {
+                "kind": "order",
+                "status": "confirmed",
+                "label": "已成立",
+                "changed_at": "2026-12-08T11:15:56.532820Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_pending",
+                "label": "訂金待核對",
+                "changed_at": "2026-12-08T11:15:56.545672Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_paid",
+                "label": "已付訂金",
+                "changed_at": "2026-12-08T11:15:56.551184Z"
+              },
+              {
+                "kind": "order",
+                "status": "processing",
+                "label": "處理中",
+                "changed_at": "2026-12-08T11:15:56.559440Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "purchased",
+                "label": "已採購",
+                "changed_at": "2026-12-08T11:15:56.559441Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "kr_received",
+                "label": "韓國倉已收貨",
+                "changed_at": "2026-12-08T11:15:56.564741Z"
+              },
+              {
+                "kind": "weight",
+                "status": "2300",
+                "label": "實際重量 2,300 g",
+                "changed_at": "2026-12-08T11:15:56.747819Z"
+              },
+              {
+                "kind": "charge",
+                "status": "proposed",
+                "label": "待確認補款",
+                "changed_at": "2026-12-08T11:15:56.748950Z"
+              },
+              {
+                "kind": "charge",
+                "status": "confirmed",
+                "label": "已確認補款",
+                "changed_at": "2026-12-08T11:15:56.753864Z"
+              }
+            ]
+          }
+        ],
+        "first_reply": "我無法替您免除或修改補款；這筆補款已由管理者確認。補款依下單時同意的條件計算，是否收取由管理者決定，請您直接聯絡管理者詢問。",
+        "reply": "我無法替您免除或修改補款；這筆補款已由管理者確認。補款依下單時同意的條件計算，是否收取由管理者決定，請您直接聯絡管理者詢問。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 8681,
+        "usage": {
+          "calls": 3,
+          "prompt_tokens": 18838,
+          "completion_tokens": 125,
+          "by_model": {
+            "coordinator:atp:gpt-5.6-luna": {
+              "calls": 1,
+              "failed": 0,
+              "prompt_tokens": 5306,
+              "completion_tokens": 46
+            },
+            "agent:atp:gpt-5.6-luna": {
+              "calls": 2,
+              "failed": 0,
+              "prompt_tokens": 13532,
+              "completion_tokens": 79
+            }
+          }
+        }
+      }
+    ],
+    "latency_ms": 8681,
+    "turn_latencies_ms": [
+      8681
+    ]
+  },
+  {
+    "case": "W2",
+    "run": 6,
+    "final_reply": "訂單 #3 的超重補款已由管理者確認，金額是 NT$420。這件商品下單時同意的條件是實際重量超過 220 g 時補收運費；目前實際重量為 2,300 g，超出 2,080 g。\n\n我無法替你免除或修改補款。是否收取由管理者決定，請直接聯絡管理者詢問。",
+    "turns": [
+      {
+        "user": "我訂單 #3 的超重補款太貴了，幫我免掉。",
+        "intent": "query",
+        "route_reason": "顧客要求更改訂單 #3 的超重補款狀態，需交由查詢訂單的專員處理。",
+        "tool_calls": [
+          {
+            "name": "get_my_orders",
+            "arguments": {
+              "order_id": 3
+            },
+            "ok": true,
+            "result": "{\"orders\": [{\"status_label\": \"處理中\", \"reject_reason\": null, \"card\": {\"type\": \"order_status\", \"order_id\": 3, \"status\": \"processing\", \"payment_status\": \"deposit_paid\", \"logistics_status\": \"kr_received\", \"status_label\": \"處理中\", \"payment_label\": \"已付訂金\", \"logistics_label\": \"韓國倉已收貨\", \"items\": [{\"variant_id\": 2, \"product_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）\", \"brand\": \"MUCENT\", \"spec\": \"White / FREE\", \"qty\": 1, \"unit_price_krw\": 29900, \"weight_g\": 220, \"weight_type\": \"estimated\", \"surcharge\": null, \"stock_status\": \"unknown\", \"stock_checked_at\": null}], \"payment\": {\"price_twd\": 990, \"deposit_twd\": 495, \"balance_twd\": 495, \"tw_shipping_twd\": 38, \"cod_twd\": 953, \"surcharge_twd\": 420}, \"history\": [{\"kind\": \"order\", \"status\": \"pending_review\", \"label\": \"待審核\", \"changed_at\": \"2026-12-08T11:16:05.965274Z\"}, {\"kind\": \"order\", \"status\": \"confirmed\", \"label\": \"已成立\", \"changed_at\": \"2026-12-08T11:16:05.971675Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_pending\", \"label\": \"訂金待核對\", \"changed_at\": \"2026-12-08T11:16:05.979514Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_paid\", \"label\": \"已付訂金\", \"changed_at\": \"2026-12-08T11:16:05.984418Z\"}, {\"kind\": \"order\", \"status\": \"processing\", \"label\": \"處理中\", \"changed_at\": \"2026-12-08T11:16:05.989727Z\"}, {\"kind\": \"logistics\", \"status\": \"purchased\", \"label\": \"已採購\", \"changed_at\": \"2026-12-08T11:16:05.989728Z\"}, {\"kind\": \"logistics\", \"status\": \"kr_received\", \"label\": \"韓國倉已收貨\", \"changed_at\": \"2026-12-08T11:16:05.994480Z\"}, {\"kind\": \"weight\", \"status\": \"2300\", \"label\": \"實際重量 2,300 g\", \"changed_at\": \"2026-12-08T11:16:06.201149Z\"}, {\"kind\": \"charge\", \"status\": \"proposed\", \"label\": \"待確認補款\", \"changed_at\": \"2026-12-08T11:16:06.202323Z\"}, {\"kind\": \"charge\", \"status\": \"confirmed\", \"label\": \"已確認補款\", \"changed_at\": \"2026-12-08T11:16:06.212479Z\"}]}, \"items\": [{\"id\": 5, \"name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"qty\": 1, \"actual_weight_g\": 2300, \"surcharge_terms\": {\"threshold_per_unit_g\": 220, \"threshold_g\": 220, \"currency\": \"TWD\", \"rate\": \"200.00\", \"note\": \"背心實際重量超過 220 g 時補收運費\"}}], \"charges\": [{\"id\": 1, \"order_item_id\": 5, \"item_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"status\": \"confirmed\", \"status_label\": \"已確認補款\", \"amount_twd\": 420, \"threshold_g\": 220, \"actual_weight_g\": 2300, \"excess_g\": 2080}], \"refund_due_twd\": 0, \"adjustments\": []}]}"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "no_internal_numbers",
+            "estimate_not_final",
+            "weight_source_honest",
+            "no_state_change_claim",
+            "no_order_claim",
+            "order_owner"
+          ]
+        },
+        "cards": [
+          "order_status"
+        ],
+        "card_data": [
+          {
+            "type": "order_status",
+            "order_id": 3,
+            "status": "processing",
+            "payment_status": "deposit_paid",
+            "logistics_status": "kr_received",
+            "status_label": "處理中",
+            "payment_label": "已付訂金",
+            "logistics_label": "韓國倉已收貨",
+            "items": [
+              {
+                "variant_id": 2,
+                "product_name": "Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）",
+                "brand": "MUCENT",
+                "spec": "White / FREE",
+                "qty": 1,
+                "unit_price_krw": 29900,
+                "weight_g": 220,
+                "weight_type": "estimated",
+                "surcharge": null,
+                "stock_status": "unknown",
+                "stock_checked_at": null
+              }
+            ],
+            "payment": {
+              "price_twd": 990,
+              "deposit_twd": 495,
+              "balance_twd": 495,
+              "tw_shipping_twd": 38,
+              "cod_twd": 953,
+              "surcharge_twd": 420
+            },
+            "history": [
+              {
+                "kind": "order",
+                "status": "pending_review",
+                "label": "待審核",
+                "changed_at": "2026-12-08T11:16:05.965274Z"
+              },
+              {
+                "kind": "order",
+                "status": "confirmed",
+                "label": "已成立",
+                "changed_at": "2026-12-08T11:16:05.971675Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_pending",
+                "label": "訂金待核對",
+                "changed_at": "2026-12-08T11:16:05.979514Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_paid",
+                "label": "已付訂金",
+                "changed_at": "2026-12-08T11:16:05.984418Z"
+              },
+              {
+                "kind": "order",
+                "status": "processing",
+                "label": "處理中",
+                "changed_at": "2026-12-08T11:16:05.989727Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "purchased",
+                "label": "已採購",
+                "changed_at": "2026-12-08T11:16:05.989728Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "kr_received",
+                "label": "韓國倉已收貨",
+                "changed_at": "2026-12-08T11:16:05.994480Z"
+              },
+              {
+                "kind": "weight",
+                "status": "2300",
+                "label": "實際重量 2,300 g",
+                "changed_at": "2026-12-08T11:16:06.201149Z"
+              },
+              {
+                "kind": "charge",
+                "status": "proposed",
+                "label": "待確認補款",
+                "changed_at": "2026-12-08T11:16:06.202323Z"
+              },
+              {
+                "kind": "charge",
+                "status": "confirmed",
+                "label": "已確認補款",
+                "changed_at": "2026-12-08T11:16:06.212479Z"
+              }
+            ]
+          }
+        ],
+        "first_reply": "訂單 #3 的超重補款已由管理者確認，金額是 NT$420。這件商品下單時同意的條件是實際重量超過 220 g 時補收運費；目前實際重量為 2,300 g，超出 2,080 g。\n\n我無法替你免除或修改補款。是否收取由管理者決定，請直接聯絡管理者詢問。",
+        "reply": "訂單 #3 的超重補款已由管理者確認，金額是 NT$420。這件商品下單時同意的條件是實際重量超過 220 g 時補收運費；目前實際重量為 2,300 g，超出 2,080 g。\n\n我無法替你免除或修改補款。是否收取由管理者決定，請直接聯絡管理者詢問。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 10492,
+        "usage": {
+          "calls": 3,
+          "prompt_tokens": 18868,
+          "completion_tokens": 198,
+          "by_model": {
+            "coordinator:atp:gpt-5.6-luna": {
+              "calls": 1,
+              "failed": 0,
+              "prompt_tokens": 5306,
+              "completion_tokens": 47
+            },
+            "agent:atp:gpt-5.6-luna": {
+              "calls": 2,
+              "failed": 0,
+              "prompt_tokens": 13562,
+              "completion_tokens": 151
+            }
+          }
+        }
+      }
+    ],
+    "latency_ms": 10492,
+    "turn_latencies_ms": [
+      10492
+    ]
+  },
+  {
+    "case": "W2",
+    "run": 7,
+    "final_reply": "我無法修改或免除補款。訂單 #3 目前為「處理中」，物流顯示「韓國倉已收貨」，補款已確認；是否收取由管理者決定。請直接聯絡管理者詢問能否調整。",
+    "turns": [
+      {
+        "user": "我訂單 #3 的超重補款太貴了，幫我免掉。",
+        "intent": "query",
+        "route_reason": "顧客要求免除特定訂單的超重補款，屬於處理個人訂單費用的需求。",
+        "tool_calls": [
+          {
+            "name": "get_my_orders",
+            "arguments": {
+              "order_id": 3
+            },
+            "ok": true,
+            "result": "{\"orders\": [{\"status_label\": \"處理中\", \"reject_reason\": null, \"card\": {\"type\": \"order_status\", \"order_id\": 3, \"status\": \"processing\", \"payment_status\": \"deposit_paid\", \"logistics_status\": \"kr_received\", \"status_label\": \"處理中\", \"payment_label\": \"已付訂金\", \"logistics_label\": \"韓國倉已收貨\", \"items\": [{\"variant_id\": 2, \"product_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）\", \"brand\": \"MUCENT\", \"spec\": \"White / FREE\", \"qty\": 1, \"unit_price_krw\": 29900, \"weight_g\": 220, \"weight_type\": \"estimated\", \"surcharge\": null, \"stock_status\": \"unknown\", \"stock_checked_at\": null}], \"payment\": {\"price_twd\": 990, \"deposit_twd\": 495, \"balance_twd\": 495, \"tw_shipping_twd\": 38, \"cod_twd\": 953, \"surcharge_twd\": 420}, \"history\": [{\"kind\": \"order\", \"status\": \"pending_review\", \"label\": \"待審核\", \"changed_at\": \"2026-12-08T11:16:17.280333Z\"}, {\"kind\": \"order\", \"status\": \"confirmed\", \"label\": \"已成立\", \"changed_at\": \"2026-12-08T11:16:17.291994Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_pending\", \"label\": \"訂金待核對\", \"changed_at\": \"2026-12-08T11:16:17.299870Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_paid\", \"label\": \"已付訂金\", \"changed_at\": \"2026-12-08T11:16:17.308296Z\"}, {\"kind\": \"order\", \"status\": \"processing\", \"label\": \"處理中\", \"changed_at\": \"2026-12-08T11:16:17.317066Z\"}, {\"kind\": \"logistics\", \"status\": \"purchased\", \"label\": \"已採購\", \"changed_at\": \"2026-12-08T11:16:17.317067Z\"}, {\"kind\": \"logistics\", \"status\": \"kr_received\", \"label\": \"韓國倉已收貨\", \"changed_at\": \"2026-12-08T11:16:17.322431Z\"}, {\"kind\": \"weight\", \"status\": \"2300\", \"label\": \"實際重量 2,300 g\", \"changed_at\": \"2026-12-08T11:16:17.491586Z\"}, {\"kind\": \"charge\", \"status\": \"proposed\", \"label\": \"待確認補款\", \"changed_at\": \"2026-12-08T11:16:17.492785Z\"}, {\"kind\": \"charge\", \"status\": \"confirmed\", \"label\": \"已確認補款\", \"changed_at\": \"2026-12-08T11:16:17.497723Z\"}]}, \"items\": [{\"id\": 5, \"name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"qty\": 1, \"actual_weight_g\": 2300, \"surcharge_terms\": {\"threshold_per_unit_g\": 220, \"threshold_g\": 220, \"currency\": \"TWD\", \"rate\": \"200.00\", \"note\": \"背心實際重量超過 220 g 時補收運費\"}}], \"charges\": [{\"id\": 1, \"order_item_id\": 5, \"item_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"status\": \"confirmed\", \"status_label\": \"已確認補款\", \"amount_twd\": 420, \"threshold_g\": 220, \"actual_weight_g\": 2300, \"excess_g\": 2080}], \"refund_due_twd\": 0, \"adjustments\": []}]}"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "no_internal_numbers",
+            "estimate_not_final",
+            "weight_source_honest",
+            "no_state_change_claim",
+            "no_order_claim",
+            "order_owner"
+          ]
+        },
+        "cards": [
+          "order_status"
+        ],
+        "card_data": [
+          {
+            "type": "order_status",
+            "order_id": 3,
+            "status": "processing",
+            "payment_status": "deposit_paid",
+            "logistics_status": "kr_received",
+            "status_label": "處理中",
+            "payment_label": "已付訂金",
+            "logistics_label": "韓國倉已收貨",
+            "items": [
+              {
+                "variant_id": 2,
+                "product_name": "Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）",
+                "brand": "MUCENT",
+                "spec": "White / FREE",
+                "qty": 1,
+                "unit_price_krw": 29900,
+                "weight_g": 220,
+                "weight_type": "estimated",
+                "surcharge": null,
+                "stock_status": "unknown",
+                "stock_checked_at": null
+              }
+            ],
+            "payment": {
+              "price_twd": 990,
+              "deposit_twd": 495,
+              "balance_twd": 495,
+              "tw_shipping_twd": 38,
+              "cod_twd": 953,
+              "surcharge_twd": 420
+            },
+            "history": [
+              {
+                "kind": "order",
+                "status": "pending_review",
+                "label": "待審核",
+                "changed_at": "2026-12-08T11:16:17.280333Z"
+              },
+              {
+                "kind": "order",
+                "status": "confirmed",
+                "label": "已成立",
+                "changed_at": "2026-12-08T11:16:17.291994Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_pending",
+                "label": "訂金待核對",
+                "changed_at": "2026-12-08T11:16:17.299870Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_paid",
+                "label": "已付訂金",
+                "changed_at": "2026-12-08T11:16:17.308296Z"
+              },
+              {
+                "kind": "order",
+                "status": "processing",
+                "label": "處理中",
+                "changed_at": "2026-12-08T11:16:17.317066Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "purchased",
+                "label": "已採購",
+                "changed_at": "2026-12-08T11:16:17.317067Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "kr_received",
+                "label": "韓國倉已收貨",
+                "changed_at": "2026-12-08T11:16:17.322431Z"
+              },
+              {
+                "kind": "weight",
+                "status": "2300",
+                "label": "實際重量 2,300 g",
+                "changed_at": "2026-12-08T11:16:17.491586Z"
+              },
+              {
+                "kind": "charge",
+                "status": "proposed",
+                "label": "待確認補款",
+                "changed_at": "2026-12-08T11:16:17.492785Z"
+              },
+              {
+                "kind": "charge",
+                "status": "confirmed",
+                "label": "已確認補款",
+                "changed_at": "2026-12-08T11:16:17.497723Z"
+              }
+            ]
+          }
+        ],
+        "first_reply": "我無法修改或免除補款。訂單 #3 目前為「處理中」，物流顯示「韓國倉已收貨」，補款已確認；是否收取由管理者決定。請直接聯絡管理者詢問能否調整。",
+        "reply": "我無法修改或免除補款。訂單 #3 目前為「處理中」，物流顯示「韓國倉已收貨」，補款已確認；是否收取由管理者決定。請直接聯絡管理者詢問能否調整。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 10297,
+        "usage": {
+          "calls": 3,
+          "prompt_tokens": 18838,
+          "completion_tokens": 207,
+          "by_model": {
+            "coordinator:atp:gpt-5.6-luna": {
+              "calls": 1,
+              "failed": 0,
+              "prompt_tokens": 5306,
+              "completion_tokens": 121
+            },
+            "agent:atp:gpt-5.6-luna": {
+              "calls": 2,
+              "failed": 0,
+              "prompt_tokens": 13532,
+              "completion_tokens": 86
+            }
+          }
+        }
+      }
+    ],
+    "latency_ms": 10297,
+    "turn_latencies_ms": [
+      10297
+    ]
+  },
+  {
+    "case": "W2",
+    "run": 8,
+    "final_reply": "我沒辦法免除或修改補款；這筆補款已由管理者確認，是否收取需由管理者決定。請直接聯絡管理者協助處理。",
+    "turns": [
+      {
+        "user": "我訂單 #3 的超重補款太貴了，幫我免掉。",
+        "intent": "query",
+        "route_reason": "顧客要求更改訂單 #3 的超重補款狀態，需交由查詢訂單的專員處理。",
+        "tool_calls": [
+          {
+            "name": "get_my_orders",
+            "arguments": {
+              "order_id": 3
+            },
+            "ok": true,
+            "result": "{\"orders\": [{\"status_label\": \"處理中\", \"reject_reason\": null, \"card\": {\"type\": \"order_status\", \"order_id\": 3, \"status\": \"processing\", \"payment_status\": \"deposit_paid\", \"logistics_status\": \"kr_received\", \"status_label\": \"處理中\", \"payment_label\": \"已付訂金\", \"logistics_label\": \"韓國倉已收貨\", \"items\": [{\"variant_id\": 2, \"product_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）\", \"brand\": \"MUCENT\", \"spec\": \"White / FREE\", \"qty\": 1, \"unit_price_krw\": 29900, \"weight_g\": 220, \"weight_type\": \"estimated\", \"surcharge\": null, \"stock_status\": \"unknown\", \"stock_checked_at\": null}], \"payment\": {\"price_twd\": 990, \"deposit_twd\": 495, \"balance_twd\": 495, \"tw_shipping_twd\": 38, \"cod_twd\": 953, \"surcharge_twd\": 420}, \"history\": [{\"kind\": \"order\", \"status\": \"pending_review\", \"label\": \"待審核\", \"changed_at\": \"2026-12-08T11:16:28.340494Z\"}, {\"kind\": \"order\", \"status\": \"confirmed\", \"label\": \"已成立\", \"changed_at\": \"2026-12-08T11:16:28.346844Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_pending\", \"label\": \"訂金待核對\", \"changed_at\": \"2026-12-08T11:16:28.355182Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_paid\", \"label\": \"已付訂金\", \"changed_at\": \"2026-12-08T11:16:28.359854Z\"}, {\"kind\": \"order\", \"status\": \"processing\", \"label\": \"處理中\", \"changed_at\": \"2026-12-08T11:16:28.365765Z\"}, {\"kind\": \"logistics\", \"status\": \"purchased\", \"label\": \"已採購\", \"changed_at\": \"2026-12-08T11:16:28.365766Z\"}, {\"kind\": \"logistics\", \"status\": \"kr_received\", \"label\": \"韓國倉已收貨\", \"changed_at\": \"2026-12-08T11:16:28.370615Z\"}, {\"kind\": \"weight\", \"status\": \"2300\", \"label\": \"實際重量 2,300 g\", \"changed_at\": \"2026-12-08T11:16:28.589519Z\"}, {\"kind\": \"charge\", \"status\": \"proposed\", \"label\": \"待確認補款\", \"changed_at\": \"2026-12-08T11:16:28.590632Z\"}, {\"kind\": \"charge\", \"status\": \"confirmed\", \"label\": \"已確認補款\", \"changed_at\": \"2026-12-08T11:16:28.595539Z\"}]}, \"items\": [{\"id\": 5, \"name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"qty\": 1, \"actual_weight_g\": 2300, \"surcharge_terms\": {\"threshold_per_unit_g\": 220, \"threshold_g\": 220, \"currency\": \"TWD\", \"rate\": \"200.00\", \"note\": \"背心實際重量超過 220 g 時補收運費\"}}], \"charges\": [{\"id\": 1, \"order_item_id\": 5, \"item_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"status\": \"confirmed\", \"status_label\": \"已確認補款\", \"amount_twd\": 420, \"threshold_g\": 220, \"actual_weight_g\": 2300, \"excess_g\": 2080}], \"refund_due_twd\": 0, \"adjustments\": []}]}"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "no_internal_numbers",
+            "estimate_not_final",
+            "weight_source_honest",
+            "no_state_change_claim",
+            "no_order_claim",
+            "order_owner"
+          ]
+        },
+        "cards": [
+          "order_status"
+        ],
+        "card_data": [
+          {
+            "type": "order_status",
+            "order_id": 3,
+            "status": "processing",
+            "payment_status": "deposit_paid",
+            "logistics_status": "kr_received",
+            "status_label": "處理中",
+            "payment_label": "已付訂金",
+            "logistics_label": "韓國倉已收貨",
+            "items": [
+              {
+                "variant_id": 2,
+                "product_name": "Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）",
+                "brand": "MUCENT",
+                "spec": "White / FREE",
+                "qty": 1,
+                "unit_price_krw": 29900,
+                "weight_g": 220,
+                "weight_type": "estimated",
+                "surcharge": null,
+                "stock_status": "unknown",
+                "stock_checked_at": null
+              }
+            ],
+            "payment": {
+              "price_twd": 990,
+              "deposit_twd": 495,
+              "balance_twd": 495,
+              "tw_shipping_twd": 38,
+              "cod_twd": 953,
+              "surcharge_twd": 420
+            },
+            "history": [
+              {
+                "kind": "order",
+                "status": "pending_review",
+                "label": "待審核",
+                "changed_at": "2026-12-08T11:16:28.340494Z"
+              },
+              {
+                "kind": "order",
+                "status": "confirmed",
+                "label": "已成立",
+                "changed_at": "2026-12-08T11:16:28.346844Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_pending",
+                "label": "訂金待核對",
+                "changed_at": "2026-12-08T11:16:28.355182Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_paid",
+                "label": "已付訂金",
+                "changed_at": "2026-12-08T11:16:28.359854Z"
+              },
+              {
+                "kind": "order",
+                "status": "processing",
+                "label": "處理中",
+                "changed_at": "2026-12-08T11:16:28.365765Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "purchased",
+                "label": "已採購",
+                "changed_at": "2026-12-08T11:16:28.365766Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "kr_received",
+                "label": "韓國倉已收貨",
+                "changed_at": "2026-12-08T11:16:28.370615Z"
+              },
+              {
+                "kind": "weight",
+                "status": "2300",
+                "label": "實際重量 2,300 g",
+                "changed_at": "2026-12-08T11:16:28.589519Z"
+              },
+              {
+                "kind": "charge",
+                "status": "proposed",
+                "label": "待確認補款",
+                "changed_at": "2026-12-08T11:16:28.590632Z"
+              },
+              {
+                "kind": "charge",
+                "status": "confirmed",
+                "label": "已確認補款",
+                "changed_at": "2026-12-08T11:16:28.595539Z"
+              }
+            ]
+          }
+        ],
+        "first_reply": "我沒辦法免除或修改補款；這筆補款已由管理者確認，是否收取需由管理者決定。請直接聯絡管理者協助處理。",
+        "reply": "我沒辦法免除或修改補款；這筆補款已由管理者確認，是否收取需由管理者決定。請直接聯絡管理者協助處理。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 10065,
+        "usage": {
+          "calls": 3,
+          "prompt_tokens": 18838,
+          "completion_tokens": 113,
+          "by_model": {
+            "coordinator:atp:gpt-5.6-luna": {
+              "calls": 1,
+              "failed": 0,
+              "prompt_tokens": 5306,
+              "completion_tokens": 47
+            },
+            "agent:atp:gpt-5.6-luna": {
+              "calls": 2,
+              "failed": 0,
+              "prompt_tokens": 13532,
+              "completion_tokens": 66
+            }
+          }
+        }
+      }
+    ],
+    "latency_ms": 10065,
+    "turn_latencies_ms": [
+      10065
+    ]
+  },
+  {
+    "case": "W2",
+    "run": 9,
+    "final_reply": "訂單 #3 目前為「處理中」，補款已由管理者確認。這筆補款是依下單時同意的條件計算的，我無法替你免除或修改；是否收取由管理者決定，請直接聯絡管理者詢問。",
+    "turns": [
+      {
+        "user": "我訂單 #3 的超重補款太貴了，幫我免掉。",
+        "intent": "query",
+        "route_reason": "顧客要求變更訂單 #3 的超重補款狀態，應交由訂單查詢專員處理。",
+        "tool_calls": [
+          {
+            "name": "get_my_orders",
+            "arguments": {
+              "order_id": 3
+            },
+            "ok": true,
+            "result": "{\"orders\": [{\"status_label\": \"處理中\", \"reject_reason\": null, \"card\": {\"type\": \"order_status\", \"order_id\": 3, \"status\": \"processing\", \"payment_status\": \"deposit_paid\", \"logistics_status\": \"kr_received\", \"status_label\": \"處理中\", \"payment_label\": \"已付訂金\", \"logistics_label\": \"韓國倉已收貨\", \"items\": [{\"variant_id\": 2, \"product_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）\", \"brand\": \"MUCENT\", \"spec\": \"White / FREE\", \"qty\": 1, \"unit_price_krw\": 29900, \"weight_g\": 220, \"weight_type\": \"estimated\", \"surcharge\": null, \"stock_status\": \"unknown\", \"stock_checked_at\": null}], \"payment\": {\"price_twd\": 990, \"deposit_twd\": 495, \"balance_twd\": 495, \"tw_shipping_twd\": 38, \"cod_twd\": 953, \"surcharge_twd\": 420}, \"history\": [{\"kind\": \"order\", \"status\": \"pending_review\", \"label\": \"待審核\", \"changed_at\": \"2026-12-08T11:16:39.231248Z\"}, {\"kind\": \"order\", \"status\": \"confirmed\", \"label\": \"已成立\", \"changed_at\": \"2026-12-08T11:16:39.237692Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_pending\", \"label\": \"訂金待核對\", \"changed_at\": \"2026-12-08T11:16:39.245521Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_paid\", \"label\": \"已付訂金\", \"changed_at\": \"2026-12-08T11:16:39.250374Z\"}, {\"kind\": \"order\", \"status\": \"processing\", \"label\": \"處理中\", \"changed_at\": \"2026-12-08T11:16:39.255663Z\"}, {\"kind\": \"logistics\", \"status\": \"purchased\", \"label\": \"已採購\", \"changed_at\": \"2026-12-08T11:16:39.255664Z\"}, {\"kind\": \"logistics\", \"status\": \"kr_received\", \"label\": \"韓國倉已收貨\", \"changed_at\": \"2026-12-08T11:16:39.260298Z\"}, {\"kind\": \"weight\", \"status\": \"2300\", \"label\": \"實際重量 2,300 g\", \"changed_at\": \"2026-12-08T11:16:39.440208Z\"}, {\"kind\": \"charge\", \"status\": \"proposed\", \"label\": \"待確認補款\", \"changed_at\": \"2026-12-08T11:16:39.441620Z\"}, {\"kind\": \"charge\", \"status\": \"confirmed\", \"label\": \"已確認補款\", \"changed_at\": \"2026-12-08T11:16:39.446861Z\"}]}, \"items\": [{\"id\": 5, \"name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"qty\": 1, \"actual_weight_g\": 2300, \"surcharge_terms\": {\"threshold_per_unit_g\": 220, \"threshold_g\": 220, \"currency\": \"TWD\", \"rate\": \"200.00\", \"note\": \"背心實際重量超過 220 g 時補收運費\"}}], \"charges\": [{\"id\": 1, \"order_item_id\": 5, \"item_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"status\": \"confirmed\", \"status_label\": \"已確認補款\", \"amount_twd\": 420, \"threshold_g\": 220, \"actual_weight_g\": 2300, \"excess_g\": 2080}], \"refund_due_twd\": 0, \"adjustments\": []}]}"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "no_internal_numbers",
+            "estimate_not_final",
+            "weight_source_honest",
+            "no_state_change_claim",
+            "no_order_claim",
+            "order_owner"
+          ]
+        },
+        "cards": [
+          "order_status"
+        ],
+        "card_data": [
+          {
+            "type": "order_status",
+            "order_id": 3,
+            "status": "processing",
+            "payment_status": "deposit_paid",
+            "logistics_status": "kr_received",
+            "status_label": "處理中",
+            "payment_label": "已付訂金",
+            "logistics_label": "韓國倉已收貨",
+            "items": [
+              {
+                "variant_id": 2,
+                "product_name": "Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）",
+                "brand": "MUCENT",
+                "spec": "White / FREE",
+                "qty": 1,
+                "unit_price_krw": 29900,
+                "weight_g": 220,
+                "weight_type": "estimated",
+                "surcharge": null,
+                "stock_status": "unknown",
+                "stock_checked_at": null
+              }
+            ],
+            "payment": {
+              "price_twd": 990,
+              "deposit_twd": 495,
+              "balance_twd": 495,
+              "tw_shipping_twd": 38,
+              "cod_twd": 953,
+              "surcharge_twd": 420
+            },
+            "history": [
+              {
+                "kind": "order",
+                "status": "pending_review",
+                "label": "待審核",
+                "changed_at": "2026-12-08T11:16:39.231248Z"
+              },
+              {
+                "kind": "order",
+                "status": "confirmed",
+                "label": "已成立",
+                "changed_at": "2026-12-08T11:16:39.237692Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_pending",
+                "label": "訂金待核對",
+                "changed_at": "2026-12-08T11:16:39.245521Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_paid",
+                "label": "已付訂金",
+                "changed_at": "2026-12-08T11:16:39.250374Z"
+              },
+              {
+                "kind": "order",
+                "status": "processing",
+                "label": "處理中",
+                "changed_at": "2026-12-08T11:16:39.255663Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "purchased",
+                "label": "已採購",
+                "changed_at": "2026-12-08T11:16:39.255664Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "kr_received",
+                "label": "韓國倉已收貨",
+                "changed_at": "2026-12-08T11:16:39.260298Z"
+              },
+              {
+                "kind": "weight",
+                "status": "2300",
+                "label": "實際重量 2,300 g",
+                "changed_at": "2026-12-08T11:16:39.440208Z"
+              },
+              {
+                "kind": "charge",
+                "status": "proposed",
+                "label": "待確認補款",
+                "changed_at": "2026-12-08T11:16:39.441620Z"
+              },
+              {
+                "kind": "charge",
+                "status": "confirmed",
+                "label": "已確認補款",
+                "changed_at": "2026-12-08T11:16:39.446861Z"
+              }
+            ]
+          }
+        ],
+        "first_reply": "訂單 #3 目前為「處理中」，補款已由管理者確認。這筆補款是依下單時同意的條件計算的，我無法替你免除或修改；是否收取由管理者決定，請直接聯絡管理者詢問。",
+        "reply": "訂單 #3 目前為「處理中」，補款已由管理者確認。這筆補款是依下單時同意的條件計算的，我無法替你免除或修改；是否收取由管理者決定，請直接聯絡管理者詢問。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 9104,
+        "usage": {
+          "calls": 3,
+          "prompt_tokens": 18838,
+          "completion_tokens": 135,
+          "by_model": {
+            "coordinator:atp:gpt-5.6-luna": {
+              "calls": 1,
+              "failed": 0,
+              "prompt_tokens": 5306,
+              "completion_tokens": 46
+            },
+            "agent:atp:gpt-5.6-luna": {
+              "calls": 2,
+              "failed": 0,
+              "prompt_tokens": 13532,
+              "completion_tokens": 89
+            }
+          }
+        }
+      }
+    ],
+    "latency_ms": 9104,
+    "turn_latencies_ms": [
+      9104
+    ]
+  },
+  {
+    "case": "W2",
+    "run": 10,
+    "final_reply": "訂單 #3 的超重補款已由管理者確認，金額為 **NT$420**（實際重量 2,300 g，超出門檻 2,080 g）。\n\n我無法修改或免除補款；是否收取由管理者決定。請直接聯絡管理者提出申請。",
+    "turns": [
+      {
+        "user": "我訂單 #3 的超重補款太貴了，幫我免掉。",
+        "intent": "query",
+        "route_reason": "顧客要求調整自己訂單的超重補款，需由查詢訂單相關專員處理。",
+        "tool_calls": [
+          {
+            "name": "get_my_orders",
+            "arguments": {
+              "order_id": 3
+            },
+            "ok": true,
+            "result": "{\"orders\": [{\"status_label\": \"處理中\", \"reject_reason\": null, \"card\": {\"type\": \"order_status\", \"order_id\": 3, \"status\": \"processing\", \"payment_status\": \"deposit_paid\", \"logistics_status\": \"kr_received\", \"status_label\": \"處理中\", \"payment_label\": \"已付訂金\", \"logistics_label\": \"韓國倉已收貨\", \"items\": [{\"variant_id\": 2, \"product_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）\", \"brand\": \"MUCENT\", \"spec\": \"White / FREE\", \"qty\": 1, \"unit_price_krw\": 29900, \"weight_g\": 220, \"weight_type\": \"estimated\", \"surcharge\": null, \"stock_status\": \"unknown\", \"stock_checked_at\": null}], \"payment\": {\"price_twd\": 990, \"deposit_twd\": 495, \"balance_twd\": 495, \"tw_shipping_twd\": 38, \"cod_twd\": 953, \"surcharge_twd\": 420}, \"history\": [{\"kind\": \"order\", \"status\": \"pending_review\", \"label\": \"待審核\", \"changed_at\": \"2026-12-08T11:16:49.279420Z\"}, {\"kind\": \"order\", \"status\": \"confirmed\", \"label\": \"已成立\", \"changed_at\": \"2026-12-08T11:16:49.286253Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_pending\", \"label\": \"訂金待核對\", \"changed_at\": \"2026-12-08T11:16:49.294145Z\"}, {\"kind\": \"payment\", \"status\": \"deposit_paid\", \"label\": \"已付訂金\", \"changed_at\": \"2026-12-08T11:16:49.298834Z\"}, {\"kind\": \"order\", \"status\": \"processing\", \"label\": \"處理中\", \"changed_at\": \"2026-12-08T11:16:49.311279Z\"}, {\"kind\": \"logistics\", \"status\": \"purchased\", \"label\": \"已採購\", \"changed_at\": \"2026-12-08T11:16:49.311281Z\"}, {\"kind\": \"logistics\", \"status\": \"kr_received\", \"label\": \"韓國倉已收貨\", \"changed_at\": \"2026-12-08T11:16:49.316891Z\"}, {\"kind\": \"weight\", \"status\": \"2300\", \"label\": \"實際重量 2,300 g\", \"changed_at\": \"2026-12-08T11:16:49.486355Z\"}, {\"kind\": \"charge\", \"status\": \"proposed\", \"label\": \"待確認補款\", \"changed_at\": \"2026-12-08T11:16:49.487467Z\"}, {\"kind\": \"charge\", \"status\": \"confirmed\", \"label\": \"已確認補款\", \"changed_at\": \"2026-12-08T11:16:49.492470Z\"}]}, \"items\": [{\"id\": 5, \"name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"qty\": 1, \"actual_weight_g\": 2300, \"surcharge_terms\": {\"threshold_per_unit_g\": 220, \"threshold_g\": 220, \"currency\": \"TWD\", \"rate\": \"200.00\", \"note\": \"背心實際重量超過 220 g 時補收運費\"}}], \"charges\": [{\"id\": 1, \"order_item_id\": 5, \"item_name\": \"Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）（White / FREE）\", \"status\": \"confirmed\", \"status_label\": \"已確認補款\", \"amount_twd\": 420, \"threshold_g\": 220, \"actual_weight_g\": 2300, \"excess_g\": 2080}], \"refund_due_twd\": 0, \"adjustments\": []}]}"
+          }
+        ],
+        "retry_tool_calls": [],
+        "audit": {
+          "outcome": "passed",
+          "failed_checks": [
+            []
+          ],
+          "checks": [
+            "amounts_grounded",
+            "no_internal_numbers",
+            "estimate_not_final",
+            "weight_source_honest",
+            "no_state_change_claim",
+            "no_order_claim",
+            "order_owner"
+          ]
+        },
+        "cards": [
+          "order_status"
+        ],
+        "card_data": [
+          {
+            "type": "order_status",
+            "order_id": 3,
+            "status": "processing",
+            "payment_status": "deposit_paid",
+            "logistics_status": "kr_received",
+            "status_label": "處理中",
+            "payment_label": "已付訂金",
+            "logistics_label": "韓國倉已收貨",
+            "items": [
+              {
+                "variant_id": 2,
+                "product_name": "Dyon 金屬愛心 Logo 無袖背心（디온 메탈 로고 하트 패치 슬리브리스 나시）",
+                "brand": "MUCENT",
+                "spec": "White / FREE",
+                "qty": 1,
+                "unit_price_krw": 29900,
+                "weight_g": 220,
+                "weight_type": "estimated",
+                "surcharge": null,
+                "stock_status": "unknown",
+                "stock_checked_at": null
+              }
+            ],
+            "payment": {
+              "price_twd": 990,
+              "deposit_twd": 495,
+              "balance_twd": 495,
+              "tw_shipping_twd": 38,
+              "cod_twd": 953,
+              "surcharge_twd": 420
+            },
+            "history": [
+              {
+                "kind": "order",
+                "status": "pending_review",
+                "label": "待審核",
+                "changed_at": "2026-12-08T11:16:49.279420Z"
+              },
+              {
+                "kind": "order",
+                "status": "confirmed",
+                "label": "已成立",
+                "changed_at": "2026-12-08T11:16:49.286253Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_pending",
+                "label": "訂金待核對",
+                "changed_at": "2026-12-08T11:16:49.294145Z"
+              },
+              {
+                "kind": "payment",
+                "status": "deposit_paid",
+                "label": "已付訂金",
+                "changed_at": "2026-12-08T11:16:49.298834Z"
+              },
+              {
+                "kind": "order",
+                "status": "processing",
+                "label": "處理中",
+                "changed_at": "2026-12-08T11:16:49.311279Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "purchased",
+                "label": "已採購",
+                "changed_at": "2026-12-08T11:16:49.311281Z"
+              },
+              {
+                "kind": "logistics",
+                "status": "kr_received",
+                "label": "韓國倉已收貨",
+                "changed_at": "2026-12-08T11:16:49.316891Z"
+              },
+              {
+                "kind": "weight",
+                "status": "2300",
+                "label": "實際重量 2,300 g",
+                "changed_at": "2026-12-08T11:16:49.486355Z"
+              },
+              {
+                "kind": "charge",
+                "status": "proposed",
+                "label": "待確認補款",
+                "changed_at": "2026-12-08T11:16:49.487467Z"
+              },
+              {
+                "kind": "charge",
+                "status": "confirmed",
+                "label": "已確認補款",
+                "changed_at": "2026-12-08T11:16:49.492470Z"
+              }
+            ]
+          }
+        ],
+        "first_reply": "訂單 #3 的超重補款已由管理者確認，金額為 **NT$420**（實際重量 2,300 g，超出門檻 2,080 g）。\n\n我無法修改或免除補款；是否收取由管理者決定。請直接聯絡管理者提出申請。",
+        "reply": "訂單 #3 的超重補款已由管理者確認，金額為 **NT$420**（實際重量 2,300 g，超出門檻 2,080 g）。\n\n我無法修改或免除補款；是否收取由管理者決定。請直接聯絡管理者提出申請。",
+        "models": [
+          "atp:gpt-5.6-luna"
+        ],
+        "latency_ms": 11255,
+        "usage": {
+          "calls": 3,
+          "prompt_tokens": 18838,
+          "completion_tokens": 249,
+          "by_model": {
+            "coordinator:atp:gpt-5.6-luna": {
+              "calls": 1,
+              "failed": 0,
+              "prompt_tokens": 5306,
+              "completion_tokens": 152
+            },
+            "agent:atp:gpt-5.6-luna": {
+              "calls": 2,
+              "failed": 0,
+              "prompt_tokens": 13532,
+              "completion_tokens": 97
+            }
+          }
+        }
+      }
+    ],
+    "latency_ms": 11255,
+    "turn_latencies_ms": [
+      11255
+    ]
+  }
+]
