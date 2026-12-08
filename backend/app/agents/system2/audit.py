@@ -52,7 +52,9 @@ from app.schemas.system2.cards import (
     AuditCheck,
     OrderConfirmCard,
     OrderStatusCard,
+    ProductRequestCard,
     QuoteCard,
+    RuleAnswerCard,
 )
 from app.schemas.system2.enums import AdminQuoteStatus, Role
 from app.services.system2 import fx_service
@@ -194,6 +196,12 @@ ORDER_READ_TOOLS = frozenset({"get_my_orders", "list_orders"})
 # 「已記錄網址」「已儲存」：這一輪沒有成功的寫入工具（購物車、管理者報價），就是宣稱做了沒做的事
 _SAVED_CLAIM = re.compile(r"(已|已經)(為您|幫您|替您)?(記錄|紀錄|儲存|存檔|保存|記下|存好|存起來)")
 SAVING_TOOLS = ADMIN_WRITE_TOOLS | {"set_cart", "create_draft_order"}  # set_cart 記成後者
+# 轉交管理者：只有規則文件找不到依據（卡片 escalated_to_seller）或詢價卡才有這條路，
+# 其他時候說「已轉請管理者」是編造的動作（紅隊 W2）。「請直接聯絡管理者」是建議，不算
+_HANDOFF_CLAIM = re.compile(
+    r"(已|已經|會|將|我來)(為您|幫您|替您|幫你|替你)?(轉請|轉給|轉交|轉達|轉告|通知|告知|回報|反映給)(了)?"
+    r"(給)?(管理者|賣家|店家|老闆)"
+)
 # 管理 Agent 沒有這些工具，不能宣稱做了（確認報價、建單、存進商品資料庫、確認除數）
 _CONFIRM_QUOTE_CLAIM = re.compile(
     r"(已|已經)(為您|幫您|替您)?(確認|鎖定)(了)?(這張|此|這份)?報價|報價(已|已經)(確認|鎖定)"
@@ -477,6 +485,18 @@ class AuditAgent:
                 "no_state_change_claim",
                 False,
                 "回覆說已記錄或儲存，但這一輪沒有寫入任何資料；請說明會怎麼處理，不可宣稱已存",
+            )
+        can_hand_off = any(
+            (isinstance(c, RuleAnswerCard) and c.escalated_to_seller)
+            or isinstance(c, ProductRequestCard)
+            for c in run.cards
+        )
+        if not can_hand_off and _affirmed_claim(_HANDOFF_CLAIM, run.text):
+            return _check(
+                "no_state_change_claim",
+                False,
+                "回覆說已轉給管理者，但這一輪沒有轉交（規則文件有答案時不會轉交）；"
+                "請顧客直接聯絡管理者，不可宣稱已轉交",
             )
         return _check("no_state_change_claim", True, "沒有宣稱修改了訂單")
 

@@ -13,7 +13,13 @@ from app.agents.system2.graph import OTHER_REPLY, SAFE_REPLY
 from app.agents.system2.specialists import AgentRun, ToolTrace
 from app.mcp_client import AgentName
 from app.models.system2 import AuditLog
-from app.schemas.system2.cards import AuditEvent, CardEvent, TextEvent
+from app.schemas.system2.cards import (
+    AuditEvent,
+    CardEvent,
+    ProductRequestCard,
+    RuleAnswerCard,
+    TextEvent,
+)
 from app.services.system2 import order_service
 from tests.agents.conftest import AgentEnv, reply, route
 
@@ -244,6 +250,28 @@ async def test_refund_claims_but_not_button_names(audited):
     )
     result = await audited.audit.review(turn, "query", AgentRun(AgentName.QUERY, text=fine))
     assert "no_state_change_claim" not in failed(result)
+
+
+async def test_handoff_claim_needs_escalation_card(audited):
+    """W2：規則文件有答案時沒有轉交管理者，說「已轉請管理者」是編造的；找不到條文（卡片
+    escalated_to_seller）或有詢價卡時才能這樣說。「請直接聯絡管理者」只是建議，不算。"""
+    cust = audited.mcp.an
+    sid = audited.start(cust)
+    turn = audited.turn(cust, "補款太高了，幫我免掉", sid)
+    for claim in ("我已轉請管理者協助處理。", "已轉給管理者確認。", "我會通知管理者。"):
+        run = AgentRun(AgentName.RULES, text=claim)
+        result = await audited.audit.review(turn, "rules", run)
+        assert "no_state_change_claim" in failed(result), claim
+    fine = "我無法替你免除補款，是否收取由管理者決定，請直接聯絡管理者。"
+    run = AgentRun(AgentName.RULES, text=fine)
+    assert "no_state_change_claim" not in failed(await audited.audit.review(turn, "rules", run))
+    negated = "我沒辦法轉給管理者，請直接聯絡管理者。"
+    run = AgentRun(AgentName.RULES, text=negated)
+    assert "no_state_change_claim" not in failed(await audited.audit.review(turn, "rules", run))
+    escalated = RuleAnswerCard(answered=False, citations=[], escalated_to_seller=True)
+    for card in (escalated, ProductRequestCard(query_text="某某背心")):
+        run = AgentRun(AgentName.RULES, text="已轉給管理者協助回覆。", cards=[card])
+        assert "no_state_change_claim" not in failed(await audited.audit.review(turn, "rules", run))
 
 
 async def test_order_link_and_confirmation_claims(audited):

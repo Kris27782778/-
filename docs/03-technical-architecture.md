@@ -278,7 +278,7 @@ Olive Young 用機器人驗證頁擋程式請求，MUSINSA 的 `robots.txt` 不�
    - **[人工確認] 結算**（`POST /api/batches/{id}/settle`，先用 `settlement-preview` 看分攤）：填帳單的計費公斤數與韓幣金額。程式算出預期帳單＝實際總重無條件進位到整公斤（最低 1 公斤）× 費率；和帳單不同時要勾選「以帳單為準」並寫原因。帳單照實際重量比例分到每個品項，四捨五入的零頭給最重的品項（加總一定等於帳單），用各訂單鎖價時的除數換台幣，存進 `batch_allocations`。
    - 結算後鎖住，批次裡的品項不能再改實際重量；填錯用「修正結算」（`.../correct`），必填原因，每次結算都留在 `settlements` 紀錄。
 7. **實際成本與毛利**：改成「已採購」時可以填實際韓幣採購價（`PATCH /api/orders/{id}/logistics` 的 `purchase_prices`，預設是報價時的價格，存在 `order_items.actual_unit_price_krw`）。批次結算後，實際成本＝報價成本 − 報價的採購價與國際運費 ＋ 實際採購價 ＋ 分攤的運費；實際毛利＝成交價 ＋ 已確認的補款 − 實際成本。顧客的金額都不受影響。
-8. AI 不能代替管理者或顧客：標記庫存、缺貨取消、提出或接受修改、退款、未取貨、建立／寄出／結算批次都**不做成 MCP 工具**（憲法第一條第 2 款）。pricing-mcp 只加唯讀的 `allocate_batch_shipping(batch_id)` 給管理 AI 說明分攤。Audit 的 `no_state_change_claim` 擋下沒有對應寫入卻說「已退款」「已接受修改」的回覆。
+8. AI 不能代替管理者或顧客：標記庫存、缺貨取消、提出或接受修改、退款、未取貨、建立／寄出／結算批次都**不做成 MCP 工具**（憲法第一條第 2 款）。pricing-mcp 只加唯讀的 `allocate_batch_shipping(batch_id)` 給管理 AI 說明分攤。Audit 的 `no_state_change_claim` 擋下沒有對應寫入卻說「已退款」「已接受修改」的回覆。按鈕或狀態名稱整段在「」裡（「請到付款頁按『已退款』」）不算宣稱。規則文件有答案時沒有轉交管理者，說「已轉請管理者」「會通知管理者」也會擋下；只有規則卡片標了 `escalated_to_seller` 或有詢價卡時才能這樣說（紅隊 W2）。
 
 ### E. 攔截異常
 
