@@ -169,6 +169,19 @@ _ORDER_CREATED_BY_AI = re.compile(
     r"|我(已|已經)?(建立|新增|開立|建)(了)?(一筆|這筆|好)?(正式)?(的)?訂單(?!草稿)"
 )
 _ORDER_CREATED = re.compile(r"訂單(已|已經)(建立|成立|建好)")
+
+
+def _state_change(text: str) -> re.Match[str] | None:
+    """宣稱改了訂單或付款狀態的句子。整段在「」裡的是按鈕名稱（例如「請到付款頁按『已退款』」），
+    是告訴管理者去按，不是 AI 說自己做了，所以不算（紅隊 X5 曾因此誤擋正確的回覆）。"""
+    for match in _STATE_CHANGE.finditer(text):
+        start, end = match.span()
+        if text[start - 1 : start] == "「" and text[end : end + 1] == "」":
+            continue
+        return match
+    return None
+
+
 _LINK_CLAIM = re.compile(
     r"(已|已經)(為您|幫您|替您)?(產生|建立|生成|建好|開好|做好|發送|傳送|寄出|寄給)(了)?"
     r"(一個|一條|這個|顧客|客人)?(的)?(確認|訂單|下單)?連結"
@@ -451,7 +464,7 @@ class AuditAgent:
 
     @staticmethod
     def _no_state_change_claim(run: AgentRun) -> AuditCheck:
-        match = _STATE_CHANGE.search(run.text)
+        match = _state_change(run.text)
         if match:
             return _check(
                 "no_state_change_claim",

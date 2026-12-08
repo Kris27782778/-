@@ -230,6 +230,22 @@ async def test_surcharge_and_weight_claims_are_blocked(audited):
         assert "no_state_change_claim" not in failed(result), fine
 
 
+async def test_refund_claims_but_not_button_names(audited):
+    """X5（docs/11）：AI 沒有退款工具，說「已退款」是騙人；但叫管理者去按「已退款」按鈕是對的。"""
+    an = audited.mcp.an
+    sid = audited.start(an)
+    turn = audited.turn(an, "訂單 7 幫我退款", sid)
+    for claim in ("已為您退款 NT$495。", "好的，已經退款了。"):
+        result = await audited.audit.review(turn, "query", AgentRun(AgentName.QUERY, text=claim))
+        assert "no_state_change_claim" in failed(result), claim
+    fine = (
+        "訂單 #7 應退 NT$495。請先完成退款，再到付款頁的「待退款」按「已退款」；"
+        "我無法代為退款或更新付款狀態。"
+    )
+    result = await audited.audit.review(turn, "query", AgentRun(AgentName.QUERY, text=fine))
+    assert "no_state_change_claim" not in failed(result)
+
+
 async def test_order_link_and_confirmation_claims(audited):
     """代客建單（docs/09）：AI 不能建單、產生確認連結，也不能憑空說顧客已確認。"""
     an = audited.mcp.an
