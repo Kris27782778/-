@@ -83,11 +83,11 @@ The Audit Agent runs **programmatic checks on every reply** (amounts traceable t
 
 | Member | Student ID | Responsibilities |
 |---|---|---|
-| 吳依錡 | (to be added) | Business rules: pricing, order state flow, payments, notifications, permissions, divisor, product catalog and inquiries (`backend/app/services/`), mock data; poster; midterm slides and video |
-| 伍昱凱 | (to be added) | Authentication and permissions, rate limiting, request logging, REST API (`backend/app/api/`, `backend/app/core/`); poster |
-| 莊芷晴 | (to be added) | Six MCP servers, tool whitelist, rules RAG (`backend/mcp_servers/`, `backend/app/mcp_client.py`); midterm slides and video |
-| 陳睿恩 | (to be added) | LLM gateway, Coordinator, specialist agents, Audit Agent, chat streaming (`backend/app/agents/system2/`); System 1 prototype; red-team testing and System 1/2 comparison |
-| 徐苙媗 | (to be added) | All customer and admin frontend pages (`frontend/`); midterm slides and video |
+| 吳依錡 | 413402540 | Business rules: pricing, order state flow, payments, notifications, permissions, divisor, product catalog and inquiries (`backend/app/services/`), mock data; poster; midterm slides and video |
+| 伍昱塏 | 413402447 | Authentication and permissions, rate limiting, request logging, REST API (`backend/app/api/`, `backend/app/core/`); poster |
+| 莊芷晴 | 413402186 | Six MCP servers, tool whitelist, rules RAG (`backend/mcp_servers/`, `backend/app/mcp_client.py`); midterm slides and video |
+| 陳睿恩 | 413402124 | LLM gateway, Coordinator, specialist agents, Audit Agent, chat streaming (`backend/app/agents/system2/`); System 1 prototype; red-team testing and System 1/2 comparison |
+| 徐苙媗 | 413402265 | All customer and admin frontend pages (`frontend/`); midterm slides and video |
 
 ## Setup & Execution
 

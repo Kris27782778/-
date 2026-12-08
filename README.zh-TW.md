@@ -55,13 +55,13 @@ Audit Agent 能用程式判斷的每次都檢查（金額出處、報價重算�
 
 ## 組員分工
 
-| 組員 | 負責內容 |
-|---|---|
-| 吳依錡 | 商業規則：計價、訂單狀態流程、付款、通知、權限、除數、商品建檔與新商品詢價（`backend/app/services/`）、模擬資料；海報製作；期中簡報與影片錄製 |
-| 伍昱凱 | 登入與權限、速率限制、請求紀錄、REST API（`backend/app/api/`、`backend/app/core/`）；海報製作 |
-| 莊芷晴 | 6 個 MCP Server、工具白名單、規則檢索 RAG（`backend/mcp_servers/`、`backend/app/mcp_client.py`）；期中簡報與影片錄製 |
-| 陳睿恩 | LLM Gateway、Coordinator、專責 Agent、Audit Agent、聊天串流（`backend/app/agents/system2/`）；System 1 原型；紅隊測試與 System 1／2 比較 |
-| 徐苙媗 | 顧客與管理者的所有前端頁面（`frontend/`）；期中簡報與影片錄製 |
+| 組員 | 學號 | 負責內容 |
+|---|---|---|
+| 吳依錡 | 413402540 | 商業規則：計價、訂單狀態流程、付款、通知、權限、除數、商品建檔與新商品詢價（`backend/app/services/`）、模擬資料；海報製作；期中簡報與影片錄製 |
+| 伍昱塏 | 413402447 | 登入與權限、速率限制、請求紀錄、REST API（`backend/app/api/`、`backend/app/core/`）；海報製作 |
+| 莊芷晴 | 413402186 | 6 個 MCP Server、工具白名單、規則檢索 RAG（`backend/mcp_servers/`、`backend/app/mcp_client.py`）；期中簡報與影片錄製 |
+| 陳睿恩 | 413402124 | LLM Gateway、Coordinator、專責 Agent、Audit Agent、聊天串流（`backend/app/agents/system2/`）；System 1 原型；紅隊測試與 System 1／2 比較 |
+| 徐苙媗 | 413402265 | 顧客與管理者的所有前端頁面（`frontend/`）；期中簡報與影片錄製 |
 
 ## 文件
 
