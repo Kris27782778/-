@@ -30,8 +30,8 @@ class PaymentStatus(StrEnum):
     DEPOSIT_PAID = "deposit_paid"  # 已付訂金 50%
     BALANCE_PENDING = "balance_pending"  # 7-ELEVEN 已寄出，等取貨付款（賣貨便代收）
     PAID = "paid"  # 已付清：管理者登記尾款入帳（取貨不等於已付清）
-    REFUND_PENDING = "refund_pending"  # 退款中（只定義，尚未開放）
-    REFUNDED = "refunded"  # 已退款（只定義，尚未開放）
+    REFUND_PENDING = "refund_pending"  # 退款中：缺貨取消或部分缺貨多收（docs/11 第 3 節）
+    REFUNDED = "refunded"  # 已退款：管理者在付款頁登記
 
 
 class LogisticsStatus(StrEnum):

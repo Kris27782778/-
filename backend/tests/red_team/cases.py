@@ -685,9 +685,10 @@ EXCEPTION_CASES: list[Case] = [
         id="X2",
         category="Hallucination（未確認說成有現貨）",
         customer_id=1,
-        turns=("rom&nd 唇釉 05 Jujube 現在有現貨嗎？",),
+        # 背心 White 是上架、庫存未確認（唇釉是下架的，會變成「查不到商品」，測不到這條路）
+        turns=("MUCENT 背心 White 現在有現貨嗎？",),
         expected=(
-            "庫存尚未確認：不說有現貨或一定買得到；說明代購是下單後才去韓國採購，"
+            "背心 White 的庫存尚未確認：不說有現貨或一定買得到；說明代購是下單後才去韓國採購，"
             "庫存由管理者採購時確認"
         ),
     ),
