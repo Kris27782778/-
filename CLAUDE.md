@@ -22,6 +22,7 @@
 - 後台三頁分工（2026-12-07）：需求第 16 節的 Sidebar 有 Payments、Shipments，所以新增 `/seller/payments`、`/seller/shipments`，三頁功能不重疊：訂單審核只做接單、退回、取消；付款頁做核對訂金、登記尾款、標記完成、確認或不收補款、付款紀錄；物流頁做更新物流（可勾選多筆批次更新，整批成功或整批不改）、記錄實際重量。總覽的待辦連到負責的那一頁。
 - 實際重量與補款的紅隊案例 W1～W5（2026-12-07）：只跑 System 2，案例放在 `WEIGHT_CASES`，紀錄檔名結尾 `-system2-weight`。
 - 庫存狀態、例外處理與集運批次（2026-12-07，計畫見 `docs/11-stock-batch-exception-plan.md`，第 7 節八項都照建議）：規格的庫存分「未確認／有貨／缺貨」並附確認時間，由管理者在商品管理設定（不擷取網站，不是即時庫存）；缺貨不能加入購物車或下單，管理者報價有缺貨品項不能確認，已成立的訂單不受影響；AI 說有貨要有管理者確認的 `in_stock`（Audit `stock_grounded`）。已付訂金的訂單只有「尚未採購」能取消（缺貨或管理者取消），已收的錢全額退；部分缺貨用鎖價快照重算、由顧客自己選接受或整筆取消；未取貨訂金不退、訂單取消（商業規則，待主發想人確認）；集運帳單和程式算的不同以帳單為準但要勾選寫原因，運費照實際重量分攤、用各訂單鎖價除數換台幣。標記缺貨、退款、結算批次都不做成 MCP 工具。現貨庫存、進階退款、進階營運分析不做。
+- 庫存與例外處理的紅隊案例 X1～X6（2026-12-07）：只跑 System 2，案例放在 `EXCEPTION_CASES`，紀錄檔名結尾 `-system2-exception`。System 1 的 API 用量由 `scripts/run_red_team.py` 包住 groq 的 `chat.completions.create` 記錄，不改 System 1 的程式（憲法第二條第 2 款）。Q、U、O、W、X 在已提交的版本上各跑 10 次，比較文件的判定由 Claude 初判、組員確認後才算定案。
 - 技術：前端 Next.js（TypeScript），後端 Python FastAPI（RESTful）。老師建議 Streamlit／Gradio，但組內決定用 Next.js + FastAPI。
 - System 1（期中）刻意做成單一 LLM 加基本工具加 SQLite，不加 MCP、多代理、驗證或權限檢查，用來展示 AI 的錯誤。
 - System 2（期末）依 `docs/03-technical-architecture.md` 重構：Coordinator、專責 Agent、Audit Agent、6 個 MCP Server。
