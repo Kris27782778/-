@@ -119,6 +119,11 @@ def build_graph(
         if route.intent == "admin" and turn.actor.role != Role.SELLER:
             logger.warning("顧客的訊息被判成 admin，改交給查詢 Agent")
             route = Route(intent="query", reason="顧客不能使用管理 Agent")
+        elif route.intent in ("quote", "order") and turn.actor.role == Role.SELLER:
+            # 管理者沒有購物車，報價只能是管理者報價草稿；分派偶爾會判成顧客的報價，
+            # 結果 AI 說「草稿已建立」，其實是顧客端的試算（走查 2026-12-09）
+            logger.warning("管理者的訊息被判成 %s，改交給管理 Agent", route.intent)
+            route = Route(intent="admin", reason=f"管理者的{route.intent}一律由管理 Agent 處理")
         logger.info("session=%s intent=%s", turn.session_id, route.intent)
         return {"route": route}
 

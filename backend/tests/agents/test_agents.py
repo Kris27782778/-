@@ -47,16 +47,18 @@ async def test_quote_card_comes_from_tool(agents):
     assert "update_logistics" not in tools and "create_draft_order" not in tools
 
 
-async def test_seller_also_gets_seller_card(agents):
-    seller, v = agents.mcp.seller, agents.mcp.v
+@pytest.mark.parametrize("intent", ["quote", "order"])
+async def test_seller_quote_or_order_goes_to_admin_agent(agents, intent):
+    """管理者沒有購物車，報價只能建管理者報價草稿：分派判成 quote／order 也改交給管理 Agent。"""
+    seller = agents.mcp.seller
     sid = agents.start(seller)
-    agents.llm.script = [
-        route("quote"),
-        reply("", ("calculate_quote", {"items": [{"variant_id": v[0][0], "qty": 1}]})),
-        reply("試算好了"),
-    ]
-    _, cards = await collect(agents, agents.turn(seller, "背心試算", sid))
-    assert sorted(c.type for c in cards) == ["quote", "seller_quote"]
+    agents.llm.script = [route(intent), reply("請問要報給哪位顧客？")]
+    state = await agents.pipeline.process(agents.turn(seller, "幫小美報價 MUCENT 背心 Black 1 件", sid))
+
+    assert state["route"].intent == "admin"
+    tools = tool_names(agents.llm.requests[1])
+    assert "admin_quote_create" in tools
+    assert "set_cart" not in tools
 
 
 async def test_customer_never_gets_seller_card(agents):
