@@ -246,6 +246,6 @@ frontend/
 | System 2 重構 | 多代理、6 個 MCP Server、Audit Agent、前端與管理後台 | ✅ 完成 |
 | System 2 錯誤測試 | C1～C14 各 10 次，與 System 1 比較 | ✅ 完成（2026-12-05），判定已由組員確認 |
 | A3 海報 | 2026-12-13 23:59 前上傳海報 PDF | ✅ 完成（2026-12-08） |
-| 公開 repo | 2026-12-13 23:59 前把 GitHub repo 設為 Public | ⬜ |
+| 公開 repo | 2026-12-13 23:59 前把 GitHub repo 設為 Public | ✅ 完成 |
 | 期末發表會 | 2026-12-18 海報＋現場擺攤 Live Demo，有外部專家評審 | ⬜ |
 | 最終繳交 | 2027-01-07 23:59 最終簡報（含發表會後優化成果）＋公開 repo＋[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) | ⬜ |

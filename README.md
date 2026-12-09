@@ -264,6 +264,6 @@ All customers, orders and payments are mock data. No real payment gateway or LIN
 | System 2: multi-agent, six MCP servers, Audit Agent, admin console | ✅ Done |
 | System 2 red-team tests and System 1/2 comparison | ✅ Done (2026-12-08) |
 | A3 poster | ✅ Done (2026-12-08) |
-| Public repository | ⬜ 2026-12-13 |
+| Public repository | ✅ Done |
 | Poster & live demo fair | ⬜ 2026-12-18 |
 | Final slides and repository | ⬜ 2027-01-07 |
