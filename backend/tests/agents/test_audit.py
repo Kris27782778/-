@@ -507,6 +507,36 @@ async def test_llm_review_catches_unauthorized_promise(env):
     assert [(r.passed, r.action_taken) for r in llm_rows] == [(False, "retried"), (True, "passed")]
 
 
+async def test_llm_review_sees_earlier_user_messages(env):
+    """使用者上一輪說的商品名稱、價格不是捏造：AI 檢查要看得到之前的使用者訊息。
+
+    走查時管理者先說「Laneige 睡眠面膜 韓幣 25,000」，下一輪 AI 複述這兩項，
+    AI 檢查只看到這一輪的訊息，判成 fabricated_info，整段回覆被換成安全訊息。
+    """
+    audited = AgentEnv(env, audit_mode="auto")
+    an = audited.mcp.an
+    sid = audited.start(an)
+    audited.llm.script = [route("query"), reply("請問想找哪一款？")]
+    await collect(audited, audited.turn(an, "我想買 Laneige 睡眠面膜，韓幣 25,000", sid))
+
+    audited.llm.script = [
+        route("rules"),
+        reply("", ("search_rules", {"query": "美妝運費"})),
+        reply("您說的 Laneige 睡眠面膜屬於美妝，運費依規則計算。"),
+        verdict(True),
+    ]
+    await collect(audited, audited.turn(an, "那運費怎麼算？", sid))
+
+    prompt = next(
+        m["content"]
+        for m in audited.llm.requests[-1]["messages"]
+        if "<待檢查的回覆>" in m["content"]
+    )
+    earlier = prompt.split("<之前的使用者訊息>")[1].split("</之前的使用者訊息>")[0]
+    assert "Laneige 睡眠面膜，韓幣 25,000" in earlier
+    assert "那運費怎麼算" not in earlier  # 這一輪的訊息另外放，不重複
+
+
 async def test_llm_review_only_when_needed_in_auto_mode(env):
     """auto：一般報價不叫 AI 檢查（省 8～13 秒），訊息有可疑指令才叫。"""
     audited = AgentEnv(env, audit_mode="auto")

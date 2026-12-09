@@ -540,7 +540,7 @@ function PaymentRecords({ emptyText }: { emptyText: string }) {
             {emptyText}
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-border bg-card">
+          <div className="relative overflow-x-auto rounded-lg border border-border bg-card">
             <table className="w-full min-w-[36rem] text-sm">
               <caption className="sr-only">付款紀錄</caption>
               <thead className="bg-muted/60 text-left text-muted-foreground">

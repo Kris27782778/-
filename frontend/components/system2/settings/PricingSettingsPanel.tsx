@@ -56,7 +56,7 @@ export default function PricingSettingsPanel() {
         {history.error ? (
           <ErrorBox message={history.error} onRetry={history.reload} />
         ) : history.data && history.data.length > 0 ? (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full min-w-[28rem] text-sm">
               <caption className="sr-only">除數確認紀錄</caption>
               <thead className="bg-muted text-left">
