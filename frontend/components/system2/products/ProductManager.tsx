@@ -359,8 +359,10 @@ function VariantEditDialog({
   const id = useId();
   const v = editing?.variant;
   const [price, setPrice] = useState(v ? String(v.price_krw) : "");
-  const [verified, setVerified] = useState(true);
-  const [weight, setWeight] = useState(v?.weight_g ? String(v.weight_g) : "");
+  // 照目前狀態：沒確認過的價格要管理者自己勾，不會因為改庫存就順便變成已確認
+  const [verified, setVerified] = useState(v ? v.price_verified : true);
+  // 估算的重量不放進「實際秤重」欄，否則看起來像秤過（儲存時沒改也不會送出）
+  const [weight, setWeight] = useState(v?.weight_g && v.weight_type !== "estimated" ? String(v.weight_g) : "");
   const [estimateId, setEstimateId] = useState("");
   const [surcharge, setSurcharge] = useState(() => surchargeDraftOf(v?.surcharge));
   const [stock, setStock] = useState<StockStatus>(v?.stock_status ?? "unknown");
@@ -409,6 +411,11 @@ function VariantEditDialog({
             實際秤重（公克，選填）
           </label>
           <input id={`${id}-weight`} inputMode="numeric" value={weight} onChange={(e) => setWeight(e.target.value.trim())} disabled={estimateId !== ""} className={`${INPUT} tabular-nums disabled:bg-muted`} />
+          {v?.weight_type === "estimated" && v.weight_g !== null && (
+            <p className="text-xs text-warning">
+              目前是估算重量 {v.weight_g} g{v.weight_source ? `（${v.weight_source}）` : ""}；秤過再填實際重量。
+            </p>
+          )}
           <label htmlFor={`${id}-est`} className="font-medium">
             或改用備用重量表
           </label>

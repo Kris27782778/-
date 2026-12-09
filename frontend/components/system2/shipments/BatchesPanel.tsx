@@ -522,10 +522,10 @@ function SettleContent({
                 <th scope="col" className="py-1 font-normal">
                   品項
                 </th>
-                <th scope="col" className="py-1 text-right font-normal">
+                <th scope="col" className="py-1 pl-3 text-right font-normal">
                   重量
                 </th>
-                <th scope="col" className="py-1 text-right font-normal">
+                <th scope="col" className="py-1 pl-3 text-right font-normal">
                   分攤
                 </th>
               </tr>
@@ -536,10 +536,10 @@ function SettleContent({
                   <td className="py-1">
                     #{a.order_id} {a.name}
                   </td>
-                  <td className="py-1 text-right whitespace-nowrap">
+                  <td className="py-1 pl-3 text-right align-top whitespace-nowrap">
                     {formatGrams(a.weight_g)}
                   </td>
-                  <td className="py-1 text-right whitespace-nowrap">
+                  <td className="py-1 pl-3 text-right align-top whitespace-nowrap">
                     {formatKrw(a.cost_krw)}
                     <span className="block text-xs text-muted-foreground">
                       {formatTwd(Math.round(Number(a.cost_twd)))}

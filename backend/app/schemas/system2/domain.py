@@ -799,6 +799,8 @@ class QuoteOut(_Response):
 
 
 class AuditLogOut(_Response):
+    """驗證日誌一筆：Audit Agent 對一則 AI 回覆做的一項檢查（GET /api/audit-logs）。"""
+
     id: int
     session_id: str | None
     agent: str
@@ -807,6 +809,7 @@ class AuditLogOut(_Response):
     original_output: str
     corrected_output: str | None
     action_taken: str
+    reason: str | None = None  # 沒通過時的原因（detail.detail）
     model: str
     created_at: datetime
 

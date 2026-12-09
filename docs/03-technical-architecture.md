@@ -386,7 +386,7 @@ Olive Young 用機器人驗證頁擋程式請求，MUSINSA 的 `robots.txt` 不�
 | GET／PATCH | `/api/settings/pricing` | 計價設定（毛利率、包裝成本、報價有效天數、台幣國際運費） | 管理者 |
 | PUT | `/api/settings/shipping-rates/{shipping_class}` | 修改分類的國際運費（₩/kg） | 管理者 |
 | GET | `/api/fx/divisor/history` | 除數確認紀錄 | 管理者 |
-| GET | `/api/audit-logs` | 驗證日誌 | 管理者 |
+| GET | `/api/audit-logs?blocked=&limit=` | 驗證日誌，新的在前；`blocked=true` 只列沒通過的檢查，沒通過的附原因 | 管理者 |
 
 ### 聊天串流回應格式
 

@@ -183,7 +183,7 @@ export type System2Client = {
     body: ProductRequestFulfill,
   ) => Promise<SellerProductRequest>;
   rejectProductRequest: (requestId: number, reason: string) => Promise<SellerProductRequest>;
-  auditLogs: () => Promise<AuditLog[]>;
+  auditLogs: (blocked?: boolean) => Promise<AuditLog[]>;
 
   // ── 管理者報價（AI 報價助手）與計價設定 ──
   adminQuotes: (status?: AdminQuoteStatus) => Promise<AdminQuoteSummary[]>;
@@ -377,8 +377,8 @@ export const realClient: System2Client = {
   productRequests: () => request("/api/product-requests"),
   fulfillProductRequest: (id, body) => post(`/api/product-requests/${id}/fulfill`, body),
   rejectProductRequest: (id, reason) => post(`/api/product-requests/${id}/reject`, { reason }),
-  // 後端還沒有查詢驗證日誌的 API（工作包 B「管理者的其他操作」），要等 B 補上再改成真的路徑
-  auditLogs: () => Promise.reject(new ApiError(404, "not_implemented", "後端還沒有驗證日誌 API")),
+  // 只有管理者能看；blocked=true 只列出沒通過的檢查（在後端篩，才不會被筆數上限截掉）
+  auditLogs: (blocked) => request(`/api/audit-logs${blocked ? "?blocked=true" : ""}`),
 
   adminQuotes: (status) => request(`/api/admin-quotes${status ? `?status=${status}` : ""}`),
   adminQuote: (id) => request(`/api/admin-quotes/${id}`),
@@ -417,9 +417,9 @@ export const realClient: System2Client = {
 };
 
 // ★ 已接上真的後端的 API。還沒接的（不在清單裡的）繼續用假資料。
-// auditLogs：後端還沒有查詢驗證日誌的 API，等工作包 B 補上再加進來。
 const WIRED: (keyof System2Client)[] = [
   "streamChat",
+  "auditLogs",
   "chatSession",
   "createProductRequest",
   "myProductRequests",

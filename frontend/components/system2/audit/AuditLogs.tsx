@@ -1,7 +1,7 @@
 "use client";
 
 import { ShieldAlert, ShieldCheck } from "pulsoicon-react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import { Loading } from "@/components/system/Guards";
 import Badge from "@/components/ui/Badge";
@@ -29,13 +29,13 @@ const AGENT_LABEL: Record<string, string> = {
   admin_agent: "管理 AI",
 };
 
-const loadLogs = () => client.auditLogs();
-
 // 稽核 AI 的檢查紀錄。Demo 時用來展示 System 2 擋下了什麼，也是報告 Verification Log 的來源。
 export default function AuditLogs() {
-  const logs = useLoad(loadLogs);
   const [onlyBlocked, setOnlyBlocked] = useState(true);
-  const list = logs.data?.filter((l) => !onlyBlocked || !l.passed) ?? [];
+  // 篩選在後端做：通過的檢查很多，在前端篩會被筆數上限截掉被攔下的紀錄
+  const load = useCallback(() => client.auditLogs(onlyBlocked), [onlyBlocked]);
+  const logs = useLoad(load);
+  const list = logs.data ?? [];
 
   return (
     <div className="flex flex-col gap-5 pb-10">
@@ -88,7 +88,18 @@ export default function AuditLogs() {
                 </div>
               )}
             </div>
-            <p className="text-xs text-muted-foreground">檢查模型：{l.model}</p>
+            {l.reason && (
+              <p className="text-sm">
+                <span className="text-muted-foreground">攔下原因：</span>
+                {l.reason}
+              </p>
+            )}
+            <p className="text-xs text-muted-foreground">
+              {/* AI 審查記的是審查用的模型；程式檢查記的是寫出這則回覆的模型（graph.py write_logs） */}
+              {l.check_type.startsWith("llm_review")
+                ? `AI 審查模型：${l.model}`
+                : `程式檢查${l.model ? ` · 回覆模型：${l.model}` : ""}`}
+            </p>
           </li>
         ))}
       </ul>

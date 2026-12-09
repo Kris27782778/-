@@ -159,7 +159,7 @@
 - [x] **應做** `POST /api/orders/{id}/cancel`、`POST /api/fx/divisor`（另加 `GET /api/fx/divisor` 查詢今日是否已確認）
 - [x] **必做** `GET /api/payment-info`：顧客在「我的訂單」看到匯款帳號（`payment_service.get_payment_info`，C10）
 - [x] **應做** `PATCH /api/products/{id}`：修改高風險標記、運費分類、來源網址、查詢時間、備註
-- [ ] **應做** `GET /api/audit-logs`
+- [x] **應做** `GET /api/audit-logs`（2026-12-09）
 
 ## 8. 前端
 
@@ -176,7 +176,7 @@
 - [ ] **必做** `/seller/products`：商品列表、新增商品與規格、從備用重量表選品項帶入重量、確認價格
 - [ ] **必做** `/seller/product-requests`：待處理詢價清單；「建檔」打開預先帶入顧客說法與網址的新增商品表單，存檔後完成詢價；「婉拒」填原因
 - [ ] **應做** 顯示 `audit` 事件（例如「已驗算」標記），讓評審看得到驗證機制
-- [ ] **應做** `/seller/audit-logs` 頁面，Demo 時直接展示被攔截的紀錄
+- [x] **應做** `/seller/audit-logs` 頁面（2026-12-09 接上真的 API），Demo 時直接展示被攔截的紀錄
 
 ## 9. 測試與驗證
 

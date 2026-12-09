@@ -1077,9 +1077,9 @@ export const mockClient: System2Client = {
     }
     return clone(r);
   },
-  async auditLogs() {
+  async auditLogs(blocked) {
     await wait();
-    return clone(auditLogs);
+    return clone(auditLogs.filter((l) => !blocked || !l.passed));
   },
 
   // 管理者報價與計價設定一開始就接真的後端（計價只在後端算），這裡不做假資料

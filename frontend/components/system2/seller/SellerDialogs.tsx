@@ -485,10 +485,10 @@ function ProgressDialogContent({
           <legend className="mb-1 font-medium">實際採購價（韓幣單價，預設是報價時的價格）</legend>
           {orders[0].items.map((item) => (
             <label key={item.id} className="flex min-h-11 items-center justify-between gap-3">
-              <span>
-                {item.name} × {item.qty}
+              <span className="min-w-0">
+                {item.name} <span className="whitespace-nowrap">× {item.qty}</span>
               </span>
-              <span className="flex items-center gap-1">
+              <span className="flex shrink-0 items-center gap-1">
                 ₩
                 <input
                   type="number"
