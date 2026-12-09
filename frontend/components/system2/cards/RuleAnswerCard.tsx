@@ -1,6 +1,7 @@
 "use client";
 
 import { BookOpen, UserRound } from "pulsoicon-react";
+import Link from "next/link";
 import { useId } from "react";
 
 import type { RuleAnswerCard as RuleAnswerCardData } from "@/lib/system2-types";
@@ -30,6 +31,14 @@ export default function RuleAnswerCard({ card }: { card: RuleAnswerCardData }) {
                 <blockquote className="border-l-2 border-secondary pl-3 leading-relaxed">
                   {c.excerpt}
                 </blockquote>
+                {c.anchor && (
+                  <Link
+                    href={`/rules#${c.anchor}`}
+                    className="w-fit text-xs font-medium text-primary underline underline-offset-2"
+                  >
+                    看完整條文
+                  </Link>
+                )}
               </li>
             ))}
           </ul>

@@ -127,6 +127,8 @@ export type RuleCitation = {
   document_version: string;
   section: string;
   excerpt: string;
+  // 購物規則頁（/rules）上同一段的錨點；舊的聊天紀錄沒有
+  anchor?: string | null;
 };
 
 export type RuleAnswerCard = {

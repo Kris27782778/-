@@ -1057,3 +1057,25 @@ class BatchSettlementPreviewOut(BaseModel):
     actual_cost_krw: int
     difference_krw: int
     allocations: list[BatchAllocationOut]
+
+
+class RulesSectionOut(_Response):
+    """購物規則頁的一段。anchor 和規則出處卡的 anchor 相同，可以從聊天連過來。"""
+
+    anchor: str
+    section: str
+    text: str
+    audience: Literal["public", "internal"]  # internal 只有管理者拿得到
+
+
+class RulesDocumentOut(_Response):
+    """一份規則文件，由 rules-rag-mcp 的 Resource `rules://documents/{name}` 提供。"""
+
+    name: str
+    title: str
+    version: str
+    sections: list[RulesSectionOut]
+
+
+class RulesOut(_Response):
+    documents: list[RulesDocumentOut]

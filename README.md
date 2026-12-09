@@ -50,14 +50,20 @@ High resolution: [PNG](docs/architecture-system2-en.png), [SVG](docs/architectur
 
 Six independent processes using the official Python MCP SDK over streamable HTTP. The FastAPI backend is the MCP client ([backend/app/mcp_client.py](backend/app/mcp_client.py)); each agent only sees the tools on its whitelist, and every call carries a signed identity token, so the user ID and role never come from the LLM.
 
-| Server | Port | Tools | Responsibility |
+| Server | Port | Tools / Resources | Responsibility |
 |---|---|---|---|
 | `product-mcp` | 8101 | `search_products`, `get_variants`, `check_variant`, `parse_url` | Product and variant lookup (listed items only); variants without an admin-confirmed price cannot be quoted; returns candidates instead of guessing; product URLs are recognized as strings only (no scraping) |
 | `pricing-mcp` | 8102 | `calculate_quote`, `calculate_payment`, `get_payment_info`, `calculate_overweight_surcharge`, `allocate_batch_shipping`, `admin_quote_create` / `update` / `get` | Quotes, deposit and pickup amounts, payment details, surcharge estimates, consolidated-shipping allocation, admin quote drafts. Customer results never include divisor, cost or margin |
 | `fx-mcp` | 8103 | `get_divisor`, `get_divisor_history` | Today's purchase divisor and when it was confirmed; customers get the confirmation time only, never the number |
 | `order-mcp` | 8104 | `create_draft_order`, `get_my_orders`, `list_orders`, `update_logistics` | Draft orders and the caller's own orders; only admins can list all orders. `update_logistics` is given to no agent: status changes happen only through admin buttons |
-| `rules-rag-mcp` | 8105 | `search_rules` | Hybrid retrieval (Chroma vectors + keywords) over the shop's rule documents, with citations; unanswered questions are escalated to the admin |
+| `rules-rag-mcp` | 8105 | `search_rules`; Resource `rules://documents/{name}` | Hybrid retrieval (Chroma vectors + keywords) over the shop's rule documents, with citations; unanswered questions are escalated to the admin. The Resource serves a whole rule document, filtered by role (internal sections only for the admin), for the Shopping Rules page |
 | `verify-mcp` | 8106 | `verify_quote`, `verify_admin_quote`, `verify_surcharge`, `check_permission`, `check_state_transition`, `write_audit_log` | Used by the Audit Agent: recompute quotes, check order ownership and state transitions, write the audit log |
+
+**Tools, Resources and Prompts.** We use each MCP primitive only where it has a real consumer:
+
+- **Tools** (25 in total) are everything an agent can *do*: look up, compute, verify. They are model-controlled, so each one is guarded by the per-agent whitelist and the identity token.
+- **Resources** are read-only data the *application* loads, not the model. `rules-rag-mcp` exposes each rule document as `rules://documents/{name}`. The backend reads it through the MCP client for the customer's **Shopping Rules** page (`GET /api/rules`), and every citation in a chat rule card links to the same section there. Retrieval (`search_rules`) and full reading (the Resource) share one copy of the sections and one audience rule, so a customer can never read the divisor, cost formula or margin through either path.
+- **Prompts**: not used. MCP Prompts are templates for an external client or user to pick; our system prompts belong to our own agents, are versioned in [backend/app/agents/prompts/system2/](backend/app/agents/prompts/system2/), and are never chosen by the user.
 
 ### Agents and verification (LangGraph)
 
@@ -75,7 +81,7 @@ The Audit Agent runs **programmatic checks on every reply** (amounts traceable t
 
 ## Main features
 
-- **Customers**: product wall and cart, AI chat (ask by product name or paste a product URL), confirm order, upload deposit transfer proof, order tracking, notifications, inquiries for products not yet in the catalog.
+- **Customers**: product wall and cart, AI chat (ask by product name or paste a product URL), confirm order, upload deposit transfer proof, order tracking, notifications, inquiries for products not yet in the catalog, Shopping Rules page (the full rule document the AI cites, served as an MCP Resource).
 - **Administrator**: dashboard with to-dos and monthly revenue/margin, **AI Quotation Assistant** (natural-language quote drafts, amounts computed only by `admin_quote_service`), product catalog with variants, stock status and overweight-surcharge terms, order review, payment verification, logistics updates, consolidated shipment batches with actual-cost allocation, exception handling (out of stock, partial shortage, refunds, unclaimed parcels), audit logs, pricing settings.
 - **Assisted orders for LINE customers**: the admin generates a one-time confirmation link from a confirmed quote; the customer logs in and confirms it themselves. The AI can never confirm on anyone's behalf.
 
@@ -205,6 +211,8 @@ Frontend lint: `npx eslint .` in `frontend/`.
 
 ## Project structure
 
+The course template names the source folder `src/`. Our code is split by runtime instead: `backend/` (FastAPI, agents, MCP client and the six MCP servers in `backend/mcp_servers/`) and `frontend/` (Next.js UI) together play the role of `src/`; architecture diagrams and documents are in `docs/`.
+
 ```text
 backend/
 ├─ app/
@@ -213,7 +221,7 @@ backend/
 │  ├─ agents/system2/          Coordinator, specialist agents, Audit Agent, LLM gateway, context management
 │  ├─ agents/prompts/system2/  Agent prompts
 │  ├─ services/system2/        Business rules: pricing, order states, payments, permissions, divisor, products, cart, batches
-│  ├─ mcp_client.py            MCP client and tool whitelist
+│  ├─ mcp_client.py            MCP client: tool whitelist, Resource reads
 │  ├─ agents/system1/  api/    System 1: single LLM agent with tools (intentionally unguarded)
 │  └─ seed.py, seed_system2.py Mock data
 ├─ mcp_servers/                Six MCP servers: product, pricing, fx, order, rules_rag, verify
@@ -222,7 +230,7 @@ backend/
 ├─ scripts/                    Red-team runner, KPI calculation, RAG evaluation
 └─ tests/                      Unit, API, MCP, agent and red-team tests
 frontend/
-├─ app/(customer)/             Customer: shop, chat, orders, notifications
+├─ app/(customer)/             Customer: shop, chat, orders, notifications, rules
 ├─ app/seller/                 Admin: dashboard, quotes, requests, products, orders, payments, shipments, audit-logs, settings
 ├─ components/                 Chat, cards, orders, admin components
 └─ lib/                        API client and card types

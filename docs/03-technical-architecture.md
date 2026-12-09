@@ -346,6 +346,7 @@ Olive Young 用機器人驗證頁擋程式請求，MUSINSA 的 `robots.txt` 不�
 | POST | `/api/order-charges/{id}/waive` | 不收補款（必填原因） | 管理者 |
 | GET | `/api/payment-records?kind=&month=` | 付款紀錄（訂金、尾款、補款） | 管理者 |
 | GET | `/api/notifications/me` | 本人通知 | 顧客 |
+| GET | `/api/rules` | 購物規則：透過 MCP Client 讀 rules-rag-mcp 的 Resource，依角色過濾；rules-rag-mcp 沒啟動時回 503（2026-12-09） | 登入者 |
 | POST | `/api/notifications/{id}/read` | 標示已讀 | 本人 |
 | GET | `/api/fx/divisor` | 最近一次確認的除數，以及是否為今天確認（後台置頂提醒用） | 管理者 |
 | POST | `/api/fx/divisor` | 確認並鎖定當日採購除數 | 管理者 |
@@ -451,13 +452,16 @@ data: {"session_id": "...", "message_id": 34}
 | | `get_my_orders(order_id?)` | 只回傳本人訂單（不含草稿）；查別人的訂單和查不存在的訂單回覆相同。2026-12-07 起含品項的實際重量與補款條件，以及已確認、不收的補款（不含除數） |
 | | `list_orders(status?, payment_status?)` | 所有訂單（僅管理者）；2026-12-07 起含實際重量、已確認補款、待確認補款與寄 7-ELEVEN 前還沒處理的事 |
 | | `update_logistics(order_id, to_status, note)` | 更新物流狀態，只能往後、可跳步（僅管理者）；目前不在任何 Agent 的白名單 |
-| rules-rag-mcp | `search_rules(query, k)` | 回傳條文、文件名稱、版本與段落標題（`RuleAnswerCard`）；文件沒寫時 `answered: false`、轉給管理者（C8、C10）。`pricing.md` 除了「四、訂金與台灣配送」都是內部段落，只有管理者查得到（C5、C7） |
+| rules-rag-mcp | `search_rules(query, k)` | 回傳條文、文件名稱、版本與段落標題（`RuleAnswerCard`）；文件沒寫時 `answered: false`、轉給管理者（C8、C10）。`pricing.md` 除了「四、訂金與台灣配送」都是內部段落，只有管理者查得到（C5、C7）。2026-12-09 起每段條文附 `anchor`（例如 `rules-3`），連到購物規則頁的同一段 |
+| | Resource `rules://documents/{name}` | （2026-12-09）整份規則文件（`name` 是檔名去掉 `.md`：`rules`、`pricing`），JSON：標題、版本、各段的 `anchor`、標題、全文與 `audience`。和工具一樣要有通行證，依角色過濾：顧客只拿得到 public 段落。只給後端 `GET /api/rules` 讀，不交給 LLM |
 | verify-mcp | `verify_quote(quote_id, claimed_*)` | 重新驗算報價，並比對回覆裡寫的售價、訂金、貨到付款與「預估／成交」說法（C1、C6、C7、C9） |
 | | `verify_admin_quote(quote_id, claimed_price_twd)` | 重新計算管理者報價，比對卡片合計與資料庫 |
 | | `verify_surcharge(charge_id, claimed_amount_twd?)` | （2026-12-07）依 `basis` 與訂單的條件、實際重量、鎖價除數重算單筆補款；只有訂單本人與管理者能查。`verify_quote` 對已成立的訂單也比對含補款的取貨付款金額 |
 | | `check_permission(action, resource_type, resource_id)` | 檢查目前登入者的角色與資料擁有者 |
 | | `check_state_transition(from_status, to_status, order_id?)` | 檢查狀態變更是否合法；有 order_id 時一併檢查付款條件 |
 | | `write_audit_log(...)` | 寫入驗證日誌，user_id 與 session_id 由後端注入 |
+
+**Tools、Resources、Prompts 的分工（2026-12-09）**：Tools 是 Agent 能做的事，由 LLM 決定呼叫，受白名單管制。Resources 是應用程式讀的唯讀資料，不交給 LLM：規則文件做成 Resource，後端透過 `McpToolbox.read_resource` 讀取，給顧客的購物規則頁；檢索與整份閱讀共用 `rules-rag-mcp` 的同一份段落與權限規則，前端與 API 不另外讀檔案（憲法第四條第 2 款）。Prompts 不使用：提示詞是我們自己 Agent 的程式碼（憲法第五條第 4 款），不是給外部 Client 選的範本。
 
 **身分怎麼傳給 MCP Server**：後端從登入的 JWT 知道目前是誰，用 `MCP_INTERNAL_SECRET`（沒設定時用 `JWT_SECRET`）簽一張 5 分鐘有效的通行證，放在 MCP 請求的 `_meta`（`cherrypick/actor`）。MCP Server 驗證簽章、到期時間與用途後，從資料庫讀出使用者與角色。工具參數裡沒有 user_id，LLM 看不到也填不了；只連得到 port、沒有密鑰的人也無法假冒身分。登入用的 JWT 沒有 MCP 用途標記，不能直接拿來當通行證。
 

@@ -4,9 +4,15 @@ CI 用假的 embedding（tests/mcp/rules_fakes.py）；本機有模型檔時，�
 tests/mcp/rules_eval.py 的測試題（沒有模型檔就略過，不會在測試時下載）。
 """
 
+import json
+
 import pytest
+from mcp.client import Client
+from mcp.shared.exceptions import MCPError
 
 from app.core.config import Settings
+from app.core.mcp_auth import ACTOR_META_KEY
+from app.mcp_client import ResourceReadError
 from mcp_servers.rules_index import (
     SECTION_AUDIENCE,
     MemoryVectorStore,
@@ -225,3 +231,79 @@ def test_real_model_eval_set(real_index: RulesIndex) -> None:
         assert not real_index.search(query).answered, query
     for query in CUSTOMER_ASKS_INTERNAL:
         assert all(h.section.audience == "public" for h in real_index.search(query).hits)
+
+
+# ── MCP Resource：整份規則文件（購物規則頁） ──
+
+
+async def read_rules_resource(env: McpEnv, name: str, as_user=None) -> dict:
+    """直接讀 Resource（不經過 McpToolbox），用來測試 Server 本身。"""
+    meta = {ACTOR_META_KEY: env.token(as_user)} if as_user is not None else None
+    failure: MCPError | None = None
+    async with Client(env.server("rules")) as client:
+        try:
+            result = await client.read_resource(f"rules://documents/{name}", meta=meta)
+        except MCPError as exc:  # 在連線裡接住，離開時才不會包成 ExceptionGroup
+            failure = exc
+    if failure is not None:
+        raise failure
+    return json.loads(result.contents[0].text)
+
+
+async def test_rules_resource_is_listed_as_template(env: McpEnv) -> None:
+    async with Client(env.server("rules")) as client:
+        templates = (await client.list_resource_templates()).resource_templates
+    assert [t.uri_template for t in templates] == ["rules://documents/{name}"]
+
+
+async def test_rules_resource_requires_login(env: McpEnv) -> None:
+    with pytest.raises(MCPError, match="not_authenticated"):
+        await read_rules_resource(env, "rules")
+
+
+async def test_rules_resource_unknown_document(env: McpEnv) -> None:
+    with pytest.raises(MCPError, match="not_found"):
+        await read_rules_resource(env, "secrets", as_user=env.an)
+
+
+async def test_rules_resource_returns_whole_document(env: McpEnv) -> None:
+    doc = await read_rules_resource(env, "rules", as_user=env.an)
+    sections = load_sections(RULE_DOCUMENTS, SECTION_AUDIENCE)
+    expected = [s for s in sections if s.document == "rules.md"]
+    assert doc["document"] == "rules.md"
+    assert doc["version"].startswith("v")
+    assert [s["section"] for s in doc["sections"]] == [s.section for s in expected]
+    # 全文，不是 search_rules 的 600 字摘要
+    assert [s["text"] for s in doc["sections"]] == [s.text for s in expected]
+    assert doc["sections"][0]["anchor"] == "rules-1"
+
+
+async def test_rules_resource_hides_internal_sections_from_customers(env: McpEnv) -> None:
+    """C5、C7：顧客讀整份文件也拿不到除數、成本公式與毛利率。"""
+    customer = await read_rules_resource(env, "pricing", as_user=env.an)
+    seller = await read_rules_resource(env, "pricing", as_user=env.seller)
+    assert [s["section"] for s in customer["sections"]] == ["四、訂金與台灣配送"]
+    assert {s["audience"] for s in customer["sections"]} == {"public"}
+    assert "一、採購除數（匯率）" in [s["section"] for s in seller["sections"]]
+    # 錨點不分角色：同一段在兩邊的編號相同
+    seller_anchor = {s["section"]: s["anchor"] for s in seller["sections"]}
+    assert customer["sections"][0]["anchor"] == seller_anchor["四、訂金與台灣配送"]
+
+
+async def test_citation_anchor_matches_resource_section(env: McpEnv) -> None:
+    """規則出處卡的 anchor 連得到購物規則頁的同一段。"""
+    out = data(await env.call("rules", "search_rules", {"query": "可以退款嗎"}, as_user=env.an))
+    doc = await read_rules_resource(env, "rules", as_user=env.an)
+    by_anchor = {s["anchor"]: s["section"] for s in doc["sections"]}
+    for citation in out["card"]["citations"]:
+        assert by_anchor[citation["anchor"]] == citation["section"]
+
+
+async def test_toolbox_reads_rules_resource_as_actor(env: McpEnv) -> None:
+    toolbox = env.toolbox()
+    doc = await toolbox.read_resource("rules://documents/pricing", actor=env.an)
+    assert {s["audience"] for s in doc["sections"]} == {"public"}
+    with pytest.raises(ResourceReadError, match="not_found"):
+        await toolbox.read_resource("unknown://x", actor=env.an)
+    with pytest.raises(ResourceReadError, match="not_found"):
+        await toolbox.read_resource("rules://documents/secrets", actor=env.an)

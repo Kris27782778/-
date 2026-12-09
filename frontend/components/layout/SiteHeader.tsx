@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  BookOpen,
   Cherry,
   ClipboardList,
   FileText,
@@ -40,6 +41,7 @@ const SYSTEM2_LINKS: Record<Role, NavLink[]> = {
     { href: "/shop", label: "商品", Icon: ShoppingBag },
     { href: "/chat", label: "聊天詢價", Icon: MessageCircle },
     { href: "/orders", label: "我的訂單", Icon: Package },
+    { href: "/rules", label: "購物規則", Icon: BookOpen },
   ],
   seller: [
     { href: "/seller", label: "總覽", Icon: LayoutDashboard },

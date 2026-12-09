@@ -24,6 +24,7 @@ from app.api.system2 import (
     product_requests,
     products,
     quote_links,
+    rules,
     storefront,
 )
 from app.core.config import Settings
@@ -50,6 +51,7 @@ def register(app: FastAPI, settings: Settings) -> None:
         dashboard,
         batches,
         audit_logs,
+        rules,
     ):
         app.include_router(module.router)
 
