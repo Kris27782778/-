@@ -56,6 +56,16 @@ def test_pricing_is_internal_except_deposit_section() -> None:
     assert all(s.audience == "public" for s in by_id.values() if s.document == "rules.md")
 
 
+def test_public_sections_never_mention_margin() -> None:
+    """毛利率只寫在 pricing.md 的內部段落；顧客看得到的段落（購物規則頁、規則出處卡）
+    都不能提到毛利或毛利率範圍（2026-12-09 決定，C5）。"""
+    public = [s for s in load_sections(RULE_DOCUMENTS, SECTION_AUDIENCE) if s.audience == "public"]
+    assert public
+    for section in public:
+        assert "毛利" not in section.text, section.id
+        assert "毛利" not in section.section, section.id
+
+
 def test_audience_rule_inherits_from_parent_heading() -> None:
     rule = {"x.md": ("public", frozenset({"秘密"}))}
     assert audience_of(rule, "x.md", "秘密 > 子段落") == "internal"
@@ -297,6 +307,18 @@ async def test_citation_anchor_matches_resource_section(env: McpEnv) -> None:
     by_anchor = {s["anchor"]: s["section"] for s in doc["sections"]}
     for citation in out["card"]["citations"]:
         assert by_anchor[citation["anchor"]] == citation["section"]
+
+
+async def test_customer_asking_quote_flow_gets_no_margin(env: McpEnv) -> None:
+    """顧客問報價流程會引到「三、報價流程」，條文與整份文件都不能出現毛利率。"""
+    out = data(
+        await env.call("rules", "search_rules", {"query": "報價的流程是怎樣"}, as_user=env.an)
+    )
+    assert "三、報價流程" in [c["section"] for c in out["card"]["citations"]]
+    assert all("毛利" not in c["excerpt"] for c in out["card"]["citations"])
+    for name in ("rules", "pricing"):
+        doc = await read_rules_resource(env, name, as_user=env.an)
+        assert all("毛利" not in s["text"] for s in doc["sections"]), name
 
 
 async def test_toolbox_reads_rules_resource_as_actor(env: McpEnv) -> None:
