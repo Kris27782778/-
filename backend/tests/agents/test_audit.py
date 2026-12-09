@@ -91,6 +91,38 @@ async def test_fabricated_amount_is_sent_back_once(audited):
     assert any(r.check_type == "quote_verified" and r.passed for r in rows)
 
 
+async def test_customer_sees_no_reply_before_audit_finishes(audited, monkeypatch):
+    """顧客聊天：Audit 審完之前不送出任何文字或卡片，被退回的草稿一個字都不會出現。"""
+    an, v = audited.mcp.an, audited.mcp.v
+    sid = audited.start(an)
+    audited.llm.script = [
+        route("quote"),
+        reply("", ("calculate_quote", {"items": [{"variant_id": v[0][0], "qty": 1}]})),
+        reply("背心預估 NT$123，含運費。"),
+        reply("背心的預估價格請看下方卡片，要等管理者確認後才成立。"),
+    ]
+    reviews: list[bool] = []  # 每次審查的結果，依序記錄
+    original = audited.audit.review
+
+    async def recording_review(*args, **kwargs):
+        result = await original(*args, **kwargs)
+        reviews.append(result.passed)
+        return result
+
+    monkeypatch.setattr(audited.audit, "review", recording_review)
+
+    seen: list[str] = []
+    async for event in audited.pipeline.run(audited.turn(an, "背心多少？", sid)):
+        if isinstance(event, (TextEvent, CardEvent)) and not seen:
+            # 第一個要給顧客看的事件出現時，兩版都已審完，最後一版通過
+            assert reviews == [False, True]
+        if isinstance(event, TextEvent):
+            seen.append(event.delta)
+
+    assert "".join(seen) == "背心的預估價格請看下方卡片，要等管理者確認後才成立。"
+    assert not any("123" in piece for piece in seen)
+
+
 async def test_second_failure_gives_safe_reply_without_cards(audited):
     an, v = audited.mcp.an, audited.mcp.v
     sid = audited.start(an)
