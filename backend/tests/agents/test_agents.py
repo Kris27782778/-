@@ -1,14 +1,16 @@
 """Coordinator 與專責 Agent：分派、工具白名單、卡片來源、購物車（C14）、詢價卡（C2）、管理。"""
 
+from datetime import UTC, datetime
+
 import pytest
 from sqlalchemy import select
 
 from app.agents.system2.context_manager import CartLine
 from app.agents.system2.graph import OTHER_REPLY, chunk_text
-from app.agents.system2.specialists import EMPTY_REPLY_FALLBACK
+from app.agents.system2.specialists import EMPTY_REPLY_FALLBACK, AgentRun
 from app.mcp_client import AgentName
 from app.models.system2 import ProductVariant
-from app.schemas.system2.cards import CardEvent, TextEvent
+from app.schemas.system2.cards import CardEvent, QuoteCard, TextEvent
 from tests.agents.conftest import reply, route
 
 pytestmark = pytest.mark.anyio
@@ -422,3 +424,59 @@ def test_query_quote_order_agents_can_offer_request_card():
     for agent in (AgentName.QUERY, AgentName.QUOTE, AgentName.ORDER):
         assert "offer_product_request" in {t.name for t in SPECS[agent].local_tools}
     assert not SPECS[AgentName.RULES].local_tools
+
+
+# ─────────────────────────── 同一輪的報價卡 ───────────────────────────
+
+
+def _quote(quote_id: int, *lines: tuple[int, int]) -> QuoteCard:
+    return QuoteCard(
+        quote_id=quote_id,
+        status="estimate",
+        items=[
+            {
+                "variant_id": vid,
+                "product_name": "背心",
+                "brand": "MUCENT",
+                "spec": f"色 {vid}",
+                "qty": qty,
+                "unit_price_krw": 29900,
+                "weight_g": 220,
+                "weight_type": "estimated",
+            }
+            for vid, qty in lines
+        ],
+        payment={
+            "price_twd": 990,
+            "deposit_twd": 495,
+            "balance_twd": 495,
+            "tw_shipping_twd": 38,
+            "cod_twd": 533,
+        },
+        divisor_confirmed_at=datetime.now(UTC),
+        weight_is_estimated=True,
+    )
+
+
+def test_per_variant_prices_drop_the_combined_quote_card():
+    """顧客問「每個顏色多少錢」：每色各一張卡，四色合計那張拿掉（2026-12-09 走查發現）。"""
+    run = AgentRun(AgentName.QUOTE)
+    run.add_card(_quote(1, (1, 1), (2, 1), (3, 1), (4, 1)))
+    for n in range(1, 5):
+        run.add_card(_quote(n + 1, (n, 1)))
+    assert [c.quote_id for c in run.cards] == [2, 3, 4, 5]
+
+
+def test_requoting_the_same_items_keeps_only_the_latest_card():
+    run = AgentRun(AgentName.QUOTE)
+    run.add_card(_quote(1, (1, 2)))
+    run.add_card(_quote(2, (1, 2)))
+    assert [c.quote_id for c in run.cards] == [2]
+
+
+def test_combined_quote_stays_when_not_every_item_has_its_own_card():
+    """顧客問合計（或只有部分規格單獨算過）時，合計卡要留著。"""
+    run = AgentRun(AgentName.QUOTE)
+    run.add_card(_quote(1, (1, 1)))
+    run.add_card(_quote(2, (1, 1), (2, 1)))
+    assert [c.quote_id for c in run.cards] == [1, 2]

@@ -38,7 +38,13 @@ from app.agents.system2.llm_gateway import (
 from app.agents.system2.page_text import PageTextExtractor
 from app.agents.system2.pipeline import ChatTurn
 from app.mcp_client import ADMIN_WRITE_TOOLS, AgentName, McpToolbox, ToolNotAllowed, ToolSpec
-from app.schemas.system2.cards import AdminQuoteCard, Card, ProductRequestCard, card_adapter
+from app.schemas.system2.cards import (
+    AdminQuoteCard,
+    Card,
+    ProductRequestCard,
+    QuoteCard,
+    card_adapter,
+)
 from app.services.system2 import url_service
 from app.services.system2.errors import BusinessError
 
@@ -109,6 +115,27 @@ class AgentRun:
         key = card.model_dump_json()
         if all(c.model_dump_json() != key for c in self.cards):
             self.cards.append(card)
+        if isinstance(card, QuoteCard):
+            self.cards = tidy_quote_cards(self.cards)
+
+
+def _quote_lines(card: QuoteCard) -> frozenset[tuple[int, int]]:
+    return frozenset((i.variant_id, i.qty) for i in card.items)
+
+
+def tidy_quote_cards(cards: list[Card]) -> list[Card]:
+    """同一輪的顧客報價卡只留需要的：顧客問「各個顏色多少錢」時，模型常常每色各算一次、
+    又把全部加在一起算一次，畫面就出現好幾張重複的卡片。
+
+    - 品項與數量完全相同的報價只留最後一張（重算過就以最新的為準）。
+    - 合計卡的每個品項都已經有自己的單項卡時，拿掉合計卡（顧客問的是各規格的價格）。
+    其他卡片照原本順序。金額一律來自工具結果，這裡只決定顯示哪幾張。
+    """
+    quotes = [c for c in cards if isinstance(c, QuoteCard)]
+    last = {_quote_lines(c): c for c in quotes}
+    singles = {line for key in last if len(key) == 1 for line in key}
+    keep = {id(c) for key, c in last.items() if len(key) == 1 or not key <= singles}
+    return [c for c in cards if not isinstance(c, QuoteCard) or id(c) in keep]
 
 
 @dataclass(frozen=True)

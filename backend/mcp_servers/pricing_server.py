@@ -96,8 +96,11 @@ class AdminItemArg(BaseModel):
         default=None, gt=0, le=30_000, description="管理者說的重量（公克）；沒說就不要填"
     )
     weight_type: WeightType = Field(
-        default=WeightType.OFFICIAL,
-        description="official 官網標示、estimated 估算（要附 weight_source）、measured 實測",
+        default=WeightType.PROVIDED,
+        description=(
+            "沒特別說就不要填（預設 provided 管理者提供）；管理者說是官網寫的才填 official、"
+            "說是秤過的才填 measured；estimated 估算要附 weight_source"
+        ),
     )
     weight_source: str = Field(default="", max_length=200, description="重量的來源")
     surcharge_threshold_g: int | None = Field(
@@ -152,7 +155,10 @@ class AdminItemChange(BaseModel):
     qty: int | None = Field(default=None, ge=1, le=pricing_service.MAX_QTY)
     price_krw: int | None = Field(default=None, gt=0, description="管理者說的新韓幣單價")
     weight_g: int | None = Field(default=None, gt=0, le=30_000, description="管理者說的新重量")
-    weight_type: WeightType = WeightType.OFFICIAL
+    weight_type: WeightType = Field(
+        default=WeightType.PROVIDED,
+        description="沒特別說就不要填；管理者說是官網寫的才填 official、秤過的才填 measured",
+    )
     weight_source: str = Field(default="", max_length=200)
     surcharge_threshold_g: int | None = Field(
         default=None, gt=0, le=30_000, description="設定或修改超重補款門檻（每件公克），管理者說的"

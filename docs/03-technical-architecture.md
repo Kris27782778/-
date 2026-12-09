@@ -193,7 +193,7 @@ korea-proxy-agent/
 
 管理者在 `/seller/quotes` 跟 AI 報價助手說商品、韓幣價格、重量與費用（例如「背心 2 件，國內運費 3,000 韓幣，毛利 18%」），AI 建立或修改報價草稿；**金額一律由後端 `admin_quote_service` 計算，確認報價、存進商品資料庫都要管理者按按鈕**。完整設計見 [07-admin-quotation-plan.md](07-admin-quotation-plan.md)。
 
-1. 管理 Agent 呼叫 `pricing-mcp.admin_quote_create`／`admin_quote_update`。寫入前先檢查參數裡的價格、重量、除數、運費、毛利率、額外成本都出自管理者的訊息或查到的資料（`grounding.py`）；沒有出處就不呼叫工具，回給 AI「ungrounded_input」請它向管理者詢問（C2）。「國內運費 0」只有同一個子句說了「沒有／免運」才算數。
+1. 管理 Agent 呼叫 `pricing-mcp.admin_quote_create`／`admin_quote_update`。寫入前先檢查參數裡的價格、重量、除數、運費、毛利率、額外成本都出自管理者的訊息或查到的資料（`grounding.py`）；沒有出處就不呼叫工具，回給 AI「ungrounded_input」請它向管理者詢問（C2）。「國內運費 0」只有同一個子句說了「沒有／免運」才算數。重量類型也要有出處：管理者只說「0.8 公斤」時標成 provided（管理者提供），說了是官網寫的（或用資料庫裡官網重量的規格）才能標 official、說了秤過才能標 measured（2026-12-09）。
 2. 一次修改裡的多項變更是整批的：任一項不合規則（例如售價低於成本）整批都不儲存，AI 要照實說沒有改。
 3. 工具回傳管理者報價卡（`admin_quote`，只給管理者），右邊的報價卡同步顯示，管理者可以直接修改欄位、自訂售價（低於成本要勾選確認）、確認或取消報價。
 4. 畫面上開著的報價會隨聊天送出（`focus_quote_id`），後端從資料庫轉成一行摘要放進 Coordinator 與專責 Agent 的系統訊息，管理者說「這張」AI 才知道指哪張；顧客送的一律忽略。
@@ -541,7 +541,7 @@ System 1「中途改規格或數量被忽略」的問題靠結構化會話狀態
 |---|---|
 | `users` | id、name、username、password_hash、role（customer／seller）、phone_hash、created_at |
 | `products` | id、name、brand、platform、category、shipping_class（apparel／beauty／food，決定國際運費費率）、high_risk（管理者標記採購複雜或成本風險高）、source_url、checked_at、image_url（官網圖片網址）、image_path（上傳的圖片）、listed（是否開放代購）、listed_changed_at |
-| `product_variants` | id、product_id、spec（顏色／尺寸／色號／容量）、price_krw、price_verified、verified_by、verified_at、weight_g、weight_type（official／estimated／measured）、weight_source、weight_confirmed_at、weight_confirmed_by、超重補款條件（surcharge_threshold_g〔每件門檻，空白＝不是特殊商品〕、surcharge_currency、surcharge_rate、surcharge_note，2026-12-07） |
+| `product_variants` | id、product_id、spec（顏色／尺寸／色號／容量）、price_krw、price_verified、verified_by、verified_at、weight_g、weight_type（official 官網標示／provided 管理者提供／estimated 估算／measured 實測）、weight_source、weight_confirmed_at、weight_confirmed_by、超重補款條件（surcharge_threshold_g〔每件門檻，空白＝不是特殊商品〕、surcharge_currency、surcharge_rate、surcharge_note，2026-12-07） |
 | `weight_estimates` | id、category、item_type、weight_g（備用重量表，可人工修改） |
 | `product_requests` | id、user_id、session_id、query_text、url、status（open／fulfilled／rejected）、product_id、handled_by、handled_at、reject_reason、created_at |
 | `pricing_settings` | id、target_margin（預設 15%）、high_risk_margin（高風險 18%）、deposit_rate、tw_shipping_twd、platform_fee_twd、packaging_twd、admin_quote_valid_days（預設 3）、admin_freight_twd_per_kg（台幣國際運費，空白代表用韓幣費率）、updated_by、updated_at。兩個毛利率都限制在 10%～30% |
