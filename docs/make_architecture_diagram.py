@@ -38,7 +38,8 @@ EN = {
     "顧客": "Customer",
     "商品牆（圖片、預估價）・購物車和 AI 共用・AI 客服（預設收起）":
         "Storefront (photos, estimates) · cart shared with AI · AI chat (collapsed)",
-    "我的訂單・上傳匯款證明・確認報價連結・通知": "My orders · transfer proof · quote confirmation link · notifications",
+    "我的訂單・上傳匯款證明・確認報價連結・通知・購物規則":
+        "My orders · transfer proof · quote confirmation link · notifications · rules",
     "管理者後台": "Admin Console",
     "總覽・AI 報價助手・訂單審核與鎖價・付款核對與超重補款":
         "Dashboard · AI Quotation Assistant · order review & price lock · payments & surcharges",
@@ -79,7 +80,9 @@ EN = {
     "工具白名單（每個 Agent 只能呼叫允許的工具）・登入者身分由後端簽成短時效通行證放在 _meta（LLM 看不到也填不了）":
         "Per-agent tool whitelist · the backend signs the user's identity into a short-lived token"
         " in _meta (the LLM can't see or set it)",
-    "streamable HTTP，每個 Server 是獨立行程": "streamable HTTP; each server runs as its own process",
+    "streamable HTTP，每個 Server 是獨立行程・後端另外讀 Resource（購物規則頁，不交給 LLM）":
+        "streamable HTTP; each server runs as its own process · the backend also reads Resources (Shopping Rules page, never given to the LLM)",
+    "（購物規則頁，依角色過濾）": "(rules page, filtered by role)",
     "6 個 MCP Server": "6 MCP Servers",
     "上架商品、確認價格、網址辨識": "Listed products, prices, URL match",
     "報價、付款、補款、管理者報價草稿": "Quotes, payments, admin drafts",
@@ -186,7 +189,7 @@ text(
 
 # ── 前端 ──
 layer(50, 100, 1500, 112, "fe", "前端　Next.js", ":3000　不寫商業邏輯、不直接呼叫 LLM")
-card(270, 112, 600, 88, "fe", "顧客", ["商品牆（圖片、預估價）・購物車和 AI 共用・AI 客服（預設收起）", "我的訂單・上傳匯款證明・確認報價連結・通知"])
+card(270, 112, 600, 88, "fe", "顧客", ["商品牆（圖片、預估價）・購物車和 AI 共用・AI 客服（預設收起）", "我的訂單・上傳匯款證明・確認報價連結・通知・購物規則"])
 card(900, 112, 630, 88, "fe", "管理者後台", ["總覽・AI 報價助手・訂單審核與鎖價・付款核對與超重補款", "物流與集運批次・缺貨與退款・商品與庫存・新商品詢價・驗證日誌"])
 
 arrow(800, 212, 800, 246)
@@ -259,7 +262,7 @@ text(
     "工具白名單（每個 Agent 只能呼叫允許的工具）・登入者身分由後端簽成短時效通行證放在 _meta（LLM 看不到也填不了）",
     14, 400, INK,
 )
-text(200, 742, "streamable HTTP，每個 Server 是獨立行程", 13, 400, SUB)
+text(200, 742, "streamable HTTP，每個 Server 是獨立行程・後端另外讀 Resource（購物規則頁，不交給 LLM）", 13, 400, SUB)
 
 arrow(800, 752, 800, 784, C["mc"][1])
 
@@ -271,7 +274,7 @@ servers = [
     ("fx-mcp", ":8103", "採購除數與歷史（顧客看不到數字）", ["get_divisor", "get_divisor_history"]),
     ("order-mcp", ":8104", "草稿與本人訂單", ["create_draft_order", "get_my_orders", "list_orders", "update_logistics（不給 Agent）"]),
     ("verify-mcp", ":8106", "Audit 專用：驗算、權限、日誌", ["verify_quote", "verify_admin_quote", "verify_surcharge", "check_permission", "check_state_transition", "write_audit_log"]),
-    ("rules-rag-mcp", ":8105", "規則條文與出處", ["search_rules"]),
+    ("rules-rag-mcp", ":8105", "規則條文與出處", ["search_rules", "Resource:", "rules://documents/{name}", "（購物規則頁，依角色過濾）"]),
 ]
 bw, gap = 236, 16.8
 centers = []
