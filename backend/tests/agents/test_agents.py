@@ -53,7 +53,8 @@ async def test_seller_quote_or_order_goes_to_admin_agent(agents, intent):
     seller = agents.mcp.seller
     sid = agents.start(seller)
     agents.llm.script = [route(intent), reply("請問要報給哪位顧客？")]
-    state = await agents.pipeline.process(agents.turn(seller, "幫小美報價 MUCENT 背心 Black 1 件", sid))
+    turn = agents.turn(seller, "幫小美報價 MUCENT 背心 Black 1 件", sid)
+    state = await agents.pipeline.process(turn)
 
     assert state["route"].intent == "admin"
     tools = tool_names(agents.llm.requests[1])

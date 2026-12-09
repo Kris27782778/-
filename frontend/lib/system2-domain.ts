@@ -480,6 +480,7 @@ export type AuditLog = {
   original_output: string;
   corrected_output: string | null;
   action_taken: string;
+  reason?: string | null; // 沒通過時的原因
   model: string;
   created_at: string;
 };
