@@ -469,6 +469,20 @@ export type Notification = {
 
 export type NotificationList = { unread_count: number; items: Notification[] };
 
+// ── 購物規則（GET /api/rules，來自 rules-rag-mcp 的 Resource rules://documents/{name}）──
+// 顧客只拿得到 public 段落；anchor 和規則出處卡的 anchor 相同。
+
+export type RulesSection = {
+  anchor: string;
+  section: string;
+  text: string;
+  audience: "public" | "internal";
+};
+
+export type RulesDocument = { name: string; title: string; version: string; sections: RulesSection[] };
+
+export type Rules = { documents: RulesDocument[] };
+
 // ── 驗證日誌（後端還沒有查詢 API，格式取自 AuditLogOut）──
 
 export type AuditLog = {

@@ -25,6 +25,7 @@ import type {
   FxDivisorStatus,
   Notification,
   NotificationList,
+  Rules,
   OrderReview,
   PaymentInfo,
   PaymentProof,
@@ -92,6 +93,7 @@ export type System2Client = {
   proofImageUrl: (proofId: number) => string;
   myNotifications: () => Promise<NotificationList>;
   markNotificationRead: (id: number) => Promise<Notification>;
+  rules: () => Promise<Rules>;
   storefront: () => Promise<Storefront>;
   cart: () => Promise<Cart>;
   addToCart: (variantId: number, qty: number) => Promise<Cart>;
@@ -296,6 +298,7 @@ export const realClient: System2Client = {
   proofImageUrl: (proofId) => `${API_BASE}/api/payment-proofs/${proofId}/image`,
   myNotifications: () => request("/api/notifications/me"),
   markNotificationRead: (id) => post(`/api/notifications/${id}/read`),
+  rules: () => request("/api/rules"),
   storefront: () => request("/api/storefront"),
   cart: () => request("/api/cart"),
   addToCart: (variantId, qty) => post("/api/cart/items", { variant_id: variantId, qty }),
@@ -432,6 +435,7 @@ const WIRED: (keyof System2Client)[] = [
   "proofImageUrl",
   "myNotifications",
   "markNotificationRead",
+  "rules",
   "storefront",
   "cart",
   "addToCart",

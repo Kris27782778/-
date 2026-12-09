@@ -17,6 +17,10 @@ Agent（工作包 D）呼叫工具都要經過這裡，不要直接連 MCP Serve
    `_meta`，LLM 給的參數裡不會有、也不能有 user_id。
 3. 連線：每個工具對應到一個 MCP Server（streamable HTTP，port 8101～8106）。
    測試時可以傳入 MCPServer 物件，在同一個行程裡連線。
+
+Resource（read_resource）：後端 REST API 讀取整份資料用，例如購物規則頁讀
+`rules://documents/rules`。Resource 不交給 LLM、不在 Agent 白名單裡；同樣帶簽好的通行證，
+由 MCP Server 依角色過濾內容。
 """
 
 import json
@@ -27,6 +31,7 @@ from typing import Any
 
 from mcp.client import Client
 from mcp.server.mcpserver import MCPServer
+from mcp.shared.exceptions import MCPError
 
 from app.core.config import Settings, get_settings
 from app.core.mcp_auth import ACTOR_META_KEY, mint_actor_token, secret_from
@@ -114,6 +119,11 @@ AGENT_TOOLS: dict[AgentName, frozenset[str]] = {
     ),
 }
 
+# Resource 網址的開頭 → 所在的 MCP Server
+RESOURCE_SERVER: dict[str, str] = {
+    "rules://": "rules",
+}
+
 # 只有管理者登入時才能使用的 Agent
 SELLER_ONLY_AGENTS = frozenset({AgentName.ADMIN})
 
@@ -137,6 +147,10 @@ ADMIN_WRITE_TOOLS = frozenset({"admin_quote_create", "admin_quote_update"})
 
 class ToolNotAllowed(Exception):
     """Agent 要呼叫不在白名單上的工具，或角色不能使用這個 Agent。"""
+
+
+class ResourceReadError(Exception):
+    """MCP Server 拒絕讀取 Resource（沒有這份資料、沒有權限），訊息是「[代碼] 中文說明」。"""
 
 
 @dataclass(frozen=True)
@@ -241,3 +255,23 @@ class McpToolbox:
         except json.JSONDecodeError:
             data = {"text": text}
         return ToolResult(ok=True, data=data if isinstance(data, dict) else {"result": data})
+
+    async def read_resource(self, uri: str, *, actor: Actor) -> dict[str, Any]:
+        """以 actor 的身分讀取 JSON 格式的 Resource。Server 拒絕時丟出 ResourceReadError。"""
+        server = next((v for k, v in RESOURCE_SERVER.items() if uri.startswith(k)), None)
+        if server is None or server not in self._servers:
+            raise ResourceReadError(f"[not_found] 沒有提供這個 Resource 的 MCP Server：{uri}")
+        token = mint_actor_token(actor.id, self._secret, self._settings.mcp_token_ttl_seconds)
+        failure: MCPError | None = None
+        async with Client(self._servers[server]) as client:
+            try:
+                result = await client.read_resource(uri, meta={ACTOR_META_KEY: token})
+            except MCPError as exc:  # 在連線裡接住，離開時才不會被包成 ExceptionGroup
+                failure = exc
+        if failure is not None:
+            raise ResourceReadError(str(failure)) from failure
+        text = "".join(getattr(block, "text", "") for block in result.contents)
+        data = json.loads(text) if text else {}
+        if not isinstance(data, dict):
+            raise ResourceReadError(f"[invalid_resource] {uri} 不是 JSON 物件")
+        return data

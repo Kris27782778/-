@@ -144,6 +144,8 @@ class RuleCitation(_Strict):
     document_version: str
     section: str  # 段落編號
     excerpt: str
+    # 購物規則頁（/rules）上同一段的錨點，例如 rules-3；舊的聊天紀錄沒有這個欄位
+    anchor: str | None = None
 
 
 class RuleAnswerCard(_Strict):

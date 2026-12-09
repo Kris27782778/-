@@ -829,6 +829,10 @@ export const mockClient: System2Client = {
       items: notifications,
     });
   },
+  // 規則文件只由 rules-rag-mcp 提供，假資料不另外寫一份
+  async rules() {
+    return fail(501, "購物規則只能連真的後端");
+  },
   // 商品牆與購物車只接真的後端（金額要由後端計算），假資料不提供
   async storefront() {
     return fail(501, "商品牆只能連真的後端");

@@ -55,6 +55,24 @@
       "port": 8001
     },
     {
+      "name": "backend-system2",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "set AGENT_MODE=system2&& backend\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --app-dir backend --port 8000"
+      ],
+      "port": 8000
+    },
+    {
+      "name": "mcp-rules",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd backend && .venv\\Scripts\\python.exe -m mcp_servers.rules_rag_server"
+      ],
+      "port": 8105
+    },
+    {
       "name": "frontend",
       "runtimeExecutable": "npm",
       "runtimeArgs": [

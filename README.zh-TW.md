@@ -30,14 +30,20 @@ Cherry Pick.ver 的管理者每天重複處理大量相似的工作：
 
 ### MCP Server
 
-| Server | Port | 工具 | 負責 |
+| Server | Port | 工具／Resource | 負責 |
 |---|---|---|---|
 | `product-mcp` | 8101 | `search_products`、`get_variants`、`check_variant`、`parse_url` | 商品與規格查詢（只查已上架的）；價格未經管理者確認的規格不能報價；查不到時回傳候選，不編造；商品網址只做字串辨識、不擷取網站 |
 | `pricing-mcp` | 8102 | `calculate_quote`、`calculate_payment`、`get_payment_info`、`calculate_overweight_surcharge`、`allocate_batch_shipping`、`admin_quote_create`／`update`／`get` | 報價、訂金與貨到付款金額、匯款資訊、超重補款試算、集運運費分攤、管理者報價草稿；顧客看到的結果不含除數、成本、毛利 |
 | `fx-mcp` | 8103 | `get_divisor`、`get_divisor_history` | 當日採購除數與確認時間；顧客只拿得到確認時間，拿不到數字 |
 | `order-mcp` | 8104 | `create_draft_order`、`get_my_orders`、`list_orders`、`update_logistics` | 建立草稿訂單、查本人訂單；管理者才能列出所有訂單；`update_logistics` 不給任何 Agent，改訂單狀態只能由管理者在後台按按鈕 |
-| `rules-rag-mcp` | 8105 | `search_rules` | 代購規則文件檢索（Chroma 向量＋關鍵字混合），回傳條文出處；文件沒寫時轉給管理者 |
+| `rules-rag-mcp` | 8105 | `search_rules`；Resource `rules://documents/{name}` | 代購規則文件檢索（Chroma 向量＋關鍵字混合），回傳條文出處；文件沒寫時轉給管理者。Resource 提供整份規則文件，依角色過濾（內部段落只有管理者讀得到），給「購物規則」頁使用 |
 | `verify-mcp` | 8106 | `verify_quote`、`verify_admin_quote`、`verify_surcharge`、`check_permission`、`check_state_transition`、`write_audit_log` | 給 Audit Agent 用：重算報價、檢查訂單擁有者與狀態流程、寫入驗證日誌 |
+
+**Tools、Resources、Prompts 怎麼分**：MCP 的三種功能，我們只在真的有地方用時才做。
+
+- **Tools**（共 25 個）是 Agent 能「做」的事：查詢、計算、驗證。由模型決定要不要呼叫，所以每個都受 Agent 白名單與身分通行證管制。
+- **Resources** 是給「應用程式」讀的唯讀資料，不交給模型。`rules-rag-mcp` 把每份規則文件提供成 `rules://documents/{name}`，後端透過 MCP Client 讀取，顯示在顧客的「購物規則」頁（`GET /api/rules`）；聊天裡規則出處卡的每段引用都能連到這頁的同一段。檢索（`search_rules`）和整份閱讀（Resource）共用同一份段落與權限規則，顧客從哪一條路都讀不到除數、成本公式與毛利率。
+- **Prompts**：不使用。MCP Prompts 是給外部 Client 或使用者挑選的範本；我們的提示詞屬於自己的 Agent，放在 [backend/app/agents/prompts/system2/](backend/app/agents/prompts/system2/) 納入版本控制，使用者不能選擇。
 
 ### Agent 與驗證
 
@@ -197,6 +203,8 @@ System 1 不需要 MCP Server，只要啟動後端與前端，指令同上。前
 
 ## 程式結構
 
+課程範本把程式放在 `src/`；本專題依執行環境分成 `backend/`（FastAPI、Agent、MCP Client，以及 `backend/mcp_servers/` 裡的 6 個 MCP Server）與 `frontend/`（Next.js 介面），兩者合起來就是 `src/`；架構圖與文件放在 `docs/`。
+
 ```text
 backend/
 ├─ app/
@@ -205,7 +213,7 @@ backend/
 │  ├─ agents/system2/          Coordinator、專責 Agent、Audit Agent、LLM Gateway、上下文管理
 │  ├─ agents/prompts/system2/  各 Agent 的提示詞
 │  ├─ services/system2/        商業規則：計價、訂單狀態、付款、權限、除數、通知、商品、購物車、詢價
-│  ├─ mcp_client.py            連線 MCP Server、工具白名單
+│  ├─ mcp_client.py            連線 MCP Server、工具白名單、讀取 Resource
 │  ├─ seed_system2.py          System 2 資料庫與模擬資料
 │  ├─ agents/system1/  api/    System 1：單一 LLM 代理與工具（刻意不加防護）
 │  └─ seed.py                  System 1 資料庫與模擬資料
@@ -215,7 +223,7 @@ backend/
 ├─ scripts/                    紅隊測試、KPI 計算、規則檢索評估
 └─ tests/                      單元、API 流程、MCP、Agent、red_team/ 錯誤案例
 frontend/
-├─ app/(customer)/             顧客：shop（商品牆）、chat、orders、notifications
+├─ app/(customer)/             顧客：shop（商品牆）、chat、orders、notifications、rules（購物規則）
 ├─ app/seller/                 管理者：總覽、quotes、requests、products、orders、payments、shipments、audit-logs、settings
 ├─ app/login/                  登入
 ├─ components/                 聊天、卡片、訂單、後台元件

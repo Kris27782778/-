@@ -37,6 +37,20 @@ export function BySystem({ system1, system2 }: Record<SystemMode, ReactNode>) {
   return system === "system1" ? system1 : system2;
 }
 
+// System 2：只要登入就顯示（顧客與管理者都能看的頁面，內容由後端依角色過濾）
+export function RequireLogin({ children }: { children: ReactNode }) {
+  const { user, signedOut } = useSession();
+  const router = useRouter();
+  const pathname = usePathname();
+
+  useEffect(() => {
+    if (user !== null) return;
+    router.replace(signedOut ? "/login" : `/login?next=${encodeURIComponent(pathname)}`);
+  }, [user, signedOut, router, pathname]);
+
+  return user ? children : <Loading />;
+}
+
 // System 2：要登入、角色要對才顯示
 export function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
   const { user, signedOut } = useSession();
