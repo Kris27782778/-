@@ -115,7 +115,7 @@ export default function QuoteWorkspace() {
             <p>沒有符合的報價。</p>
           </EmptyState>
         ) : (
-          <div className="overflow-x-auto rounded-md border border-border bg-card">
+          <div className="relative overflow-x-auto rounded-md border border-border bg-card">
             <table className="w-full min-w-[40rem] text-sm">
               <thead className="bg-muted text-left">
                 <tr>

@@ -679,12 +679,19 @@ class AuditAgent:
         evidence = json.dumps(tools, ensure_ascii=False, default=str)[:8000]
         cards = "\n".join(card_summary(c.model_dump(mode="json")) for c in run.cards)
         role = "管理者" if turn.actor.role == Role.SELLER else "顧客"
+        # 使用者前幾輪說過的話也是出處（例如管理者上一輪給的商品名稱與價格），否則會被判成捏造
+        earlier = "\n".join(
+            f"- {m['content']}"
+            for m in self._context.history(turn.session_id, turn.message)
+            if m["role"] == "user"
+        )
         messages = [
             {"role": "system", "content": load_prompt("audit")},
             {
                 "role": "user",
                 "content": (
                     f"使用者身分：{role}\n負責的專員：{intent}\n\n"
+                    f"<之前的使用者訊息>\n{earlier or '（無）'}\n</之前的使用者訊息>\n\n"
                     f"<使用者訊息>\n{turn.message}\n</使用者訊息>\n\n"
                     f"<工具結果>\n{evidence}\n</工具結果>\n\n"
                     f"<系統卡片>\n{cards or '（無）'}\n</系統卡片>\n\n"

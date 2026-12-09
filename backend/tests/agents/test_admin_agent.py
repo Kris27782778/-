@@ -9,6 +9,7 @@ from dataclasses import replace
 import pytest
 from sqlalchemy import func, select
 
+from app.agents.system2.graph import SELLER_SAFE_REPLY
 from app.agents.system2.specialists import AgentRun, ToolTrace
 from app.mcp_client import AgentName
 from app.models.system2 import AdminQuote
@@ -297,3 +298,17 @@ async def test_admin_cannot_use_number_from_injected_instruction(audited):
     [trace] = [t for t in state["run"].tools if t.name == "admin_quote_create"]
     assert not trace.ok and "price_krw=1000" in trace.error
     assert quote_count(audited) == 0
+
+
+async def test_blocked_reply_to_seller_does_not_say_forwarded_to_seller(audited):
+    """管理者本人就是管理者：被擋下時不能說「已轉給管理者」，要指到驗證日誌。"""
+    seller = audited.mcp.seller
+    sid = audited.start(seller)
+    audited.llm.script = [
+        route("admin"),
+        reply("報價已確認。"),
+        reply("這張報價已確認了。"),
+    ]
+    text, cards, event = await collect(audited, audited.turn(seller, "幫我確認這張報價", sid))
+    assert text == SELLER_SAFE_REPLY and not cards and not event.passed
+    assert "轉給管理者" not in text and "驗證日誌" in text

@@ -57,6 +57,17 @@ SAFE_REPLY = (
     "抱歉，這次的回覆沒有通過系統的自動檢查。為了避免給您錯誤的資訊，這個問題已轉給管理者確認，"
     "請稍後再試，或換個方式描述您的需求。"
 )
+# 管理者自己就是「管理者」，不能說轉給管理者；被擋下的原文與原因記在驗證日誌
+SELLER_SAFE_REPLY = (
+    "這次的回覆沒有通過系統的自動檢查，所以沒有送出。被擋下的原文與原因記在「驗證日誌」，"
+    "可以補充資料或換個方式描述後再試。"
+)
+
+
+def safe_reply(turn: ChatTurn) -> str:
+    return SELLER_SAFE_REPLY if turn.actor.role == Role.SELLER else SAFE_REPLY
+
+
 TEXT_CHUNK_CHARS = 12
 # 只有這幾種 Agent 需要對話紀錄；規則 Agent 只看這一句話，避免把訂單資料帶進去
 HISTORY_FOR: dict[Intent, int] = {"quote": 6, "order": 8, "query": 6, "rules": 0, "admin": 6}
@@ -200,7 +211,7 @@ async def _write_audit_logs(toolbox: McpToolbox, state: TurnState) -> None:
         return
     turn, outcome = state["turn"], state["outcome"]
     first, final = state["first_run"], state["run"]
-    final_text = SAFE_REPLY if outcome == "blocked" else final.text
+    final_text = safe_reply(turn) if outcome == "blocked" else final.text
     agent_model = next((str(c.model) for c in reversed(first.llm_calls) if c.ok), "")
     rows = []
     for version, result in enumerate(audits, start=1):
@@ -318,7 +329,7 @@ class AgentPipeline:
         state = await self.process(turn)
         blocked = state.get("outcome") == "blocked"
         run = state["run"]
-        for piece in chunk_text(SAFE_REPLY if blocked else run.text):
+        for piece in chunk_text(safe_reply(turn) if blocked else run.text):
             yield TextEvent(delta=piece)
         if not blocked:
             for card in run.cards:

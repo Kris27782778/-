@@ -207,7 +207,7 @@ function RevenueSection({
         </p>
       )}
 
-      <div className="overflow-x-auto rounded-md border border-border bg-card">
+      <div className="relative overflow-x-auto rounded-md border border-border bg-card">
         <table className="w-full min-w-[36rem] text-sm">
           <caption className="sr-only">近三個月的預估營收與毛利</caption>
           <thead className="bg-muted text-left">
