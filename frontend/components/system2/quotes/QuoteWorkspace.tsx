@@ -56,7 +56,7 @@ export default function QuoteWorkspace() {
         />
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div className="h-[70vh] min-h-[28rem] lg:sticky lg:top-4">
           <Chat2Window
             onTurnDone={reloadList}
