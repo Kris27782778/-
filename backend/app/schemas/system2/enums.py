@@ -77,6 +77,9 @@ class QuoteStatus(StrEnum):
 
 class WeightType(StrEnum):
     OFFICIAL = "official"  # 官網標示
+    # 管理者提供：管理者在報價聊天裡說的重量，沒說是官網或實測（2026-12-09）。
+    # 和官網標示一樣用一般毛利率；不能說成官網標示或實測
+    PROVIDED = "provided"
     ESTIMATED = "estimated"  # 備用重量表估算，不可說成實測
     MEASURED = "measured"  # 實際秤重
 

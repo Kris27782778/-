@@ -30,6 +30,7 @@ export const SHIPPING_LABEL: Record<ShippingClass, string> = {
 
 export const WEIGHT_TYPE_LABEL: Record<WeightType, string> = {
   official: "官網標示",
+  provided: "管理者提供",
   estimated: "估算",
   measured: "實測",
 };
@@ -344,6 +345,7 @@ export default function ProductForm({
                   <input aria-label="重量（公克）" inputMode="numeric" value={v.weight} onChange={(e) => updateVariant(v.key, { weight: e.target.value.trim() })} placeholder="公克" className={`${INPUT} tabular-nums`} />
                   <select aria-label="重量類型" value={v.weightType} onChange={(e) => updateVariant(v.key, { weightType: e.target.value as VariantDraft["weightType"] })} className={`${INPUT} cursor-pointer`}>
                     <option value="official">官網標示</option>
+                    <option value="provided">管理者提供</option>
                     <option value="measured">實際秤重</option>
                   </select>
                   <input aria-label="重量來源說明" value={v.weightSource} onChange={(e) => updateVariant(v.key, { weightSource: e.target.value })} placeholder="來源說明，例如 官網商品資訊" className={INPUT} />

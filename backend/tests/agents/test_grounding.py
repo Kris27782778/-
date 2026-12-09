@@ -88,8 +88,20 @@ def test_measured_weight_type_needs_the_manager_to_say_so():
         "weight_type=measured（管理者沒說是實測，不要填 weight_type）"
     ]
     assert _missing("韓幣 59,000，實測 0.7 公斤", item) == []
+    provided = {"items": [{"price_krw": 59000, "weight_g": 700, "weight_type": "provided"}]}
+    assert _missing("韓幣 59,000、0.7 公斤", provided) == []
+
+
+def test_official_weight_type_needs_a_source():
+    """管理者只說「0.7 公斤」不能標成官網標示；說了是官網寫的，或工具查到的規格是官網重量才可以。"""
     official = {"items": [{"price_krw": 59000, "weight_g": 700, "weight_type": "official"}]}
-    assert _missing("韓幣 59,000、0.7 公斤", official) == []
+    assert _missing("韓幣 59,000、0.7 公斤", official) == [
+        "weight_type=official（管理者沒說是官網寫的，不要填 weight_type）"
+    ]
+    assert _missing("韓幣 59,000，官網寫 0.7 公斤", official) == []
+    variant = {"variants": [{"id": 3, "weight_g": 700, "weight_type": "official"}]}
+    evidence = build_evidence(["韓幣 59,000"], [("get_variants", variant)])
+    assert ungrounded(official, evidence) == []
 
 
 def test_surcharge_terms_need_a_source():

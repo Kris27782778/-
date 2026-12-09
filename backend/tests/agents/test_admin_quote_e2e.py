@@ -15,7 +15,7 @@ from sqlalchemy import select
 
 from app.api.system2.chat import _focus_note
 from app.models.system2 import Product
-from app.schemas.system2.enums import AdminQuoteStatus
+from app.schemas.system2.enums import AdminQuoteStatus, WeightType
 from app.services.system2 import admin_quote_service
 from tests.agents.conftest import reply, route
 from tests.agents.test_audit import collect
@@ -71,6 +71,9 @@ async def test_admin_quote_from_chat_to_confirmed_and_saved_product(audited):
     quote_id = card.quote_id
     assert card.status in (AdminQuoteStatus.DRAFT, AdminQuoteStatus.ESTIMATED)
     assert card.confirm_blockers == []
+    # 管理者在聊天裡說的「0.8 公斤」沒說是官網或實測：標成管理者提供，不能說成官網標示
+    denim = next(i for i in card.items if i.variant_id is None)
+    assert denim.unit_weight_g == 800 and denim.weight_type == WeightType.PROVIDED
     first_price = card.price_twd
 
     # 2. 管理者開著這張報價說「這張」：AI 收到的摘要裡有 quote_id

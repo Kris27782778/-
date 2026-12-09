@@ -5,7 +5,8 @@
 
 export type QuoteStatus = "estimate" | "locked";
 
-export type WeightType = "official" | "estimated" | "measured";
+// provided：管理者在報價聊天裡說的重量，沒說是官網或實測（2026-12-09）
+export type WeightType = "official" | "provided" | "estimated" | "measured";
 
 // 管理者最後一次確認的庫存（docs/11 第 2 節）：不是即時庫存，畫面一律附確認時間
 export type StockStatus = "unknown" | "in_stock" | "out_of_stock";

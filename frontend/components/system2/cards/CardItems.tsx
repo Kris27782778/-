@@ -10,6 +10,7 @@ import type { CardLine, WeightType } from "@/lib/system2-types";
 // 估算重量一定要照實標示，不能說成實測（C3）
 const WEIGHT_LABEL: Record<WeightType, string> = {
   official: "官網標示",
+  provided: "管理者提供",
   estimated: "估算",
   measured: "實測",
 };

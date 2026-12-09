@@ -11,12 +11,13 @@ import OrderConfirmCard from "@/components/system2/cards/OrderConfirmCard";
 import OrderStatusCard from "@/components/system2/cards/OrderStatusCard";
 import ProductRequestCard from "@/components/system2/cards/ProductRequestCard";
 import QuoteCard from "@/components/system2/cards/QuoteCard";
+import QuoteCompareCard from "@/components/system2/cards/QuoteCompareCard";
 import RuleAnswerCard from "@/components/system2/cards/RuleAnswerCard";
 import { auditCheckLabel } from "@/lib/labels";
 import { isApiError } from "@/lib/system2-api";
 import { client } from "@/lib/system2-client";
 import type { ChatMessage } from "@/lib/system2-domain";
-import type { AdminQuoteCard, AuditCheck, Card } from "@/lib/system2-types";
+import type { AdminQuoteCard, AuditCheck, Card, QuoteCard as QuoteCardData } from "@/lib/system2-types";
 
 type Audit = { passed: boolean; checks: AuditCheck[] };
 
@@ -233,6 +234,19 @@ export default function Chat2Window({
     if (key) localStorage.removeItem(key);
   }
 
+  // 同一則回覆有兩張以上報價卡時合成一張比較表，放在第一張報價卡的位置
+  function renderCards(cards: Card[]) {
+    const quotes = cards.filter((c): c is QuoteCardData => c.type === "quote");
+    if (quotes.length < 2) return cards.map(renderCard);
+    return cards.map((card, i) =>
+      card.type !== "quote" ? (
+        renderCard(card, i)
+      ) : card === quotes[0] ? (
+        <QuoteCompareCard key={i} cards={quotes} />
+      ) : null,
+    );
+  }
+
   function renderCard(card: Card, key: number) {
     switch (card.type) {
       case "quote":
@@ -333,7 +347,7 @@ export default function Chat2Window({
                   ) : (
                     t.streaming && <TypingDots />
                   )}
-                  {t.cards.map(renderCard)}
+                  {renderCards(t.cards)}
                   {t.error && (
                     <p
                       role="alert"

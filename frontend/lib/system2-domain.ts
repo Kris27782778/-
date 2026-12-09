@@ -686,7 +686,7 @@ export type QuoteLinkLine = {
   qty: number;
   unit_price_twd: number;
   line_price_twd: number;
-  weight_type: "official" | "estimated" | "measured";
+  weight_type: WeightType;
   surcharge?: CardSurcharge | null; // 超重補款條件，按確認訂單就是同意
 };
 
