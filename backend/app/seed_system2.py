@@ -37,12 +37,19 @@ from app.models.system2 import (
     FxDivisor,
     PaymentSettings,
     PricingSettings,
+    Product,
     ProductVariant,
     ShippingRate,
     User,
     WeightEstimate,
 )
-from app.schemas.system2.enums import LogisticsStatus, Role, ShippingClass, WeightType
+from app.schemas.system2.enums import (
+    LogisticsStatus,
+    Role,
+    ShippingClass,
+    StockStatus,
+    WeightType,
+)
 from app.seed import PRODUCTS as SYSTEM1_PRODUCTS
 from app.services.system2 import (
     order_service,
@@ -242,6 +249,15 @@ NEW_PRODUCTS = [
     ),
 ]
 
+# 庫存狀態（2026-12-11）：Demo 時商品要買得到，所以模擬資料的規格都由管理者確認為「有貨」，
+# 只留下面兩個「缺貨」示範缺貨不能加入購物車、不能下單（docs/11-stock-batch-exception-plan.md）。
+# 兩個都不在既有訂單裡。已經建好的資料庫由遷移 c3f1a9d2e7b4 同步成一樣的狀態。
+# （商品名稱關鍵字, 規格）
+SEED_OUT_OF_STOCK = {
+    ("CARGOBROS", "L(기모)"),
+    ("DIMITRI BLACK", "세이지 그린 / 1 (M)"),
+}
+
 FAKE_PROOF = "seed/fake-transfer-receipt.png"  # 假的截圖路徑，Demo 不放真實帳號
 
 
@@ -383,6 +399,19 @@ def _products(db: Session, seller: User) -> list[list[int]]:
     return variant_ids
 
 
+def _stock(db: Session, seller: User) -> None:
+    """管理者確認庫存：SEED_OUT_OF_STOCK 是缺貨，其他都是有貨。"""
+    for variant in db.scalars(select(ProductVariant).join(Product)):
+        out = any(
+            keyword in variant.product.name and spec == variant.spec
+            for keyword, spec in SEED_OUT_OF_STOCK
+        )
+        product_service._set_stock(
+            variant, seller, StockStatus.OUT_OF_STOCK if out else StockStatus.IN_STOCK
+        )
+    db.commit()
+
+
 def _delist(db: Session, seller: User, product_ids: list[int]) -> None:
     """建好既有訂單後才下架，示範已成立的訂單不受影響。"""
     for index, reason in DELISTED_SYSTEM1.items():
@@ -463,6 +492,7 @@ def seed_if_empty(db: Session) -> bool:
         return False
     seller, customers = _base_data(db)
     variant_ids = _products(db, seller)
+    _stock(db, seller)
     _orders(db, seller, customers, variant_ids)
     product_ids = [db.get(ProductVariant, ids[0]).product_id for ids in variant_ids]  # type: ignore[union-attr]
     _delist(db, seller, product_ids)

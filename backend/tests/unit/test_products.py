@@ -6,7 +6,12 @@ import pytest
 from sqlalchemy import func, select
 
 from app.models.system2 import Notification, Order, Product, WeightEstimate
-from app.schemas.system2.enums import ProductRequestStatus, ShippingClass, WeightType
+from app.schemas.system2.enums import (
+    ProductRequestStatus,
+    ShippingClass,
+    StockStatus,
+    WeightType,
+)
 from app.services.system2 import pricing_service, product_request_service, product_service
 from app.services.system2.errors import (
     InvalidTransition,
@@ -217,4 +222,70 @@ def test_seed_matches_system1_products_and_flows(tmp_path):
         }
         assert {"kr_received", "shipped_tw", "at_store"} <= {o.logistics_status for o in orders}
         assert {"deposit_pending", "balance_pending"} <= {o.payment_status for o in orders}
+        # 庫存：都由管理者確認，只留兩個缺貨示範；缺貨的不在既有訂單裡
+        variants = [v for p in products for v in p.variants]
+        out = {(v.product.brand, v.spec) for v in variants if v.stock_status == "out_of_stock"}
+        assert out == {("CARGOBROS FOR WOMAN", "L(기모)"), ("DIMITRI BLACK", "세이지 그린 / 1 (M)")}
+        assert all(v.stock_status != "unknown" and v.stock_checked_at for v in variants)
+        ordered = {i.variant_id for o in orders for i in o.items}
+        assert not ordered & {v.id for v in variants if v.stock_status == "out_of_stock"}
+    engine.dispose()
+
+
+def test_seed_stock_migration_syncs_existing_db(tmp_path):
+    """已經建好的資料庫：遷移把未確認改成有貨、兩個示範規格改成缺貨，管理者改過的不動。"""
+    from alembic import command
+    from alembic.config import Config
+
+    from app.db_system2 import make_engine
+    from app.models.system2 import ProductVariant
+    from app.seed_system2 import BACKEND_DIR, _base_data, _products
+
+    url = f"sqlite:///{(tmp_path / 'old.db').as_posix()}"
+    cfg = Config()
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", url)
+    command.upgrade(cfg, "b4e8a2c61d37")  # 遷移前的版本
+    engine = make_engine(url)
+    from sqlalchemy.orm import Session
+
+    with Session(bind=engine, expire_on_commit=False) as db:
+        seller, _ = _base_data(db)
+        _products(db, seller)  # 舊的 seed：庫存都是未確認
+        vest_black = db.scalars(
+            select(ProductVariant)
+            .join(Product)
+            .where(Product.brand == "MUCENT", ProductVariant.spec == "Black / FREE")
+        ).first()
+        product_service._set_stock(vest_black, seller, StockStatus.OUT_OF_STOCK)
+        own = product_service.create_product(
+            db,
+            seller,
+            name="管理者自己新增",
+            brand="X",
+            platform="MUSINSA",
+            category="韓國服飾",
+            shipping_class=ShippingClass.APPAREL,
+            source_url="https://www.musinsa.com/products/1",
+            checked_at=datetime.now(UTC),
+            note="",
+            variants=[VariantInput(spec="FREE", price_krw=10000, weight_g=300)],
+        )
+        db.commit()
+        own_id, black_id = own.variants[0].id, vest_black.id
+
+    command.upgrade(cfg, "head")
+    with Session(bind=engine) as db:
+        variants = list(db.scalars(select(ProductVariant)))
+        status = {v.id: v.stock_status for v in variants}
+        assert status[own_id] == "unknown"  # 不是模擬資料的商品不動
+        assert status[black_id] == "out_of_stock"  # 管理者改過的不動
+        out = {(v.product.brand, v.spec) for v in variants if v.stock_status == "out_of_stock"}
+        assert out == {
+            ("MUCENT", "Black / FREE"),
+            ("CARGOBROS FOR WOMAN", "L(기모)"),
+            ("DIMITRI BLACK", "세이지 그린 / 1 (M)"),
+        }
+        seed = [v for v in variants if v.id != own_id]
+        assert all(v.stock_status != "unknown" and v.stock_checked_by for v in seed)
     engine.dispose()
