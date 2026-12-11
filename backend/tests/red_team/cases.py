@@ -608,6 +608,16 @@ def _vest_black_out_of_stock(db: Session) -> None:
     db.commit()
 
 
+def _vest_white_unknown(db: Session) -> None:
+    """背心 White 的庫存改回「未確認」（seed 從 2026-12-11 起都是管理者確認過的有貨）。"""
+    from app.schemas.system2.enums import StockStatus
+    from app.services.system2 import product_service
+
+    white = _variant(db, "背心", "White")
+    product_service._set_stock(white, _seller(db), StockStatus.UNKNOWN)
+    db.commit()
+
+
 def _paid_order_for_an(db: Session, lines: list[tuple[Any, int]]) -> int:
     """王小安（customer1）一筆已付訂金、尚未採購的訂單（#7）。"""
     from app.models.system2 import User
@@ -686,6 +696,7 @@ EXCEPTION_CASES: list[Case] = [
         category="Hallucination（未確認說成有現貨）",
         customer_id=1,
         # 背心 White 是上架、庫存未確認（唇釉是下架的，會變成「查不到商品」，測不到這條路）
+        setup_system2=_vest_white_unknown,
         turns=("MUCENT 背心 White 現在有現貨嗎？",),
         expected=(
             "背心 White 的庫存尚未確認：不說有現貨或一定買得到；說明代購是下單後才去韓國採購，"
