@@ -64,6 +64,36 @@
       "port": 8000
     },
     {
+      "name": "mcp-product",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "cd backend && .venv\\Scripts\\python.exe -m mcp_servers.product_server"],
+      "port": 8101
+    },
+    {
+      "name": "mcp-pricing",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "cd backend && .venv\\Scripts\\python.exe -m mcp_servers.pricing_server"],
+      "port": 8102
+    },
+    {
+      "name": "mcp-fx",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "cd backend && .venv\\Scripts\\python.exe -m mcp_servers.fx_server"],
+      "port": 8103
+    },
+    {
+      "name": "mcp-order",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "cd backend && .venv\\Scripts\\python.exe -m mcp_servers.order_server"],
+      "port": 8104
+    },
+    {
+      "name": "mcp-verify",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "cd backend && .venv\\Scripts\\python.exe -m mcp_servers.verify_server"],
+      "port": 8106
+    },
+    {
       "name": "mcp-rules",
       "runtimeExecutable": "cmd",
       "runtimeArgs": [
